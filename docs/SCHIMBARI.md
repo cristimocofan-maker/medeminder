@@ -1150,3 +1150,83 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   patient_short_links 0, appointment_reminders 0; alte clinici neatinse: clinic 4 → 1 programare,
   1 cerere. Raman pe Proctohelp: `sms_history` 57 (jurnal SMS, fara FK) si `appointment_holds` 32
   (rezervari temporare, fara legatura cu appointments).
+
+### 68. Hardening de securitate (`MED-SEC-003`): 4102 inchis, SSH doar cu cheie, rate limiting, fail2ban
+- **Ce / de ce:** cererea utilizatorului din 18.12.2026 — „Implica rolurile ideale cu experienta maxima,
+  in securizarea ca si cand ai in echipa experti in exploatare vulnerabilitatii [...] si sa protejam
+  astfel incat sa nu poate fi accesat medsoft si nici medreminder sub nici o forma”.
+  Audit read-only inainte de modificari (AGENTS.md §1), apoi inchise punctele gasite.
+- **Constatari (inainte, pe `89.33.237.149`):**
+  1. backend-ul asculta pe `*:4102` (toate interfetele) → portul era accesibil direct din internet,
+     ocolind nginx (TLS, antete, limitari); `backend/src/server.ts` nu avea host la `app.listen`;
+  2. `/var/www/medreminder-app/backend/.env*` (10 fisiere) erau `644` (citibile de orice utilizator local);
+  3. `loginRateLimitGuard` accepta `X-Real-IP` de la orice peer (ocolirea limitarii la acces direct);
+  4. nginx: `server_tokens` pornit (versiunea expusa), `ssl_protocols` includea TLSv1/1.1 in `nginx.conf`,
+     fara HSTS, fara nicio limita de rata (login-ul se putea forta nelimitat la nivel de retea);
+  5. SSH: `PermitRootLogin yes`, `PasswordAuthentication yes`, `MaxAuthTries 6`, `LoginGraceTime 120`,
+     `X11Forwarding yes`, `AllowAgentForwarding yes`; in `/var/log/auth.log*`: **0** logari reusite cu
+     parola, dar **427** de incercari esuate de parola (brute-force activ); fail2ban neinstalat;
+  6. Express trimitea `X-Powered-By: Express`.
+- **Ce am facut:**
+  - **iptables persistent (ca la 4000):** `/usr/local/sbin/medinfra-4102-guard.sh` +
+    `/etc/systemd/system/medinfra-4102-guard.service` (`Type=oneshot`, `RemainAfterExit=yes`, `enabled`),
+    regula `-A INPUT ! -i lo -p tcp -m tcp --dport 4102 -m conntrack --ctstate NEW -j DROP`
+    (+ echivalentul ip6tables) — conexiunile din exterior catre 4102 sunt respinse, loopback-ul ramane liber.
+  - **permisiuni:** `chmod 600` pe toate `.env*` din `/var/www/medreminder-app/backend/` → `-rw-------`.
+  - **nginx** (`/etc/nginx/nginx.conf` + `sites-available/med.agentok.ro`): `server_tokens off;`,
+    `ssl_protocols TLSv1.2 TLSv1.3;`, zone `api_rl` 30 r/s + `login_rl` 10 r/m + `conn_rl`,
+    `limit_req_status 429`, `limit_conn_status 429`; HSTS `max-age=31536000; includeSubDomains` in
+    server block si in `location = /index.html`; `location = /api/auth/login` cu
+    `limit_req zone=login_rl burst=5 nodelay` (proxy tot pe `127.0.0.1:4102/auth/login`),
+    `limit_req zone=api_rl burst=60 nodelay` + `limit_conn conn_rl 30` pe `/api/`,
+    `burst=30` pe `/s/` si `/nav/`.
+  - **SSH:** `/etc/ssh/sshd_config.d/01-medreminder-hardening.conf` (citit primul, `Include` e in capul
+    `sshd_config`): `PermitRootLogin prohibit-password`, `PasswordAuthentication no`,
+    `KbdInteractiveAuthentication no`, `PubkeyAuthentication yes`, `MaxAuthTries 3`, `LoginGraceTime 30`,
+    `X11Forwarding no`, `AllowAgentForwarding no`, `PermitEmptyPasswords no`.
+  - **fail2ban 0.11.2** (`apt-get install -y fail2ban`), `/etc/fail2ban/jail.d/medreminder.local`:
+    `[sshd]` `port = 2112`, `maxretry = 3`, `findtime = 10m`, `bantime = 1h`, `backend = systemd`;
+    `[nginx-limit-req]` pe `/var/log/nginx/error.log`, `maxretry = 10`, `bantime = 30m`.
+  - **cod:** `backend/src/server.ts` → `app.listen(port, HOST ?? "127.0.0.1")` (implicit loopback, se poate
+    suprascrie cu `HOST`); `backend/src/app.ts` → `app.disable("x-powered-by")`;
+    `backend/src/shared/middleware/login-rate-limit.middleware.ts` → `X-Real-IP` / `X-Forwarded-For` se cred
+    doar cand `request.socket.remoteAddress` e loopback (nginx).
+  - **local (accesul utilizatorului):** sesiunea FileZilla `med` (root@89.33.237.149:2112) comutata din
+    parola salvata in cheie (`Logontype 5`, `Keyfile C:\Users\statu\.ssh\id_ed25519`, parola stearsa);
+    cele 2 intrari cu parola de root din `recentservers.xml` au fost sterse.
+- **Backup-uri:** `/root/backups/hardening-20261218-154428/` (`iptables.rules`, `nginx.conf`,
+  `med.agentok.ro.sites-available`, `sshd_config`), `/root/backups/hardening-20261218-154706/`
+  (`sshd_config.d/`), `/root/backups/backend-dist-20261218-154836/` (dist-ul backend de dinainte);
+  local `sitemanager.xml.bak-hardening-20261218`, `recentservers.xml.bak-hardening-20261218`.
+- **Fisiere:** `backend/src/server.ts`, `backend/src/app.ts`,
+  `backend/src/shared/middleware/login-rate-limit.middleware.ts`, `docs/SCHIMBARI.md`.
+- **Verificare (comanda → output):**
+  - `iptables -S INPUT` → `-A INPUT ! -i lo -p tcp -m tcp --dport 4102 -m conntrack --ctstate NEW -j DROP`;
+    din exterior `TcpClient` catre 4102 → timeout („4102: blocat (timeout)”); `systemctl is-active
+    medinfra-4102-guard` → `active`, `is-enabled` → `enabled`.
+  - `ls -la .../backend/.env*` → `-rw------- 1 root root ... .env`.
+  - `nginx -t` → `syntax is ok / test is successful`; `curl -D - https://med.agentok.ro/` →
+    `Server: nginx` (fara versiune), `Strict-Transport-Security: max-age=31536000; includeSubDomains`,
+    `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`.
+  - rate limit login: 12 cereri `POST /api/auth/login` din acelasi IP → `1..6 -> 500/401`, `7..12 -> 429`;
+    cerere valida cu JSON corect → `401 INVALID_CREDENTIALS` (proxy-ul catre backend functioneaza).
+  - `sshd -T` → `passwordauthentication no`, `permitrootlogin without-password`,
+    `kbdinteractiveauthentication no`, `pubkeyauthentication yes`, `maxauthtries 3`, `logingracetime 30`,
+    `x11forwarding no`, `allowagentforwarding no`; reconectare cu cheia → OK; cu
+    `-o PreferredAuthentications=password -o PubkeyAuthentication=no` → `Permission denied (publickey)`.
+  - `fail2ban-client status` → 2 jail-uri `nginx-limit-req, sshd`; `status sshd` → `Currently banned: 0`.
+  - deploy backend: `systemctl is-active medreminder-app medreminder-sms-worker` → `active/active`;
+    `ss -lntp | grep 4102` → `127.0.0.1:4102`; jurnal: `Backend server listening on 127.0.0.1:4102`;
+    `curl https://med.agentok.ro/api/` → fara `X-Powered-By`; `/` → 200; `/nav/1` → 200; `/s/TEST` → 404 (normal).
+  - scan extern final: `80 DESCHIS`, `443 DESCHIS`, `4000/4102/4202/5432/6379` → inchis/timeout
+    (singurul port administrativ ramas: `2112` SSH, doar cheie + fail2ban).
+- **Ce NU s-a atins / ramane de decis de utilizator:**
+  - MedSoft: nemodificat; scrierile rămân dezactivate (`clinic_api_integrations` clinic 2 → `medsoft |
+    write_enabled=false`, `writesAllowed` default `false`, `assertWritesAllowed` doar 409 read-only);
+    sincronizarea DB (`/admin/sync`) rămâne dezactivata (`dbSyncEnabled` default false).
+  - in `/root/.ssh/authorized_keys` exista o a doua cheie (`SHA256:DpXq9QOmOif11NTJeW8OdnMlA1oepiCwihTnOi1UsYY`,
+    comentariu `H`) — nu a fost stearsa (nu stim a cui este); de confirmat/sters la nevoie.
+  - parola de root a serverului a circulat in configul FileZilla local (base64) — recomand schimbarea ei
+    (nu mai este utila pentru SSH, dar poate fi folosita la consola VPS).
+  - gazda cPanel `89.33.236.250` (alt server, fara acces root de la noi) expune public **3306 MySQL**
+    si **2082/2086 (cPanel/WHM in HTTP simplu)** — de raportat la hosting.

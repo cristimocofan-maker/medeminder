@@ -1,0 +1,12 @@
+-- Revenire pentru 20261218_cleanup_proctohelp_appointments_requests.sql
+--
+-- Randurile sterse nu se pot reconstrui din SQL. Revenirea se face din backupul facut
+-- inainte de rulare:
+--   * baza completa:  /root/backups/medreminder-<ts>-pre-cleanup-proctohelp.dump
+--       sudo -u postgres pg_restore -d medreminder --clean --if-exists <dump>
+--   * tabelele atinse (CSV, per tabel):
+--       /root/backups/proctohelp-cleanup-<ts>/appointments.csv
+--       /root/backups/proctohelp-cleanup-<ts>/voice_requests.csv
+--       /root/backups/proctohelp-cleanup-<ts>/patient_short_links.csv
+--       sudo -u postgres psql -d medreminder -c "\copy appointments from '/root/backups/proctohelp-cleanup-<ts>/appointments.csv' csv header"
+--       (la fel pentru voice_requests si patient_short_links)

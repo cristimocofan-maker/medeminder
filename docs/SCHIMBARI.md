@@ -1133,3 +1133,20 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
     `voice-request-card`, `table-fixed`); `POST https://med.agentok.ro/api/auth/login` cu `{}` → 400
     (backend viu); `dist/shared/auth/clinic-role.js` prezent si referit in
     `dist/modules/voice-requests/services/voice-requests.service.js`.
+### 67. Curatare date Proctohelp: programari si cereri sterse (`MED-CLEANUP-001`)
+- **Ce:** s-au sters toate programarile si cererile clinicii Proctohelp (`clinic_id = 2`):
+  78 linkuri scurte de confirmare legate de programari, 26 programari (cu copiii in cascada —
+  22 `appointment_reminders`) si 40 cereri din apeluri (`voice_requests`).
+- **De ce:** cererea utilizatorului din 18.12.2026 — „Vreau sa cureti toate programarile si
+  cererile facute pentru proctohelp”.
+- **Sursa clinic_id:** `select clinic_id, display_name from clinics` → `2 | Clinica Proctohelp`.
+- **Backup:** `/root/backups/medreminder-20261218-173642-pre-cleanup-proctohelp.dump` (baza completa)
+  + `/root/backups/proctohelp-cleanup-20261218-173642/*.csv` (`appointments.csv` 26,
+  `voice_requests.csv` 40, `patient_short_links.csv` 78, `appointment_reminders.csv` 22).
+- **Fisiere:** `backend/sql/20261218_cleanup_proctohelp_appointments_requests.sql`
+  (+ `..._down.sql` cu instructiunile de revenire din backup).
+- **Verificare (output):** inainte: appointments 26, voice_requests 40, short_links 78;
+  `DELETE 78` / `DELETE 26` / `DELETE 40`; dupa: clinic 2 → appointments 0, voice_requests 0,
+  patient_short_links 0, appointment_reminders 0; alte clinici neatinse: clinic 4 → 1 programare,
+  1 cerere. Raman pe Proctohelp: `sms_history` 57 (jurnal SMS, fara FK) si `appointment_holds` 32
+  (rezervari temporare, fara legatura cu appointments).

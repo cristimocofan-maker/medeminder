@@ -1230,3 +1230,56 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
     (nu mai este utila pentru SSH, dar poate fi folosita la consola VPS).
   - gazda cPanel `89.33.236.250` (alt server, fara acces root de la noi) expune public **3306 MySQL**
     si **2082/2086 (cPanel/WHM in HTTP simplu)** — de raportat la hosting.
+
+### 69. Agent vocal Proctohelp: doar primele 5 intervale libere pe zi (`MED-VOICE-AVAIL-003`)
+- **Ce / de ce:** cererea utilizatorului din 18.12.2026: „sa restrictionam agentul sa ofere doar
+  primele intervale libere, astfel incat sa nu se programeze unul in ultima ora” + precizarile:
+  „trebuie sa poate alege doar din primele 5 intervale disponibile, chiar daca e toata ziua goala”,
+  „Mereu: primele 5 intervale”, „Limitat tot la primele 5 din zi” (si la `from_time`),
+  „nu maxim 3, ci primele 3” → regula finala: **agentul vede/poate alege doar primele 5 intervale
+  libere ale zilei, indiferent daca ziua e goala sau are programari; o ora ceruta explicit care nu e
+  printre primele 5 nu se ofera**. Motivul: cu 24 de ore, intr-o zi goala pacientul putea alege
+  ultima ora din program (ex. 19:45).
+- **Ce am schimbat (cod):**
+  - `backend/src/modules/voice-booking/constants/voice-booking.constants.ts`: `VOICE_AVAILABILITY_MAX_SLOTS`
+    `24 → 5` (comentariu cu sursa cererii; `VOICE_AVAILABILITY_SCAN_SLOTS` rămâne 48, ca sa stim exact
+    daca lista e partiala).
+  - `backend/src/modules/voice-booking/services/voice-booking.service.ts`:
+    - calea pe medic unic: primele 5 se taie INAINTE de filtrarea pe `from_time`
+      (`primeleIntervale = result.slots.slice(0, 5)`, apoi `primeleIntervale.filter(from_time)`);
+      `has_more_slots = result.slots.length > primeleIntervale.length` (fata de toata ziua);
+    - calea fara medic ales: `primeleZilei` = primele 5 dupa filtrul de oras, apoi `dupaOra(...)`;
+    - `note_ro` nou: „Lista este PARTIALA: sunt afisate doar primele 5 intervale libere ale zilei …”
+      / „Ora ceruta (HH:MM) nu este printre primele 5 intervale libere ale zilei …”;
+    - **paza la hold**: `assertSlotInFirstOffered(...)` in `createHold` — ora cerută trebuie sa fie
+      printre primele 5 intervale libere ale zilei (se incearca locatia cererii si apoi toate locatiile);
+      altfel `409 SLOT_NOT_OFFERED`. Fail-safe: daca lista nu se poate calcula (`calendar_status:
+      unavailable` / eroare), nu blocheaza (disponibilitatea a fost verificata de `checkInterval`).
+- **Prompt agent (ElevenLabs, `agent_6501m6rsr4t4f3xtvjmbas9mzp5j`, numar `+40351060014` — verificat cu
+  `GET /v1/convai/phone-numbers`):** secțiunea `# LISTA DE ORE` rescrisa: „intoarce DOAR primele 5
+  intervale libere ale zilei”, „Oferi și accepți DOAR orele care apar în `slots`”, iar pentru
+  `from_time` fara rezultat: „spui ca la ora aceea nu se poate si propui alta zi, alt medic sau una
+  din orele din `slots`”. Lungime prompt 14.580 → 15.055 caractere, restul configuratiei neschimbat
+  (llm `gemini-3.5-flash`, voice `h5AClyASXGmV1A5rTfEh`, `first_message` prezent).
+- **Backup-uri:** agent JSON inainte de PATCH: `/root/backups/agent-live-backup-20261218-164535.json`
+  (+ `/tmp/agent-live-backup-20261218-164535.json`); dist backend vechi:
+  `/root/backups/backend-dist-20261218-164514/` si `/root/backups/backend-dist-20261218-164718/`.
+- **Fisiere:** `backend/src/modules/voice-booking/constants/voice-booking.constants.ts`,
+  `backend/src/modules/voice-booking/services/voice-booking.service.ts`,
+  `docs/agent-vocal-proctohelp-prompt-live-2026-12-18.txt` (snapshot prompt live dupa PATCH),
+  `docs/SCHIMBARI.md`.
+- **Verificare (comanda → output):**
+  - `npx tsc -p tsconfig.json` (backend) → fara erori; in dist:
+    `VOICE_AVAILABILITY_MAX_SLOTS = 5`, `assertSlotInFirstOffered` prezent;
+    deploy: `systemctl is-active medreminder-app medreminder-sms-worker` → active/active.
+  - `GET http://127.0.0.1:4102/voice/booking/availability?doctor_id=5&date=2026-12-18`
+    (header `X-AgentOK-Key`, cheia tenantului `proctohelp` din `/opt/medreminder-voice/tenants.json`) →
+    **5** intervale (`20:50, 21:20, 21:25, 21:30, 21:35`), `has_more_slots: True`, `note_ro` = „Lista este
+    PARTIALA: sunt afisate doar primele 5 intervale libere ale zilei …”.
+  - acelasi apel cu `from_time=22:00` → **0** intervale, `note_ro` = „Ora ceruta (22:00) nu este printre
+    primele 5 intervale libere ale zilei …”; cu `from_time=20:50` → 5 intervale.
+  - prompt live dupa PATCH: `GET /v1/convai/agents/agent_6501m6rsr4t4f3xtvjmbas9mzp5j` → lungime 15.055,
+    identic cu textul trimis, regulile noi prezente, regula veche absenta; diff in 20 de linii (doar
+    secțiunea `# LISTA DE ORE`).
+- **Neacoperit:** paza `409 SLOT_NOT_OFFERED` nu a fost testata cu un hold real (ar fi scris date in
+  productie — `voice_requests` / `appointment_holds`); verificata doar prin build + citirea codului.

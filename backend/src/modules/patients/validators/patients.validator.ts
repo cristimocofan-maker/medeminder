@@ -14,7 +14,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export class PatientsValidator {
   validatePatientsListRequest(requestDto: PatientsListRequestDto): void {
-    const allowedKeys = ["page", "page_size", "patient_id", "is_active", "sort_by", "sort_direction"];
+    const allowedKeys = ["page", "page_size", "patient_id", "is_active", "search", "sort_by", "sort_direction"];
     const extraField = getFirstDisallowedKey(requestDto as unknown as Record<string, unknown>, allowedKeys);
 
     if (extraField !== null) {
@@ -49,6 +49,16 @@ export class PatientsValidator {
       throw new ValidationException("is_active trebuie să fie boolean.", "is_active");
     }
 
+    if (requestDto.search !== undefined) {
+      if (typeof requestDto.search !== "string") {
+        throw new ValidationException("search trebuie să fie text.", "search");
+      }
+
+      if (requestDto.search.length > 120) {
+        throw new ValidationException("search poate avea maximum 120 de caractere.", "search");
+      }
+    }
+
     resolveSortBy(requestDto.sort_by, PATIENTS_SORT_FIELDS, "patient_id");
     resolveSortDirection(requestDto.sort_direction);
   }
@@ -60,7 +70,7 @@ export class PatientsValidator {
   }
 
   validatePatientsCreateRequest(requestDto: PatientsCreateRequestDto): void {
-    const allowedKeys = ["patient_display_name", "cnp", "city", "phone_number", "email", "notes", "is_active"];
+    const allowedKeys = ["patient_display_name", "cnp", "city", "phone_number", "email", "blood_type", "allergies", "chronic_conditions", "current_medication", "notes", "is_active"];
     const extraField = getFirstDisallowedKey(requestDto as unknown as Record<string, unknown>, allowedKeys);
 
     if (extraField !== null) {
@@ -71,7 +81,7 @@ export class PatientsValidator {
   }
 
   validatePatientsUpdateRequest(requestDto: PatientsUpdateRequestDto): void {
-    const allowedKeys = ["patient_display_name", "cnp", "city", "phone_number", "email", "notes", "is_active"];
+    const allowedKeys = ["patient_display_name", "cnp", "city", "phone_number", "email", "blood_type", "allergies", "chronic_conditions", "current_medication", "notes", "is_active"];
     const extraField = getFirstDisallowedKey(requestDto as unknown as Record<string, unknown>, allowedKeys);
 
     if (extraField !== null) {
@@ -125,6 +135,46 @@ export class PatientsValidator {
 
       if (!EMAIL_REGEX.test(requestDto.email)) {
         throw new ValidationException("Email invalid.", "email");
+      }
+    }
+
+    if (requestDto.blood_type !== undefined && requestDto.blood_type !== null) {
+      if (typeof requestDto.blood_type !== "string") {
+        throw new ValidationException("blood_type trebuie să fie string sau null.", "blood_type");
+      }
+
+      if (requestDto.blood_type.trim().length > 20) {
+        throw new ValidationException("blood_type poate avea cel mult 20 de caractere.", "blood_type");
+      }
+    }
+
+    if (requestDto.allergies !== undefined && requestDto.allergies !== null) {
+      if (typeof requestDto.allergies !== "string") {
+        throw new ValidationException("allergies trebuie să fie string sau null.", "allergies");
+      }
+
+      if (requestDto.allergies.trim().length > 500) {
+        throw new ValidationException("allergies poate avea cel mult 500 de caractere.", "allergies");
+      }
+    }
+
+    if (requestDto.chronic_conditions !== undefined && requestDto.chronic_conditions !== null) {
+      if (typeof requestDto.chronic_conditions !== "string") {
+        throw new ValidationException("chronic_conditions trebuie să fie string sau null.", "chronic_conditions");
+      }
+
+      if (requestDto.chronic_conditions.trim().length > 500) {
+        throw new ValidationException("chronic_conditions poate avea cel mult 500 de caractere.", "chronic_conditions");
+      }
+    }
+
+    if (requestDto.current_medication !== undefined && requestDto.current_medication !== null) {
+      if (typeof requestDto.current_medication !== "string") {
+        throw new ValidationException("current_medication trebuie să fie string sau null.", "current_medication");
+      }
+
+      if (requestDto.current_medication.trim().length > 500) {
+        throw new ValidationException("current_medication poate avea cel mult 500 de caractere.", "current_medication");
       }
     }
 

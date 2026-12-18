@@ -1,0 +1,5 @@
+ALTER TABLE patients
+  ADD COLUMN IF NOT EXISTS blood_type VARCHAR(20),
+  ADD COLUMN IF NOT EXISTS allergies TEXT,
+  ADD COLUMN IF NOT EXISTS chronic_conditions TEXT,
+  ADD COLUMN IF NOT EXISTS current_medication TEXT;

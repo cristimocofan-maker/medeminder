@@ -13,7 +13,10 @@ export type SmsDeliveryStatus = "sent" | "failed" | "pending";
 export interface SmsHistoryItem {
   id: string;
   patient_id: number;
+  appointment_id?: number | null;
   type: SmsTemplateKey;
+  doctor_name?: string | null;
+  specialization_name?: string | null;
   phone_number: string;
   message: string;
   sent_at: string;
@@ -42,6 +45,8 @@ export interface SmsGatewayConnectionConfig {
   token?: string;
   username?: string | null;
   password?: string | null;
+  sms_test_number?: string | null;
+  sms_test_message?: string | null;
   is_primary_gateway: boolean;
   patient_action_base_path: string;
   last_checked_at: string | null;
@@ -71,12 +76,23 @@ export interface SmsTemplateVariableDefinition {
 
 export interface SmsMessageContext {
   patient_name?: string | null;
+  patient_display_name?: string | null;
+  patient_first_name?: string | null;
   doctor_name?: string | null;
+  doctor_display_name?: string | null;
   specialization?: string | null;
+  specialization_display_name?: string | null;
   appointment_date?: string | null;
+  appointment_date_short?: string | null;
   appointment_time?: string | null;
+  appointment_date_time?: string | null;
   clinic_name?: string | null;
+  location_name?: string | null;
+  location_address?: string | null;
+  location_city?: string | null;
+  relative_day?: string | null;
   confirmation_link?: string | null;
+  confirm_link?: string | null;
   reschedule_link?: string | null;
   cancel_link?: string | null;
 }

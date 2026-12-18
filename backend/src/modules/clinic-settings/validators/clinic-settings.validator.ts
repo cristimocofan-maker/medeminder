@@ -13,6 +13,11 @@ export class ClinicSettingsValidator {
       "default_channel_type",
       "appointment_reminder_hours_before",
       "follow_up_delay_days",
+      "sms_template_confirmation",
+      "sms_template_reminder",
+      "sms_template_reschedule",
+      "sms_template_cancel",
+      "sms_template_follow_up",
       "sms_provider_name",
       "sms_sender_name",
       "sms_username",
@@ -20,6 +25,8 @@ export class ClinicSettingsValidator {
       "sms_token",
       "sms_is_primary_gateway",
       "sms_patient_action_base_path",
+      "sms_test_number",
+      "sms_test_message",
     ];
     const extraField = getFirstDisallowedKey(requestDto as unknown as Record<string, unknown>, allowedKeys);
 
@@ -88,8 +95,32 @@ export class ClinicSettingsValidator {
       throw new ValidationException("sms_token este prea lung.", "sms_token");
     }
 
+    if (requestDto.sms_test_number !== undefined && requestDto.sms_test_number !== null && requestDto.sms_test_number.length > 32) {
+      throw new ValidationException("sms_test_number este prea lung.", "sms_test_number");
+    }
+
+    if (requestDto.sms_test_message !== undefined && requestDto.sms_test_message !== null && requestDto.sms_test_message.length > 4096) {
+      throw new ValidationException("sms_test_message este prea lung.", "sms_test_message");
+    }
+
     if (requestDto.sms_patient_action_base_path !== undefined && requestDto.sms_patient_action_base_path !== null && requestDto.sms_patient_action_base_path.length > 255) {
       throw new ValidationException("sms_patient_action_base_path trebuie să aibă cel mult 255 de caractere.", "sms_patient_action_base_path");
     }
+
+    const templateFields = [
+      "sms_template_confirmation",
+      "sms_template_reminder",
+      "sms_template_reschedule",
+      "sms_template_cancel",
+      "sms_template_follow_up",
+    ] as const;
+
+    templateFields.forEach((fieldName) => {
+      const value = requestDto[fieldName];
+
+      if (value !== undefined && value !== null && value.length > 4000) {
+        throw new ValidationException(`${fieldName} este prea lung.`, fieldName);
+      }
+    });
   }
 }

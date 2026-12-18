@@ -9,7 +9,11 @@ interface SmsGatewayConnectionCardProps {
   onCheckConnection: () => string;
 }
 
-export const SmsGatewayConnectionCard = ({ connection, onSave, onCheckConnection }: SmsGatewayConnectionCardProps): JSX.Element => {
+export const SmsGatewayConnectionCard = ({
+  connection,
+  onSave,
+  onCheckConnection,
+}: SmsGatewayConnectionCardProps): JSX.Element => {
   const [draft, setDraft] = useState<SmsGatewayConnectionConfig>(connection);
   const [lastAction, setLastAction] = useState<string | null>(null);
   const [showToken, setShowToken] = useState(false);
@@ -19,26 +23,33 @@ export const SmsGatewayConnectionCard = ({ connection, onSave, onCheckConnection
   }, [connection]);
 
   return (
-    <section className="rounded-[32px] border border-slate-200 bg-[linear-gradient(180deg,#ffffff_0%,#f7fafc_100%)] p-5 shadow-sm md:p-6">
+    <section className="rounded-[32px] border border-slate-200 bg-[linear-gradient(180deg,#ffffff_0%,#f7fafc_100%)] p-5 md:p-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <span className="badge-soft">SMS Gateway</span>
-          <h3 className="mt-4 text-2xl font-semibold text-ink">Conexiunea SMS într-un singur card clar</h3>
+          <h3 className="mt-4 text-2xl font-medium text-ink">Conexiunea SMS într-un singur card clar</h3>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">
-            Configurația rămâne locală până când backend-ul expune endpointurile dedicate pentru gateway. Nu trimitem request-uri reale în această etapă.
+            Configurezi gateway-ul SMS folosit de clinică. Valorile salvate aici sunt citite din baza de date și
+            folosite pentru testele reale de trimitere.
           </p>
         </div>
 
         <div className="rounded-3xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          <p className="font-semibold">Stare gateway</p>
-          <p className="mt-1">{draft.provider_name.trim() === "" ? "Pregătit local pentru integrare" : `Configurat local: ${draft.provider_name}`}</p>
-          {connection.last_checked_at !== null ? <p className="mt-1 text-xs text-emerald-800">Ultima verificare: {formatSmsTimestamp(connection.last_checked_at)}</p> : null}
+          <p className="font-medium">Stare gateway</p>
+          <p className="mt-1">
+            {draft.provider_name.trim() === "" ? "Neconfigurat" : `Configurat: ${draft.provider_name}`}
+          </p>
+          {connection.last_checked_at !== null ? (
+            <p className="mt-1 text-[14px] text-emerald-800">
+              Ultima verificare: {formatSmsTimestamp(connection.last_checked_at)}
+            </p>
+          ) : null}
         </div>
       </div>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div>
-          <label className="mb-2 block text-sm font-semibold text-ink" htmlFor="sms-provider-name">
+          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-provider-name">
             Provider SMS
           </label>
           <input
@@ -51,7 +62,7 @@ export const SmsGatewayConnectionCard = ({ connection, onSave, onCheckConnection
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-semibold text-ink" htmlFor="sms-sender-name">
+          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-sender-name">
             Nume expeditor
           </label>
           <input
@@ -63,7 +74,7 @@ export const SmsGatewayConnectionCard = ({ connection, onSave, onCheckConnection
           />
         </div>
         <div>
-          <label className="mb-2 block text-sm font-semibold text-ink" htmlFor="sms-username">
+          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-username">
             Username
           </label>
           <input
@@ -75,7 +86,19 @@ export const SmsGatewayConnectionCard = ({ connection, onSave, onCheckConnection
           />
         </div>
         <div>
-          <label className="mb-2 block text-sm font-semibold text-ink" htmlFor="sms-token">
+          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-test-number">
+            Număr test
+          </label>
+          <input
+            className="input-base"
+            id="sms-test-number"
+            onChange={(event) => setDraft((currentValue) => ({ ...currentValue, sms_test_number: event.target.value }))}
+            placeholder="Ex: +407xxxxxxxx"
+            value={draft.sms_test_number ?? ""}
+          />
+        </div>
+        <div>
+          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-token">
             Token provider
           </label>
           <div className="relative">
@@ -98,7 +121,7 @@ export const SmsGatewayConnectionCard = ({ connection, onSave, onCheckConnection
           </div>
         </div>
         <div>
-          <label className="mb-2 block text-sm font-semibold text-ink" htmlFor="sms-password">
+          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-password">
             Parolă API
           </label>
           <div className="relative">
@@ -121,25 +144,43 @@ export const SmsGatewayConnectionCard = ({ connection, onSave, onCheckConnection
           </div>
         </div>
         <div>
-          <label className="mb-2 block text-sm font-semibold text-ink" htmlFor="sms-action-base-path">
+          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-action-base-path">
             Cale internă pentru linkurile pacientului
           </label>
           <input
             className="input-base"
             id="sms-action-base-path"
-            onChange={(event) => setDraft((currentValue) => ({ ...currentValue, patient_action_base_path: event.target.value }))}
+            onChange={(event) =>
+              setDraft((currentValue) => ({ ...currentValue, patient_action_base_path: event.target.value }))
+            }
             placeholder="/pacient/sms"
             value={draft.patient_action_base_path}
+          />
+        </div>
+        <div className="md:col-span-2 xl:col-span-4">
+          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-test-message">
+            Mesaj test
+          </label>
+          <textarea
+            className="input-base min-h-[80px]"
+            id="sms-test-message"
+            onChange={(event) =>
+              setDraft((currentValue) => ({ ...currentValue, sms_test_message: event.target.value }))
+            }
+            placeholder="Mesajul de test care va fi salvat"
+            value={draft.sms_test_message ?? ""}
           />
         </div>
       </div>
 
       <div className="mt-5 flex flex-col gap-3 rounded-3xl border border-slate-200 bg-white px-4 py-4 md:flex-row md:items-center md:justify-between">
-        <label className="flex items-center gap-3 text-sm font-semibold text-ink">
+        <label className="flex items-center gap-3 text-sm font-medium text-ink">
           <input
             checked={draft.is_primary_gateway}
             className="h-4 w-4"
-            onChange={(event) => setDraft((currentValue) => ({ ...currentValue, is_primary_gateway: event.target.checked }))}
+            onChange={(event) =>
+              setDraft((currentValue) => ({ ...currentValue, is_primary_gateway: event.target.checked }))
+            }
             type="checkbox"
           />
           Folosește acest gateway ca gateway principal
@@ -150,7 +191,7 @@ export const SmsGatewayConnectionCard = ({ connection, onSave, onCheckConnection
             className="button-secondary gap-2"
             onClick={() => {
               const checkedAt = onCheckConnection();
-              setLastAction(`Conexiunea locală a fost verificată la ${formatSmsTimestamp(checkedAt)}.`);
+              setLastAction(`Conexiunea a fost verificată la ${formatSmsTimestamp(checkedAt)}.`);
             }}
             type="button"
           >
@@ -161,7 +202,7 @@ export const SmsGatewayConnectionCard = ({ connection, onSave, onCheckConnection
             className="button-primary gap-2"
             onClick={() => {
               onSave(draft);
-              setLastAction("Configurația SMS a fost salvată local pentru integrarea ulterioară.");
+              setLastAction("Configurația SMS a fost salvată.");
             }}
             type="button"
           >

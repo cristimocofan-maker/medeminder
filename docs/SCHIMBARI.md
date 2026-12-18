@@ -1,0 +1,1119 @@
+﻿# SCHIMBĂRI — jurnal obligatoriu
+
+Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere · backup · verificare**.
+
+---
+
+## 2026-11-08
+
+### 1. Pas de scriere a numelui pacientului (backend, nou)
+- **Ce:** endpoint nou `POST /voice/patient/name-resolution` (potrivire nume rostit → scrierea din fișă).
+- **De ce:** ASR-ul aude greșit nume rare („Orzunum” → „Sosonu”, „Ciucuc” → „Ciuciuc”).
+- **Sursa valorilor:** pragurile de potrivire au fost calculate pe nume reale din baza clinicii
+  (`Ciucuc Dragoș`, `Orzunum Maria Iasmina`, `Ciucuc Margareta`) — vezi
+  `tests/voice-patient/name-matching.unit.test.ts`.
+- **Fișiere:** `backend/src/modules/voice-patient/security/name-matching.ts`,
+  `.../repositories/voice-patient-name.repository.ts`, `.../services/voice-patient-name.service.ts`,
+  `.../controllers/voice-patient.controller.ts`, `.../voice-patient.routes.ts`,
+  `backend/src/app.ts`, `backend/sql/20261115_add_patient_name_trgm_index.sql` (+ `_down.sql`),
+  teste în `backend/tests/voice-patient/`.
+- **Backup:** `/tmp/be-before-20261108-085548.tar.gz`
+- **Verificare:** 26/26 teste trec; `nume-resolution` răspunde live:
+  `ciucuc dragos` → `Ciucuc Dragoș`, potrivire 1.00, 0,23 s (prin `voce.agentok.ro`).
+
+### 2. Rută nouă în allow-list-ul gateway-ului vocal
+- **Ce:** `POST /voice/patient/name-resolution` în `ALLOWED`.
+- **Backup:** `/opt/medreminder-voice/voice-gateway-multitenant.js.bak-nume-<stamp>`
+- **Verificare:** înainte → 404 `ENDPOINT_NOT_ALLOWED`; după → 200.
+
+### 3. Ziua cerută plină este spusă explicit (`MED-VOICE-DAYFIX-001`)
+- **Ce:** `attachCityAvailability` nu mai șterge `note_ro` când trece pe altă zi.
+- **De ce:** agentul primea orele de vineri fără explicație și spunea „marți sunt complet ocupate”.
+- **Sursa:** apelul din 08.11.2026, 07:08 (`conv_7401m6wzt7csep4rn9qtrbvzhfzf`).
+- **Fișiere:** `backend/src/modules/voice-booking/services/voice-booking.service.ts`
+- **Backup:** `/tmp/be-before-dayfix-20261108-092028.tar.gz`
+- **Verificare:** `requested_date 2026-11-10` → `date 2026-11-13`, `note_ro` =
+  „Ziua ceruta (2026-11-10) nu are intervale libere in Craiova. Orele din "slots" sunt pentru
+  vineri, treisprezece noiembrie…”. Pentru o zi cu locuri, `note_ro` rămâne `null`.
+
+### 4. Agent vocal live (`agent_6501m6rsr4t4f3xtvjmbas9mzp5j` = numărul +40351060014)
+- **Ce:** bloc „Cum scrii numele pacientului” + „Încheierea apelului” + „Fără repetiții”;
+  keywords ASR 58 → 71; salut „cu ce **vă** pot ajuta”.
+- **De ce:** toate regulile scrise anterior fuseseră puse pe agentul `agent_2101…`, care **nu are
+  niciun număr de telefon** — deci nu se aplicau niciodată.
+- **Sursa numelor din prompt/keywords:** tabela `patients` (clinic 2) + tabela `doctors`.
+- **Backup:** `/tmp/agent-live-backup-20261108-090154.json`, `…-090349.json`, `…-090403.json`,
+  `/tmp/agent-live-backup-close-20261108-091822.json`
+- **Verificare:** prompt 17.355 → 19.636 caractere; `keywords` 71 cu `Ciucuc` și `Orzunum`.
+
+### 5. Index nou (DDL)
+- **Ce:** `idx_patients_display_name_trgm` (GIN pe expresie, `pg_trgm`).
+- **Sursa:** fișierul `backend/sql/20261115_add_patient_name_trgm_index.sql`.
+- **Verificare:** `\di idx_patients_display_name_trgm` există; planul interogării 0,27 ms.
+
+---
+
+## Probleme deschise (constatate, NEmodificate)
+
+### P1. Durata programării la Dudu și Bică era 30 min, deși grila lor este 5 min — **REZOLVAT 08.11.2026**
+- `doctors.slot_duration_minutes` = **5** (din MedSoft `SlotDuration`) — corect.
+- `doctor_schedules.appointment_duration_minutes` era **30** pe ferestrele din Craiova — valoare
+  **scrisă hardcodat de mine** în `import-program5.py`. MedSoft nu a furnizat această durată.
+- **Reparat** prin `backend/sql/20261116_align_appointment_duration_with_medsoft.sql`:
+  durata = `doctors.slot_duration_minutes` (sursa MedSoft), doar pentru locațiile care există în
+  MedSoft (Craiova, Poiana Mare). 11 rânduri salvate în `doctor_schedules_backup_medslot013`,
+  10 modificate (Ilie Daniel avea deja 30 = corect).
+- **Rezultat verificat:** Dudu 5, Bică 5, Oana 15, Georgescu 20, Ilie 30 — identic cu MedSoft.
+  Disponibilitatea arată acum `durata=5`, ore din 5 în 5 minute fără suprapunere
+  (ex. 18:40-18:45, 18:45-18:50…).
+- **Backup:** `/tmp/doctor_schedules-DUMP-20261108-094912.sql` + tabela `doctor_schedules_backup_medslot013`
+  (`…_down.sql` reface starea exactă).
+- **Neatins:** cele 4 ferestre de la locații care **nu** există în MedSoft (Slatina, Târgu Jiu,
+  Alexandria, Roșiori) — duratele 10/30 rămân, fiindcă nu au sursă. Se decid de clinică din UI.
+- **Programările deja făcute** își păstrează durata istorică (30 min); nu se rescrie istoricul.
+
+### P5. Nume greșit din nou, într-un apel real, DUPĂ punerea regulii (08.11.2026, 09:48)
+- Apel real: cerere vocală `213`, programare `131` (Dudu, 9 nov 19:40, Poiana Mare), telefon
+  `+40765336227` → numele salvat: **„Ciucuc Mazunul”** (pacient nou `116`), deși pe acel telefon
+  există deja `Ciucuc Dragoș` și `Ciucuc Margareta`.
+- Concluzie: regula din prompt nu ajunge când ASR-ul aude complet altceva. Singura variantă care
+  mai poate corecta: potrivirea pe **telefon + nume** în backend (telefonul are deja 2 pacienți
+  cu numele de familie „Ciucuc”) sau unealta `name-resolution` (deja live, neconectată la agent).
+
+
+### P2. Calendarul de disponibilitate se uită doar 14 zile înainte
+- `VOICE_AVAILABILITY_FALLBACK_DAYS = 14` → disponibilitatea mare din 24 noiembrie nu apare în ofertă.
+- **De decis:** extindere la 21–30 de zile (cu măsurarea latenței).
+
+### P3. MedSoft ne limitează traficul, iar codul tratează greșit răspunsul (CRITIC)
+- **Constatat 08.11.2026:** MedSoft răspunde cu **HTTP 200** și corpul:
+  `{"Status":1,"ErrorMessage":"Too many requests","ReturnData":null}`.
+- Limita **persistă cel puțin 4 minute** după o rafală (verificat la 90 s și la 210 s: tot `Status=1`).
+- Codul actual (`backend/src/modules/superadmin/clients/medsoft.client.ts`):
+  - `Status != 0` → aruncă eroare cu **status 502**;
+  - `request()` interpretează **502 ca „adresă greșită”** și reîncearcă pe alte baze → înmulțește traficul;
+  - apoi `MedsoftBusyService.load()` prinde eroarea și întoarce `null` → **fail-open**: ziua apare
+    ca fiind complet liberă (risc de suprapunere cu programări reale din MedSoft).
+- **Consumul nostru:** fiecare cerere vocală construiește calendarul pe
+  `VOICE_AVAILABILITY_FALLBACK_DAYS + 1 = 15` zile, **în paralel** (`Promise.all` în
+  `buildCalendar`), deci 15 cereri simultane per apel, plus cele pentru disponibilitatea pe grup.
+- **Efect observat:** disponibilitatea „dispare” la toți medicii, apoi revine — exact simptomul
+  raportat („nici la ei pe site nu e nicio disponibilitate, la niciun medic”).
+- **De făcut (propunere, neaplicată încă):**
+  1. recunoașterea explicită a `Status=1 / "Too many requests"` → cod propriu `MEDSOFT_RATE_LIMITED`,
+     fără reîncercarea pe alte baze, cu backoff;
+  2. o singură cerere pe **interval** (`date..dateEnd`) în loc de 15 cereri pe zi
+     (endpoint-ul returnează deja toate intervalele dintr-un interval);
+  3. limitarea paralelismului (2–3 cereri simultane) + cache mai lung;
+  4. când limita e activă: ziua se marchează „necunoscut” și se spune explicit, **nu** se afișează
+     nici „liber”, nici „ocupat”.
+
+### P4. Ferestrele noastre de lucru sunt mai înguste decât disponibilitatea reală din MedSoft
+- La Cătălin Dudu, MedSoft are liber **18:00–22:00** (marți și vineri, din 24 nov), iar la noi
+  fereastra este **18:40–22:00** (marți) și **18:25–22:00** (vineri) → se pierd 40, respectiv 25 min.
+- Valorile 18:40/18:25 au fost scrise de mine în scriptul de import (`import-program5.py`),
+  fără echivalent în MedSoft.
+- **De decis de către clinică:** ora reală de început a programului (18:00?).
+
+---
+
+## 2026-11-22
+
+### 1. Analiză a ultimelor 20 de apeluri (document nou, nimic modificat live)
+- **Ce:** document `docs/voice-agent-analiza-20-apeluri-2026-11-22.md` — cifre, citate și propuneri
+  pentru repetiții (dată/oră, nume medic, întrebarea de închidere), bucle de unelte, erorile 4xx
+  care ajung la model fără explicație, rolurile de call-center și secțiunea „Cum ajungi”.
+- **De ce:** cererea utilizatorului din 22.11.2026 — „hai să reevaluăm ultimele 20 apeluri și doar
+  să constatăm ce am putea îmbunătăți”; „fără să repetăm nume sau întrebări”; „o secțiune în
+  setările locației cu informații cum ajunge la clinică”.
+- **Sursa valorilor:** toate cifrele se calculează din datele ElevenLabs și din baza clinicii;
+  fiecare afirmație din document are în text fie `conversation_id`, fie interogarea / tabelul sursă.
+  Agentul verificat: `agent_6501m6rsr4t4f3xtvjmbas9mzp5j`, singurul legat de +40351060014
+  (`GET /v1/convai/phone-numbers`).
+- **Fișiere:** `docs/voice-agent-analiza-20-apeluri-2026-11-22.md` (nou), `docs/SCHIMBARI.md`
+  (această intrare).
+- **Backup:** `tmp/SCHIMBARI.before-20261122_140021.md` (fișierul-jurnal, înainte de adăugare);
+  pentru documentul nou nu există țintă de suprascris.
+- **Verificare:** promptul live citit la 19.635 caractere / 36 de secțiuni; 20 de conversații
+  descărcate (4,6 MB) cu `GET /v1/convai/conversations`; interogările `SELECT` pe `doctors`,
+  `clinic_locations`, `specialization_services`, `doctor_schedules`, `voice_requests`.
+- **Neatins:** promptul agentului, uneltele, baza de date, frontendul.
+
+### 2. „Cum ajung pacienții” — secțiune nouă pe locație (`MED-LOC-003`)
+- **Ce:** cinci coloane noi pe `clinic_locations` (`access_landmarks`, `access_transport`,
+  `access_parking`, `access_entrance`, `maps_url`), expuse în catalogul vocal ca
+  `access_*`, `maps_url` și `spoken_access` (propoziție construită de server), plus două cîmpuri
+  noi în pagina de locații (adăugare și editare) și un indicator „Fără informații «cum ajung»”.
+- **De ce:** apelul `5501m7d6hw` (08.11.2026) este doar despre direcții; agentul avea doar adresa și a
+  răspuns „Nu am alte detalii despre repere în sistem” / „Nu pot căuta pe Google” (frustrare 0,7).
+- **Sursa valorilor:** textele și linkul **le scrie clinica** din UI (niciun text nu e precompletat);
+  structura cîmpurilor este cea cerută de utilizator în 22.11.2026 (repere, transport, parcare, intrare,
+  link Google Maps). Propoziția rostită se compune doar din cîmpurile completate.
+- **Fișiere:** `backend/sql/20261122_add_location_access_info.sql` (+ `_down.sql`),
+  `backend/src/shared/locations/location-access.utils.ts` (nou),
+  `backend/src/modules/clinic-locations/{repositories,services}/*`,
+  `backend/src/modules/voice-catalog/{repositories,services}/*`,
+  `frontend/src/modules/clinic-locations/{ClinicLocationsPage.tsx,clinic-locations.api.ts}`,
+  teste `backend/tests/shared/location-access.utils.unit.test.ts`.
+- **Backup:** `dist` backend + frontend înainte de upload: `dist.bak-loc-20261122-142622`;
+  dump bază înainte de migrare: `/root/backups/medreminder_20261122-142622.dump`.
+- **Verificare:** `ALTER TABLE` aplicat, `\d clinic_locations` arată cele 5 coloane;
+  `GET /voice/catalog/overview` întoarce `access_landmarks|access_transport|access_parking|`
+  `access_entrance|maps_url|spoken_access` (200, 6 locații); bundle-ul live conține
+  `ClinicLocationsPage-CIK8jJtH.js` cu textul „Cum ajung pacienții”; 29 teste unitare trec.
+
+### 3. Unealtă nouă `trimite_locatie` (SMS cu linkul hărții, la cerere) (`MED-VOICE-LOC-001`)
+- **Ce:** `POST /voice/booking/location-sms` (gateway: `/p/voice/booking/location-sms`), unealtă nouă
+  în agentul live și reguli în prompt. Textul SMS-ului este construit de server din numele clinicii,
+  locație, adresă, oraș și link; pleacă imediat, o singură dată la 10 minute per număr.
+- **De ce:** cererea utilizatorului din 22.11.2026 — „eventual să trimitem la solicitare și o locație
+  a clinicii”.
+- **Sursa valorilor:** `clinic_locations` (nume, adresă, oraș, `maps_url`), `clinics.display_name`;
+  linkul este validat `http(s)` la salvare și la citire (`parseMapsUrl`). Fără link, răspunsul este
+  `no_maps_url` și agentul spune doar adresa — nu inventează repere.
+- **Fișiere:** `backend/src/modules/voice-booking/{constants,controllers,routes,validators,types}/*`,
+  `.../services/voice-booking.service.ts`, `.../services/voice-location-sms.ts` (nou),
+  `.../repositories/{voice-booking.queries.ts,voice-booking.repository.ts}`,
+  `backend/src/shared/locations/location-access.utils.ts`,
+  `/opt/medreminder-voice/voice-gateway-multitenant.js` (allow-list),
+  test `backend/tests/voice-booking/voice-location-sms.unit.test.ts`.
+- **Backup:** gateway: `/opt/medreminder-voice/voice-gateway-multitenant.js.bak-loc-20261122-122944`.
+- **Verificare:** prin gateway, `POST /p/voice/booking/location-sms` cu numărul clinicii →
+  `400 PATIENT_PHONE_INVALID` (ruta e în allow-list, garda funcționează, nu s-a trimis nimic);
+  direct pe aplicație, fără cheie → `400 VALIDATION_ERROR`; catalogul expune `maps_url: null` pentru
+  toate locațiile, deci pînă la completarea linkului răspunsul este `no_maps_url`.
+
+### 4. Prompt v-next pe agentul live (`agent_6501m6rsr4t4f3xtvjmbas9mzp5j` = +40351060014)
+- **Ce:** prompt rescris de la 19.635 la 12.122 caractere: roluri de call-center, o singură mențiune a
+  numelui medicului/datei, fără anunț înainte de unealtă, o singură întrebare de închidere, fără
+  re-oferirea intervalului după răspunsuri informative, secțiune „Cum ajunge pacientul”, reguli pentru
+  `trimite_locatie` și `programarea_mea` (verificare/mutare/anulare, acțiunile reale
+  `verifica`/`reprogrameaza`/`anuleaza`). Cele 7 unelte existente rămîn identice; se adaugă
+  `trimite_locatie`.
+- **De ce:** analiza celor 20 de apeluri (documentul de la punctul 1): median 10 mențiuni de dată/oră
+  pe apel (max 23), numele medicului pînă la 9 ori, „Vă mai pot ajuta cu altceva?” de 42 de ori în
+  20 de apeluri (max 8), plus două reguli din prompt care se contraziceau („spune înainte de unealtă
+  ce verifici” vs. „apeleaz-o fără nicio propoziție de anunț”).
+- **Sursa valorilor:** fiecare regulă nouă are în documentul de analiză apelul și replica din care
+  provine; datele de business rămîn exclusiv din `datele_clinicii`.
+- **Fișiere:** `docs/agent-vocal-proctohelp-prompt-v-next.txt` (textul aplicat).
+- **Backup:** `/root/agent-before-loc-20261122-123024.json` (JSON complet înainte de primul PATCH) și
+  `/root/agent-before-loc2-20261122-123441.json` (înainte de al doilea PATCH, după adăugarea secțiunii
+  „Programarea existentă”).
+- **Verificare:** `PATCH` 200; `GET /agents/{id}` → prompt 12.122, unelte
+  `datele_clinicii, verifica_disponibilitate, creeaza_hold, confirma_programare, programarea_mea,`
+  `creeaza_solicitare, trimite_locatie, end_call`; `first_message`, `language`, `llm`, vocea,
+  stability/similarity, `turn_eagerness` și uneltele vechi — identice; `GET /phone-numbers` →
+  +40351060014 rămîne pe `agent_6501m6rsr4t4f3xtvjmbas9mzp5j`.
+
+### 5. `caller_id` trimis și la `creeaza_solicitare` (validator)
+- **Ce:** `validateCallbackBody` întoarce acum și `caller_id` (din `system__caller_id`).
+- **De ce:** în `9001m6xjbh` (08.11.2026) pacientul a dictat de trei ori numărul clinicii, iar
+  solicitarea către recepție a fost refuzată; serviciul știa să folosească numărul apelantului, dar
+  validatorul îl elimina înainte să ajungă acolo.
+- **Sursa:** jurnalul gateway-ului, `POST /voice/booking/callback` →
+  `error_code: PATIENT_PHONE_IS_CLINIC`, apoi `VOICE_REQUEST_CONFLICT`.
+- **Fișiere:** `backend/src/modules/voice-booking/validators/voice-booking.validator.ts`.
+- **Verificare:** tipurile trec (`tsc --noEmit`); fluxul folosește `resolvePatientPhone`, care preferă
+  numărul spus și cade pe `caller_id` doar cînd acesta este al clinicii (testat în
+  `voice-phone.utils.unit.test.ts`).
+
+### 6. Formula de închidere completă, construită de server (`MED-VOICE-CLOSE-002`)
+- **Ce:** catalogul vocal expune `spoken_goodbye` = „Vă mulțumesc că ați sunat la <clinica>! O zi bună!”
+  (sau „O seară bună”), iar promptul cere rostirea exactă a acestui cîmp.
+- **De ce:** în toate cele 3 apeluri de după rescrierea promptului (22.11, 12:36–12:46) agentul a spus
+  doar „O zi bună!” — `spoken_farewell` este un fragment, iar promptul nu mai conținea propoziția
+  întreagă, deci modelul a scurtat formula.
+- **Sursa valorilor:** `clinics.display_name` + ora locală (aceeași logică `part_of_day` de la salut).
+- **Fișiere:** `backend/src/modules/voice-catalog/services/voice-catalog.service.ts`.
+- **Backup:** `/var/www/medreminder-app/backend/dist.bak-g2-20261122-150034`.
+- **Verificare:** `GET /voice/catalog/overview` → `spoken_goodbye: "Vă mulțumesc că ați sunat la
+  Clinica Proctohelp! O zi bună!"`.
+
+### 7. Promptul: răspuns întîi la întrebare + numele prin `verifica_nume`
+- **Ce:** trei reguli noi în prompt și o unealtă nouă:
+  1. dacă pacientul pune o întrebare în timp ce agentul urmează un pas, răspunde întîi la întrebare și
+     abia apoi continuă pasul;
+  2. închiderea se rostește EXACT din `spoken_goodbye`, iar `end_call` primește același text;
+  3. după ce aude numele, agentul cheamă `verifica_nume` și folosește scrierea primită.
+- **De ce:** în `conv_2801m81mhj50…` (12:43) clientul a spus „Da, dar nu știu cum să ajung la voi”, iar
+  agentul a chemat `confirma_programare` fără să răspundă; în `conv_3001m81m4r4qes…` (12:36) și
+  `conv_2801m81mhj50…` numele a fost scris greșit prima dată („Dumitru Gheorghiță” apoi corectat în
+  „Dumitrașcu”), iar în `patients` au apărut două fișe pentru același număr (`129` și `130`).
+- **Sursa valorilor:** endpoint-ul `POST /voice/patient/name-resolution` (existent din 08.11.2026,
+  `MED-VOICE-NAME-001`, pînă acum neconectat la agent) potrivește numele rostit cu fișele clinicii.
+- **Fișiere:** `docs/agent-vocal-proctohelp-prompt-v-next.txt`, unealta `verifica_nume` în agentul live.
+- **Backup:** `/root/agent-before-name-20261122-130024.json`.
+- **Verificare:** prin gateway, `nume_auzit: "Dumitru Gheorghiță"` → `nume: "Dumitrașcu Gheorghiță"`,
+  `sigur: false`, `intrebare_ro: "„Dumitrașcu Gheorghiță”, da?"`; agentul are acum 9 unelte
+  (`… trimite_locatie, verifica_nume, end_call`), prompt 13.046 caractere; +40351060014 rămîne pe
+  `agent_6501m6rsr4t4f3xtvjmbas9mzp5j`.
+
+### 8. Antet compact pe mobil + empty state (mesaje) după standarde UX (`MED-UX-050`)
+- **Ce:** antetul de pagină pe mobil are acum un singur rînd (buton de meniu icon-only 44×44 +
+  titlu 24 px + o linie de descriere), badge-ul care repeta titlul este ascuns sub `md`, iar cardul
+  „Utilizator conectat” nu mai apare pe mobil (emailul a fost mutat în cardul „Clinica activă” din
+  meniu). Pe pagina Mesaje: panoul introductiv duplicat a fost eliminat, starea goală are pictogramă,
+  text pentru utilizator și buton „Reîmprospătează”, starea de încărcare este schelet, iar textele
+  tehnice („fără fallback sau date simulate”, „/messages”, „message_id”) au fost înlocuite cu text
+  pentru utilizator. Pagina folosește `min-h-[52dvh]` ca să nu lase o zonă moartă sub conținut.
+- **De ce:** cererea utilizatorului din 22.11.2026 — „analizează distribuția spațiului pe această zonă
+  și aplică ultimele standarde de usability și UX” — pe captura de la 440×956 antetul ocupa ~305 px
+  (32% din ecran) pentru un titlu de trei ori repetat, iar starea goală folosea text de specificație.
+- **Sursa valorilor:** textele de interfață descriu doar ce face ecranul; nu conțin date de business.
+  Pragurile (44 px zonă de atingere, 24 px titlu, 8 px scară de spațiere, contrast `slate-500` pe alb)
+  sînt standardele existente în `globals.css`.
+- **Fișiere:** `frontend/src/layouts/MainLayout.tsx`,
+  `frontend/src/modules/messages/MessagesPage.tsx`.
+- **Backup:** build-ul anterior rămîne pe disc: `frontend/dist-next-20261122-151801`
+  (linkul `dist` se comută înapoi cu `ln -sfn`).
+- **Verificare:** `tsc --noEmit` fără erori; `vite build` OK; bundle-ul live conține
+  „Reîmprospătează” (1) și `animate-pulse` (1), iar textul vechi „date simulate” nu mai apare (0);
+  `https://med.agentok.ro/mesaje` → 200.
+
+### 9. Alegere rapidă a intervalului de date la Cereri (`MED-UX-052`)
+- **Ce:** la filtrele „Primită de la / Primită până la” din panoul „Cereri vocale” a apărut un
+  component nou, `DateQuickPicker`: pastile `Toate / Azi / Ieri / 7 zile / 30 zile` și o bandă
+  orizontală cu 14 zile (azi + 13 în urmă), în care prima atingere alege ziua, a doua o transformă în
+  interval, iar ziua curentă are un punct de marcaj. Sub ea, cîmpurile native rămîn disponibile
+  (deschise) la „Interval exact”, pentru date din afara benzii.
+- **De ce:** cererea utilizatorului din 22.11.2026 — „aici la date vreau niște pickere rapide în
+  formatul ca din poza 2”. Cîmpurile `input type="date"` se apasă greu pe telefon, iar intervalul cel
+  mai frecvent (azi / ultimele 7 zile) cerea două selecții din calendar.
+- **Sursa valorilor:** valorile sînt `yyyy-mm-dd`, aceeași formă folosită deja de
+  `toIsoStartOfDay`/`toIsoEndOfDay`; zilele se construiesc în ora locală, ca să nu apară decalaje.
+  Textele sînt etichete de interfață (fără date de business).
+- **Fișiere:** `frontend/src/shared/ui/date-quick-picker.tsx` (nou),
+  `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`.
+- **Backup:** build-ul anterior rămîne pe disc: `frontend/dist-next-20261122-151921`.
+- **Verificare:** `tsc --noEmit` fără erori; `vite build` OK; bundle-ul live
+  (`VoiceRequestsPanel-DF4bg2Qe.js`) conține „Primită în intervalul” (1), „30 zile” (1) și
+  „Alege zilele intervalului” (1); `https://med.agentok.ro/cereri` → 200.
+
+### 10. Fără umbră pe text (`MED-UX-053`)
+- **Ce:** au fost eliminate cele patru clase `drop-shadow-[…]` de pe valorile KPI din Panou; singurele
+  umbre de text din aplicație erau acolo (scanare pe `src/` și pe CSS: 0 `text-shadow`, 4
+  `drop-shadow`).
+- **De ce:** cererea utilizatorului din 22.11.2026 — „elimină și orice fel de umbră de la texte”.
+- **Fișiere:** `frontend/src/app/DashboardPage.tsx`.
+- **Verificare:** `grep -c drop-shadow src/app/DashboardPage.tsx` → 0; `tsc --noEmit` fără erori.
+
+### 11. Statusul din Cereri — filtru compact, nu cîmp de formular (`MED-UX-054`)
+- **Ce:** selectul de status stă pe un singur rînd cu eticheta, totalul și butonul „Resetează”;
+  lățimea lui este `w-auto min-w-[9rem] max-w-[13rem]`, înălțime 44 px.
+- **De ce:** cererea utilizatorului din 22.11.2026 — „zona de status ocupă prea mult din lățime pentru
+  informațiile pe care le conține”.
+- **Fișiere:** `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`.
+- **Verificare:** `tsc --noEmit` fără erori; `vite build` OK; deploy
+  `dist-next-20261122-152911`, `https://med.agentok.ro/cereri` → 200.
+
+### 12. Fără overflow orizontal la Programări → „Programare nouă” (`MED-UX-055`)
+- **Ce:**
+  1. toate containerele `grid` care aveau coloane doar pe breakpoint (`sm:/md:/lg:/xl:grid-cols-*`) au
+     primit `grid-cols-1` (= `minmax(0,1fr)`), ca pistele să nu mai crească la `max-content`;
+  2. în wizard, lista de medici are `overflow-x-hidden`, marcajul „Selectat” devine bifă pe mobil
+     (textul rămîne de la `sm`), iar coloana `ID` din lista de pacienți este ascunsă sub `sm`;
+  3. pastilele serviciilor selectate au `max-w-full truncate`, ca numele lungi să nu iasă din card.
+- **De ce:** capturile utilizatorului din 22.11.2026 — cardurile ieșeau din ecran, iar după alegerea
+  medicului informațiile depășeau marginea dreaptă.
+- **Cauza:** un `grid` fără `grid-template-columns` are o pistă implicită `auto`, dimensionată la
+  `max-content`; conținutul lat (nume de servicii, coloane fixe) împinge cardul peste viewport.
+- **Fișiere:** 36 de fișiere din `frontend/src` (mechanic: `grid-cols-1`), plus
+  `AppointmentsWizardPage.tsx` și `components/AppointmentServicesSelector.tsx`.
+- **Backup:** `frontend/dist-next-20261122-152911`.
+- **Verificare:** `tsc --noEmit` fără erori; `vite build` OK; bundle-ul live conține
+  `overflow-x-hidden` (1) și `max-w-full truncate` (1); `https://med.agentok.ro/programari/nou_1`
+  → 200.
+
+### 13. „Nu am putut rezerva temporar intervalul” — contul de platformă era blocat de garda de rol (`MED-SAAS-001`)
+- **Ce:** `AppointmentHoldsService.ensureUserCanHandleHolds` acceptă contul de platformă
+  (`authContext.is_super_admin === true`), la fel ca `clinic-manager.middleware`; aceeași excepție a
+  fost adăugată la `VoiceRequestsService.ensureUserCanHandleStatus`, care avea același defect ascuns.
+  În wizard, mesajul de eroare spune acum motivul real pentru 403 și 400.
+- **De ce:** în captura din 22.11.2026, 15:30, alegerea intervalului eșua cu un mesaj generic.
+  Cauza: utilizatorul logat (`admin@agentok.ro`, `user_id 7`, `clinic_id 1`, rol `platforma`) impersona
+  clinica 2 (Proctohelp); garda citea rolul din baza **pentru clinica impersonată**
+  (`WHERE user_id = 7 AND clinic_id = 2`) → niciun rând → `403 Utilizatorul nu are drept de rezervare
+  temporara`. Tokenul de impersonare are însă `user_role_label = administrator` și
+  `is_super_admin = true`, iar restul rutelor de scriere îl tratau deja ca manager.
+- **Dovadă:** `select user_id, clinic_id, email, user_role_label from users;` → `7|1|admin@agentok.ro|platforma`;
+  niciun hold pentru `2026-11-27 19:45` în `appointment_holds` (cererea a fost refuzată înainte de scriere);
+  diff-ul `dist` față de backupul de dinainte arată doar fișierele modificate de mine (fără regresii).
+- **Fișiere:** `backend/src/modules/appointment-holds/services/appointment-holds.service.ts`,
+  `backend/src/modules/voice-requests/services/voice-requests.service.ts`,
+  `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`.
+- **Backup:** `/var/www/medreminder-app/backend/dist.bak-hold-20261122-153742`; frontend
+  `dist-next-20261122-153340`.
+- **Verificare:** `tsc --noEmit` fără erori (backend + frontend); `npm run build` OK; în `dist`-ul live
+  `grep -c 'is_super_admin === true'` → 1 în ambele servicii; bundle-ul live conține mesajul
+  „Contul curent nu poate rezerva intervale”; `https://med.agentok.ro/programari/nou_1` → 200.
+
+
+### 14. Etichete plutitoare ?n ?Pacient nou? + date din CNP pe un r?nd (`MED-UX-055`, `MED-UX-056`)
+- **Ce:** c?mpurile din cardul ?Pacient nou? (wizard Programare nou?, pasul Pacient) folosesc
+  componenta nou? `FloatField` (eticheta st? ?n c?mp ?i urc? la focus/valoare, `hint` pe acela?i r?nd
+  cu eticheta, ?n dreapta). Panoul cu trei casete ?Sex derivat / Data na?terii / V?rst?? a devenit un
+  singur r?nd compact (`Sex | N?scut | V?rst?`).
+- **De ce:** cererea utilizatorului din 22.11.2026: ?compacteaza aceaste informatii cu etichete float
+  label. iar informatiia ex cpn pe acelasi rnd?.
+- **Surs? valori:** etichetele s?nt cele existente ?n ecran (Nume pacient, CNP, Telefon, Ora?);
+  datele derivate vin din `previewPatientDemographicsFromCnp` (parser CNP deja existent), nu s?nt
+  valori noi inventate. ?n?l?imea c?mpului 52px ? ?inta de atingere 44px.
+- **Fi?iere:** `frontend/src/shared/ui/float-field.tsx` (nou), `AppointmentsWizardPage.tsx`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; bundle-ul live
+  `AppointmentsWizardPage-*.js` con?ine ?13 cifre? (hint pe r?ndul etichetei CNP).
+
+### 15. ?Status? prea aproape sub cardul de header (Cereri) (`MED-UX-057`)
+- **Ce:** r?ndul de filtrare (Status + total + ?Reseteaz??) are `pt-10`/`pt-11` ?n panou ?i containerul
+  con?inutului are `relative z-10 -mt-7`; butonul ?Reseteaz?? nu se mai rupe pe r?ndul al doilea.
+- **De ce:** captura utilizatorului din 22.11.2026, 15:42 ? ?status este prea bagat sub cardul de
+  header?; r?ndul de filtrare era t?iat de marginea cardului cu gradient.
+- **Cauza:** `GradientHeader` este pozi?ionat (`relative isolate`), deci se picta peste con?inutul
+  static suprapus cu `-mt-8`.
+- **Fi?iere:** `frontend/src/modules/voice-requests/VoiceRequestsPage.tsx`,
+  `modules/voice-requests/VoiceRequestsPanel.tsx`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; `https://med.agentok.ro/cereri` ? 200.
+
+### 16. Toate datele afi?ate au formatul `zz.ll.aaaa` (`MED-DATE-001`)
+- **Ce:**
+  1. toate format?rile `dateStyle: "medium" / "long"` (22 nov. 2026 / 22 noiembrie 2026) au devenit
+     c?mpuri explicite `day: "2-digit", month: "2-digit", year: "numeric"` (+ `hour/minute` unde era
+     ?i ora);
+  2. etichetele de zi cu lun? scris? (`day: "numeric", month: "short"`) au devenit `zz.ll`, iar cele de
+     lun?+an (`month: "long", year: "numeric"`) au devenit `ll.aaaa`;
+  3. c?mpurile native `input type="date"` (Cereri ? ?Interval exact?, platform? ? ?Scadenta?) au fost
+     ?nlocuite cu `RoDateField` / `RoDateInput` (masc? `zz.ll.aaaa`, valoare `yyyy-mm-dd` ?n stare),
+     pentru c? `type="date"` afi?eaz? data ?n formatul local al browserului (ex. `11/22/2026` pe en-US);
+  4. perioadele de facturare afi?ate brut (`2026-10-01 - 2026-10-31`) trec prin `formatRoDate`.
+- **De ce:** cererea utilizatorului din 22.11.2026: ?toate datele (de tip data) din aplicatie trebuie
+  sa fie zz.ll.yyyy?.
+- **Fi?iere:** `shared/ui/float-field.tsx` (noi: `RoDateField`, `RoDateInput`, `formatRoDate`,
+  `isoToRoDate`, `roDateToIso`), 18 fi?iere cu format?ri de dat?, plus
+  `modules/invoices/FacturiPage.tsx`, `modules/superadmin/SuperAdminClinicPage.tsx`,
+  `modules/superadmin/SuperAdminInvoicesPage.tsx`.
+- **Verificare:** `node -e 'new Intl.DateTimeFormat("ro-RO",{day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date("2026-11-22T10:00:00"))'`
+  ? `22.11.2026`; `grep -r 'dateStyle: "medium"\|dateStyle: "long"' frontend/src` ? 0 rezultate;
+  `tsc --noEmit` f?r? erori; `vite build` OK.
+
+### 17. Facturile primite: card colapsat cu seria, data ?i valoarea (`MED-BILL-031`)
+- **Ce:** ?n `/facturi`, fiecare factur? este un card colapsat cu **seria** (`FA-2026-00003`),
+  **data emiterii** (`zz.ll.aaaa`) ?i **valoarea de plat?** (`gross_total` + moneda); la deschidere apar
+  perioada facturat? ?i tabelul de servicii. Endpointul `/clinic-invoices` returneaz? acum
+  `gross_total` ?i `currency` (erau deja ?n `clinic_invoices`, nu erau expuse).
+- **De ce:** cererea utilizatorului din 22.11.2026, 15:48 + captura din pagina ?Facturi?.
+- **Surs? valori:** `clinic_invoices.gross_total` / `currency`, verificate pe produc?ie:
+  `select invoice_number, issue_date, gross_total, currency, status from clinic_invoices where clinic_id = 2`
+  ? `FA-2026-00003 | 2026-11-01 | 248.12 | RON | issued`, `FA-2026-00001 | 2026-10-29 | 41.68 | RON | cancelled`.
+- **Fi?iere:** `backend/src/modules/clinic-invoices/clinic-invoices.queries.ts`,
+  `clinic-invoices.service.ts`, `frontend/src/modules/invoices/invoices.api.ts`,
+  `modules/invoices/FacturiPage.tsx`.
+- **Backup:** `/var/www/medreminder-app/backend/dist.bak-fe-20261122-155015`; frontend anterior
+  `dist-next-20261122-153836` (symlink-ul se ?ntoarce cu `ln -sfn`).
+- **Verificare:** `GET /clinic-invoices` pe aplica?ia live (token semnat cu `SESSION_SECRET` local):
+  `200`, `invoices 2` ? `FA-2026-00003 2026-11-01 248.12 RON issued linii: 3`; bundle-ul live
+  `FacturiPage-*.js` con?ine ?emis? la? ?i ?Perioada facturat??; `https://med.agentok.ro/` ? 200.
+
+### 18. Consumul lunar: 3 casete pe r?nd, etichete ?Minute primite / Minute apelate? (`MED-BILL-032`)
+- **Ce:** casetele din ?Consum luna aceasta? (pagina `/facturi`) stau c?te 3 pe r?nd
+  (`grid-cols-3`), au l??ime/padding reduse, eticheta poate ocupa dou? r?nduri, iar unitatea se
+  afi?eaz? pe r?ndul valorii doar c?nd nu se repet? ?n etichet?. Etichetele canalelor de voce din
+  `CHANNEL_LABELS` devin ?Minute primite? ?i ?Minute apelate?.
+- **De ce:** cererea utilizatorului din 22.11.2026, 15:56 + captura cu cele trei casete pe dou? r?nduri.
+- **Surs? valori:** `clinic_usage_events.channel` / `quantity` / `unit` (acelea?i date ca ?nainte);
+  etichetele s?nt doar text de afi?are, cantit??ile nu se schimb?.
+- **Fi?iere:** `frontend/src/modules/invoices/FacturiPage.tsx`,
+  `backend/src/modules/clinic-invoices/clinic-invoices.service.ts`.
+- **Backup:** `/var/www/medreminder-app/backend/dist.bak-fe-20261122-155729`; frontend anterior
+  `dist-next-20261122-155015`.
+- **Verificare:** `GET /clinic-invoices` live ? `Minute primite | 145 minute`, `SMS | 83 segment`,
+  `Minute apelate | 9.8 minute`; ?n `dist`-ul backend `grep -o 'Minute primite'` ? 1; bundle-ul live
+  `FacturiPage-*.js` con?ine `grid-cols-3`; `https://med.agentok.ro/facturi` ? 200.
+
+### 19. Fi?a pacientului ?i Zona medicului ? un singur punct de editare, filtre unice (`MED-UX-058/059/060`)
+- **Ce:**
+  1. fi?a pacientului: butonul mare ?Editeaz? fi?a? + cele dou? linkuri ?Editeaz? contextul medical /
+     observa?iile? au devenit **un creion de 44?44** ?n col?ul cardului; r?ndurile de context medical nu
+     mai stau ?n casete separate, ci ?n acela?i tip de r?nd ?etichet? ? valoare?; valorile lips? apar ca
+     ??? discret;
+  2. antetul pacientului nu mai repet? email/CNP (s?nt ?n fi??); ?Trimite SMS? ?i ?Reprogrameaz?? s?nt
+     butoane-cu-iconi?? de 44?44 cu etichet? pentru cititoarele de ecran;
+  3. Zona medicului: casetele A?teapt? / La cabinet / ?n consult / Finalizate **s?nt filtrul** (atingi
+     caseta, lista se filtreaz?; a doua atingere revine la ?to?i?), iar controlul segmentat duplicat din
+     antet a fost scos.
+- **De ce:** captura utilizatorului din 22.11.2026, 16:00 (?editeaza fisa este exagerat?) + analiza
+  paginilor managerului.
+- **Fi?iere:** `frontend/src/modules/patients/components/PatientInfoCard.tsx`,
+  `PatientHeader.tsx`, `PatientsFormPage.tsx`,
+  `frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; `https://med.agentok.ro/pacienti/127` ? 200.
+
+### 20. Navigare grupat?, pagini duplicate scoase, ?inte corectate (`MED-UX-061/062`)
+- **Ce:**
+  1. meniul lateral nu mai afi?eaz? 16 intr?ri la acela?i nivel: r?m?n zilnicele (Acas?, Program?ri,
+     Pacien?i), plus trei grupuri pliabile ? **Comunicare** (Cereri, Apeluri, Mesaje, Reveniri,
+     R?spunsuri), **Bani** (Finan?e, Rapoarte, Facturi primite, Activitate loca?ii), **Configurare**
+     (Echip?, Loca?ii, Template-uri, Specializ?ri, Set?ri). Grupul care con?ine pagina curent? se
+     deschide singur; badge-ul de cereri noi apare ?i pe grupul pliat;
+  2. ?Loca?ii? duce la administrare (`/setari/locatii`); analiza de 7 zile a devenit ?Activitate
+     loca?ii? ?n grupul Bani; ?Specializ?ri? are intrare ?n meniu (?nainte doar din hub-ul Set?ri);
+  3. ruta legacy `/programari/lista` + `modules/appointments/AppointmentsPage.tsx` (717 linii, f?r?
+     niciun link c?tre ea, cu a doua copie a ecranului ?Cereri?) au fost **?terse**;
+  4. linkul ?Programare nou?? din profilul medicului ducea la `/programari/nou` (rut? inexistent?) ?
+     corectat la `/programari/nou_1`;
+  5. Pacien?i: caseta ?Rat? reten?ie? a fost scoas? (nu ducea la nicio ac?iune), r?m?n 3 casete;
+  6. Acas?: r?ndul ?0 documente de semnat? era **text fix**, nu date reale ? scos; fi?ierul mort
+     `app/DashboardPage.tsx` (1.123 linii, neimportat) a fost ?ters.
+- **De ce:** analiza flow-urilor de manager din 22.11.2026 (duplic?ri, informa?ii ?n loc gre?it).
+- **Surs?:** rutele din `frontend/src/router/router.tsx`, meniul din `layouts/MainLayout.tsx`,
+  linkul gre?it `modules/team/DoctorProfilePage.tsx`.
+- **Fi?iere:** `frontend/src/layouts/MainLayout.tsx`, `router/router.tsx`,
+  `modules/patients/PatientsMobilePage.tsx`, `app/AcasaPage.tsx`, `modules/team/DoctorProfilePage.tsx`;
+  ?terse: `modules/appointments/AppointmentsPage.tsx`, `app/DashboardPage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-155729`; acum `dist-next-20261122-161451`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; bundle-ul live con?ine ?Comunicare?,
+  ?Configurare?, ?Activitate loca?ii?, ?Specializ?ri?; nu mai exist? bundle `AppointmentsPage-*`;
+  17 rute de manager r?spund `200` (`/`, `/programari`, `/pacienti`, `/finante`, `/rapoarte`, `/cereri`,
+  `/apeluri`, `/mesaje`, `/reveniri`, `/raspunsuri`, `/setari`, `/setari/locatii`, `/specializari`,
+  `/locatii`, `/echipa`, `/facturi`, `/consultatii`).
+
+### 21. Acas?: ?De f?cut acum? complet + ?Medicii cei mai ocupa?i? readuse (`MED-UX-063`)
+- **Ce:** banda de ac?iuni se nume?te ?De f?cut acum? ?i are acum ?i **mesajele ?n coad?** (contorul
+  apare ?i ca badge pe clopo?el); sub ?Alerte & activit??i? a revenit sec?iunea **?Medicii cei mai
+  ocupa?i?**, cu num?rul de program?ri active de azi per medic ?i bar? de propor?ie, fiecare r?nd
+  duc?nd la profilul medicului.
+- **De ce:** cererea utilizatorului din 22.11.2026, 16:16 ? ?readuci 2 sec?iuni ?n Acas? (De f?cut
+  acum, Medicii cei mai ocupa?i)?, dup? ce sec?iunile fuseser? scoase odat? cu pagina ?Panou? (D8).
+- **Surs? valori:** program?rile de azi deja ?nc?rcate de Acas? (`/appointments` ?n fereastra zilei) ?
+  ?cei mai ocupa?i? se calculeaz? local, f?r? nicio cerere nou?; mesajele ?n coad? vin din
+  `/messages?message_status=?n coad?` (`total_count`), filtru care exista ?n API dar lipsea din tipul
+  din frontend.
+- **Fi?iere:** `frontend/src/app/AcasaPage.tsx`, `frontend/src/modules/messages/messages.types.ts`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; bundle-ul live `AcasaPage-*.js` con?ine
+  ?De f?cut acum?, ?mesaje ?n coad??, ?Medicii cei mai ocupa?i?; `https://med.agentok.ro/` ? 200.
+
+### 22. Finan?e ?i Rapoarte ? o singur? zon?, dou? file (`MED-UX-064`)
+- **Ce:** ?Rapoarte? nu mai are intrare separat? ?n meniu; este fila **?Activitate?** a zonei de bani,
+  iar cele dou? ecrane au o bar? comun? de file (?Bani? / ?Activitate?).
+- **De ce:** D4 din analiza din 22.11.2026 ? ambele ecrane ar?tau acelea?i cifre (?ncas?ri) ?n dou?
+  locuri din meniu. Numele ?i structura datelor r?m?n neschimbate; se unific? doar punctul de intrare.
+- **Fi?iere:** `frontend/src/modules/reports/finance-tab-bar.tsx` (nou),
+  `modules/reports/FinantePage.tsx`, `modules/reports/RapoarteAnalizaPage.tsx`, `layouts/MainLayout.tsx`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; ?n `dist` exist?
+  `finance-tab-bar-*.js`; `/finante` ? 200, `/rapoarte` ? 200.
+
+### 23. O singur? list? de ac?iuni pe fi?a pacientului (desktop) (`MED-UX-059`)
+- **Ce:** pe fila ?Date pacient?, ac?iunile din antet (Programare rapid? / SMS / Reprogrameaz?) se ascund
+  pe desktop (`lg:hidden`), unde exist? deja cardul ?Ac?iuni rapide?; pe mobil antetul r?m?ne singura
+  surs?. Pe celelalte file antetul ??i p?streaz? ac?iunile.
+- **De ce:** M5 din analiz? ? pe desktop acelea?i trei ac?iuni ap?reau de dou? ori pe ecran.
+- **Fi?iere:** `modules/patients/components/PatientHeader.tsx`, `modules/patients/PatientsFormPage.tsx`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `https://med.agentok.ro/pacienti/127` ? 200.
+
+### 24. ?Ultima vizit?? ar?ta 1911 ?n loc de 19.11 (`MED-DATE-001`)
+- **Ce:** ?n lista de pacien?i, eticheta relativ? a ultimei vizite p?streaz? punctul: ?19.11?, ?18.11?,
+  ?13.11? (azi/ieri r?m?n cuvinte).
+- **De ce:** captura utilizatorului din 22.11.2026, 16:25 (?sub ultima vizita scrie 1911?).
+- **Cauza:** regresie introdus? la trecerea pe luni numerice (intrarea 16): `relativeDayLabel` apela
+  `dayMonth.format(date).replace(".", "")`, scris c?nd luna era text (?21 oct.? ? ?21 oct?). Cu luna
+  numeric? (?19.11?) acela?i `replace` elimina primul punct ? ?1911?.
+- **Fi?iere:** `frontend/src/modules/patients/PatientsMobilePage.tsx` (functia `relativeDayLabel`).
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; ?n bundle-ul live `PatientsPage-*.js`
+  num?rul de apari?ii `replace(".", "")` este **0**; `node -e 'Intl.DateTimeFormat("ro-RO",{day:"2-digit",month:"2-digit"}).format(new Date("2026-11-19T10:00:00"))'`
+  ? `19.11`; `https://med.agentok.ro/pacienti` ? 200.
+
+### 25. Set?ri: carduri f?r? descriere ?i f?r? r?ndul de ajutor (`MED-UX-065`)
+- **Ce:** ?n hub-ul Set?ri (`/setari`) a fost scos cardul introductiv (?Configurare / Set?rile clinicii /
+  Aici se configureaz??? + caseta ?Sfat?), care repeta titlul paginii, iar fiecare sec?iune de sub el are
+  acum **doar iconi??, titlu ?i s?geat?** ? descrierea ?i r?ndul de ajutor (ex. ?Disponibilitatea real?
+  folosit? ?n agend??) au fost eliminate. Acela?i tratament la cardul ?Platforma: toate clinicile?.
+- **De ce:** cererea utilizatorului din 22.11.2026, 16:29 ?i captura la 768px ? lista de set?ri ocupa
+  dou? ecrane din cauza textelor repetate.
+- **Fi?iere:** `frontend/src/modules/settings/SettingsHubPage.tsx`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; ?n `SettingsHubPage-*.js` din `dist`
+  num?rul de apari?ii pentru textele de descriere/hint este **0**, titlul ?Medici si program? este
+  prezent; `https://med.agentok.ro/setari` ? 200.
+
+### 26. F?r? umbre pe text, ?n toat? aplica?ia (`MED-UX-067`)
+- **Ce:** au fost scoase toate utilitarele de umbr? care ?nso?eau textul ?i suprafe?ele lui:
+  `shadow-sm/md/lg/xl/2xl`, `shadow-[...]`, `shadow-panel`, `shadow-glass` ? din componente (99 de
+  apari?ii, 48 de fi?iere) ?i din `globals.css` (`.panel`, `.panel-subtle`, `.button-primary`). Au r?mas
+  doar umbrele **interioare** (`shadow-[inset_...]`), care s?nt de fapt contururi de selec?ie.
+- **De ce:** cererea utilizatorului din 22.11.2026, 16:31 (?elimin? umbrele la toate textele de pe
+  toate paginile?), dup? ce fuseser? scoase doar cele de pe valorile KPI.
+- **Fi?iere:** 48 de fi?iere din `frontend/src` (mecanic, aceea?i regul?) + `frontend/src/app/globals.css`.
+  Dup? editarea ?n bloc, cele 39 de fi?iere afectate au fost reformatate cu
+  `npx prettier@3.3.3 --write --print-width 120` ca s? r?m?n? lizibile.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; ?n CSS-ul live `grep -c "shadow-panel"`
+  ? **0**; ?n bundle-uri r?m?n doar `shadow-[inset_...]`.
+
+### 27. Taburile fi?ei pacientului pe 2 r?nduri, f?r? derulare orizontal? (`MED-UX-066`)
+- **Ce:** bara de taburi a fi?ei pacientului nu mai deruleaz? lateral: pe mobil st? c?te **3 pe r?nd**
+  (2 r?nduri pentru cele 6 sec?iuni), fiecare tab cu iconi?a deasupra ?i eticheta pe maximum 2 r?nduri;
+  de la `lg` revine pe un singur r?nd.
+- **De ce:** cererea utilizatorului din 22.11.2026, 16:33 ?i captura cu ?Servicii &? t?iat la margine.
+- **Fi?iere:** `frontend/src/modules/patients/PatientsFormPage.tsx`.
+- **Verificare:** `tsc --noEmit` f?r? erori; ?n bundle-ul live `PatientsFormPage-*.js` exist?
+  `grid-cols-3 gap-1.5 lg:flex` ?i `line-clamp-2 lg:line-clamp-none`; `/pacienti/127` ? 200.
+
+### 28. Telefonul st? pe r?ndul numelui ?n antetul fi?ei (`MED-UX-066`)
+- **Ce:** telefonul a trecut pe acela?i r?nd cu numele ?i badge-ul de status, iar al doilea r?nd a
+  disp?rut; pastila de v?rst?/ora? se afi?eaz? doar c?nd are valoare (?nainte ap?rea o pastil? goal?).
+- **De ce:** cererea utilizatorului din 22.11.2026, 16:35 (?aici mu?i telefonul ?n dreptul numelui?).
+- **Fi?iere:** `frontend/src/modules/patients/components/PatientHeader.tsx`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; `https://med.agentok.ro/pacienti/127` ? 200.
+
+### 29. Greut??i de font 400/500 ?i f?r? nici un efect de blur (`MED-UA-068`)
+- **Ce:**
+  1. toate greut??ile de font peste 500 au fost reduse: `font-semibold` (1044 apari?ii), `font-bold` (31),
+     `font-extrabold` (19) ? `font-medium` (500); ?n CSS, `font-weight: 600/650/700` ? `500` (36 de
+     declara?ii, inclusiv tema de platform? ?i pagina public? de link), iar ?n `@layer base` titlurile,
+     `b`, `strong` ?i `th` primesc 500 (implicitul browserului era 700);
+  2. blurul a fost scos complet: 35 de utilitare `backdrop-blur*` din componente (19 fi?iere) plus cele 7
+     declara?ii `backdrop-filter: blur(...)` din CSS; suprafe?ele translucide care aveau blur
+     (`bg-white/72`, `/95` etc.) au devenit albe, ca textul s? stea pe fundal solid;
+  3. dimensiunile de font frac?ionare (`text-[12.5px]` ? 75 de apari?ii) ?i cele dependente de `vw`
+     (`text-[clamp(10px,3.2vw,12px)]` ? 50 de apari?ii) au fost rotunjite la pixeli ?ntregi: la DPR 1
+     un font de 12,5px se randeaz? sub-pixel ?i arat? ??necat".
+- **De ce:** cererile utilizatorului din 22.11.2026, 16:31 ?i 16:39 (?nu ai eliminat efectul de blur de
+  la texte? / ?font weight trebuie s? fie maxim 400 ?i bold 500?).
+- **Fi?iere:** 90 de fi?iere `.tsx/.ts` din `frontend/src`, `app/globals.css`,
+  `modules/superadmin/superadmin-theme.css`, `modules/patient-link/patient-link*.css`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; ?n CSS-ul live `backdrop-filter:` ? **0**,
+  `font-weight: 600+` ? **0**, iar ?n bundle-uri `text-[N.5px]` ?i `clamp(` ? **0**;
+  `https://med.agentok.ro/pacienti/123` ? 200.
+
+### 30. Bara de jos: num?rul de cereri ?n col?ul icoanei (`MED-UX-069`)
+- **Ce:** ?n navigarea de jos, pastila ro?ie cu num?rul de cereri st? acum ?n **col?ul dreapta-sus al
+  icoanei** (ca o notificare), nu sub eticheta ?Cereri?; tabul nu mai e ?mpins pe un al treilea r?nd.
+- **De ce:** cererea utilizatorului din 22.11.2026, 16:45 ?i captura cu ?6? sub textul ?Cereri?.
+- **Fi?iere:** `frontend/src/layouts/MainLayout.tsx` (`CereriBadgeDot`).
+- **Verificare:** `tsc --noEmit` f?r? erori; ?n bundle-ul live exist? `absolute -right-2.5 -top-1.5`;
+  `https://med.agentok.ro/` ? 200, `/cereri` ? 200.
+
+### 31. Cardurile nu mai stau ascunse sub antetul cu gradient (`MED-UX-070`)
+- **Ce:** toate containerele care se suprapun peste antet cu margine negativ? (`-mt-6 ? -mt-12`) au primit
+  `relative z-10`, deci se deseneaz? **peste** cardul cu gradient, nu sub el. Corectate 9 containere din:
+  Acas?, Pacien?i, Program?ri (recep?ie), Documente, Finan?e, Loca?ii, Echip? (list? + profil medic),
+  Programul medicului. Pagina ?Cereri? era deja corectat?.
+- **De ce:** captura utilizatorului din 22.11.2026, 16:54 ? primele dou? casete KPI de pe Acas? erau
+  t?iate pe jum?tate sub antet.
+- **Cauza:** `GradientHeader` are `relative isolate` (este pozi?ionat), deci se picteaz? peste fra?ii
+  statici, chiar dac? ace?tia au margine negativ?. `z-10` pe containerul de con?inut ?l ridic? deasupra.
+- **Fi?iere:** `app/AcasaPage.tsx`, `modules/patients/PatientsMobilePage.tsx`,
+  `modules/reception/ProgramariMobilePage.tsx`, `modules/consents/DocumentePage.tsx`,
+  `modules/reports/FinantePage.tsx`, `modules/reports/LocatiiPage.tsx`, `modules/team/MediciPage.tsx`,
+  `modules/team/DoctorProfilePage.tsx`, `modules/team/DoctorWeekProgramPage.tsx`.
+- **Verificare:** `tsc --noEmit` f?r? erori; `vite build` OK; ?n `dist` cele 10 bundle-uri de pagin? con?in
+  `relative z-10 -mt-` (`AcasaPage`, `PatientsPage`, `ProgramariPage`, `DocumentePage`, `FinantePage`,
+  `LocatiiPage`, `MediciPage`, `DoctorProfilePage`, `DoctorWeekProgramPage`, `VoiceRequestsPage`);
+  rutele `/`, `/pacienti`, `/echipa`, `/documente`, `/finante`, `/locatii`, `/programari`, `/cereri`,
+  `/rapoarte` ? 200.
+
+### 32. Meniul managerului, ordonat dupa cit de des are nevoie de el (`MED-UX-071/072`)
+- **Ce:**
+  1. „Locatii”, „Echipa” si „Specializari” au fost scoase din meniul principal - sint configurare si se
+     deschid din Setari (hub-ul le are deja: Medici si program, Locatii, Specializari);
+  2. zilnicul sta fara titlu, sus: **Acasa - Programari - Pacienti - Cereri - Finante**;
+  3. grupurile pliabile s-au reordonat pe frecventa: **Comunicare** (Apeluri, Mesaje, Reveniri,
+     Raspunsuri) - **Analiza** (Rapoarte, Activitate locatii) - **Administrare** (Facturi primite,
+     Template-uri, Setari); administrarea este ultima si inchisa implicit;
+  4. pe Acasa, banda „De facut acum” include si **cererile din apeluri**, cu acelasi contor ca badge-ul.
+- **De ce:** cererile utilizatorului din 22.11.2026, 16:57 si 17:00.
+- **Fisiere:** `frontend/src/layouts/MainLayout.tsx`, `frontend/src/app/AcasaPage.tsx`.
+- **Verificare:** `tsc --noEmit` fara erori; bundle-ul live contine grupurile „Comunicare”, „Analiza”,
+  „Administrare” si chip-ul „cereri din apeluri”; rutele `/`, `/cereri`, `/finante`, `/setari`,
+  `/echipa`, `/specializari`, `/setari/locatii` -> 200.
+
+### 33. Acasa: aceleasi patru cifre, pe Zi / Saptamina / Luna (`MED-UX-073`)
+- **Ce:** antetul paginii Acasa are acum selectorul din agenda („Zi | Saptamina | Luna”, implicit **Zi**),
+  iar casetele Programari / Pacienti / Incasari / Rata prezenta se recalculeaza pentru perioada aleasa,
+  cu variatia fata de perioada anterioara. Rindul separat de cifre lunare a fost scos (repitea ce arata
+  fila „Luna”).
+- **De ce:** cererea utilizatorului din 22.11.2026, 17:02, cu exemplul de stil din pagina Programari.
+- **Sursa valorilor:** `GET /reports/overview` pentru intervalul ales (Zi = azi, Saptamina = ultimele 7
+  zile, Luna = luna curenta) - acelasi agregat SQL folosit de rapoarte; `totals.programari`,
+  `totals.pacienti`, `totals.incasari` si `occupancy.onorate/total`.
+- **Fisiere:** `frontend/src/app/AcasaPage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-165941`; acum `dist-next-20261122-170302`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; bundle-ul live `AcasaPage-*.js` contine
+  „Saptamina”, `useState("zi")` si cheia `acasa-perioada`; „Programari luna” (rindul vechi) -> 0;
+  `https://med.agentok.ro/` -> 200.
+
+### 34. Continutul incepe sub antet, fara suprapunere (Acasa + agenda) (`MED-UX-074`)
+- **Ce:** `GradientHeader` are acum modul `tight` (fara spatiul de 56px pentru cardul suprapus), iar pe
+  **Acasa** si pe **Programari (agenda)** continutul nu mai este tras in sus cu margine negativa: porneste
+  la 12px sub antet. Ribbonul cu zile (LU 16 ... DU 22) si selectorul Zi/Saptamina/Luna se vad complet.
+- **De ce:** cererea utilizatorului din 22.11.2026, 17:04 („muta sectiunea cu programarile mai jos, sa pot
+  vedea si zilele de ales”).
+- **Cauza:** containerele aveau `-mt-8` / `-mt-9`, ca sa se suprapuna peste cardul cu gradient; primul rind
+  de continut statea peste banda verde.
+- **Fisiere:** `frontend/src/shared/ui/mobile-kit.tsx` (proprietatea `tight`),
+  `frontend/src/app/AcasaPage.tsx`, `frontend/src/modules/reception/ProgramariMobilePage.tsx`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in bundle-urile live nu mai exista
+  `relative z-10 -mt-` pe Acasa si agenda, iar `AcasaPage-*.js` contine `relative z-10 mt-3`;
+  `/` si `/programari` -> 200.
+
+### 35. Acasa: navigare pe zi / saptamina / luna, ca in agenda (`MED-UX-076`)
+- **Ce:** antetul paginii Acasa are acum exact controlul din agenda: pastilele **Zi | Saptamina | Luna**,
+  **sageti** pentru perioada anterioara/urmatoare, rindul cu data de referinta si numarul de programari,
+  plus **banda de 7 zile** (luni - duminica) cind este selectata ziua. Casetele KPI se calculeaza pentru
+  intervalul ales: zi = ziua selectata, saptamina = luni-duminica din saptamina ei, luna = luna calendaristica.
+- **De ce:** cererea utilizatorului din 22.11.2026, 17:12 („aici inca nu pot muta ziua, saptamina sau luna
+  exact cum ti-am trimis poza”).
+- **Sursa valorilor:** `GET /reports/overview` pe intervalul calculat din ziua de referinta.
+- **Fisiere:** `frontend/src/app/AcasaPage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-170559`; acum `dist-next-20261122-171525`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; bundle-ul live `AcasaPage-*.js` contine
+  „Perioada anterioara” (sageti) si `grid-cols-7 gap-1` (banda de zile); `https://med.agentok.ro/` -> 200.
+
+### 36. Locatii: actiunile pe un singur rind (`MED-UX-075`)
+- **Ce:** butoanele Editeaza / Dezactiveaza / Sterge stau pe un singur rind (butoane compacte de 36px,
+  fara `flex-wrap`); „Specializari si servicii” a devenit buton-cu-iconita (36x36, cu eticheta pentru
+  cititoarele de ecran) ca sa incapa totul intr-un rind. Textele au primit diacritice.
+- **De ce:** captura utilizatorului din 22.11.2026, 17:12 - „Sterge” cadea pe al doilea rind.
+- **Fisiere:** `frontend/src/modules/clinic-locations/ClinicLocationsPage.tsx`.
+- **Verificare:** `tsc --noEmit` fara erori; in bundle-ul live `ClinicLocationsPage-*.js` exista
+  `flex flex-nowrap items-center gap-1.5`; `https://med.agentok.ro/setari/locatii` -> 200.
+
+### 37. Spatii corecte in antetul de pe Acasa (`MED-UX-077`)
+- **Ce:** antetul cu navigare pe perioade primeste ritm vertical consecvent: 16px intre pastile+sageti si
+  rindul cu data, 12px pana la banda de zile si 28px pana la marginea de jos a cardului cu gradient (inainte
+  24px, banda statea lipita de curba). Zilele din banda au acum 52px inaltime (tinta de atingere) si
+  gap de 6px intre ele; numarul zilei a crescut la 15px.
+- **De ce:** captura utilizatorului din 22.11.2026, 17:18 („nu respecta usability ca si spatiere”).
+- **Fisiere:** `frontend/src/shared/ui/mobile-kit.tsx` (modul `tight`: `pb-7`),
+  `frontend/src/app/AcasaPage.tsx`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in `dist` exista `pb-7` in `mobile-kit-*.js`
+  si clasa `.pb-7` in CSS; `AcasaPage-*.js` contine `min-h-[52px] flex-col items-center` si
+  `mt-3 grid grid-cols-7 gap-1.5`; `https://med.agentok.ro/` -> 200.
+
+### 38. Medici fara coloanele Status/Actualizat; programul medicului cu salvare jos si back mic (`MED-UX-078`)
+- **Ce:**
+  1. in tabelul din **Medici** (`/doctori`) au fost scoase coloanele **Status** si **Actualizat**; rindul are
+     acum doar medicul, specializarea si cele doua actiuni - **Program** si **Editeaza**;
+  2. in **Programul medicului** (`/doctori/:id/program`) butonul mare „Salveaza toate modificarile” a fost
+     mutat din antet intr-o **bara lipita jos** (sticky `bottom-20`, deasupra navigarii de mobil; `bottom-3`
+     pe desktop), cu buton pe toata latimea si inaltime de 48px; textul „N zile modificate local” a trecut
+     linga el;
+  3. „Inapoi la doctori” a devenit un **buton mic cu sageata** in stinga sus a antetului (36x36, cu eticheta
+     pentru cititoarele de ecran).
+- **De ce:** cererile utilizatorului din 22.11.2026, 17:25 (capturile cu tabelul de medici si cu pagina
+  de program).
+- **Fisiere:** `frontend/src/modules/doctors/DoctorsPage.tsx`,
+  `frontend/src/modules/doctor-schedules/DoctorSchedulePage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-171926`; acum `dist-next-20261122-172704`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in bundle-urile live nu mai exista `>Status<`
+  si `>Actualizat<` in tabelul de medici, iar `DoctorSchedulePage-*.js` contine `sticky bottom-20 z-20`;
+  `/doctori` si `/doctori/1/program` -> 200.
+
+### 39. Filtrul Zi / Saptamina / Luna ajunge si in Finante (`MED-UX-079`)
+- **Ce:** antetul paginii **Finante** primeste aceeasi navigare pe perioade ca Acasa: controlul segmentat
+  **Zi / Saptamina / Luna** (implicit **Luna**) plus doua butoane-sageata de 32px („Perioada anterioara” /
+  „Perioada urmatoare”) linga el. Pastila de locatie ramane pe rindul de sus, pe toata latimea. Selectorul
+  vechi de perioada (Azi / Ultimele 7 zile / Luna aceasta / Luna trecuta) a fost eliminat.
+- **Cum functioneaza:** `periodWindow(mode, ancora)` calculeaza intervalul curent si eticheta afisata in
+  antet, `shiftAncora(mode, ancora, ±1)` muta ziua de referinta (o zi, o saptamina sau o luna);
+  „perioada anterioara” pentru comparatie devine automat intervalul de aceeasi lungime dinaintea celui
+  afisat, deci variatiile din KPI si din tablouri rămîn corecte pentru orice perioada aleasa.
+- **De ce:** cererea utilizatorului din 22.11.2026, 17:30 - „vreau si aici aceasta filtrare exact asa”.
+- **Fisiere:** `frontend/src/modules/reports/FinantePage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-172704`; acum `dist-next-20261122-173612`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; bundle-ul live `FinantePage-D-H8Sgef.js`
+  contine „Saptamina” (segmentat), „Perioada anterioara” (sageata) si `useState("luna")`;
+  `https://med.agentok.ro/finante` -> 200.
+### 40. Selector de locatie/perioada cu lista aplicatiei, nu meniul browserului (`MED-UX-080`)
+- **Ce:** pastilele din antetul cardului cu gradient care ascundeau un `<select>` nativ au fost
+  inlocuite cu `HeaderSelect` (in `mobile-kit`): buton-pastila cu iconita, eticheta si sageata, iar
+  lista de optiuni este desenata de aplicatie - card alb rotunjit (16px), fara umbre, rinduri de
+  40px, bifa pe valoarea activa, pozitionat sub pastila. Se inchide la click in afara, la Escape, la
+  derulare si la redimensionare.
+- **De ce:** captura utilizatorului din 22.11.2026, 17:44 - meniul nativ (albastru, cu colturi
+  drepte) aparea peste card si nu avea legatura grafica cu restul paginii.
+- **Unde:** **Finante** (locația) si **Rapoarte & Analiza** (perioada + locația).
+- **Fisiere:** `frontend/src/shared/ui/mobile-kit.tsx`, `frontend/src/modules/reports/FinantePage.tsx`,
+  `frontend/src/modules/reports/RapoarteAnalizaPage.tsx`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in bundle-ul live `mobile-kit-*.js`
+  exista `aria-haspopup` si lista de 40px, iar `FinantePage-*.js` nu mai contine `opacity-0`
+  (selectul ascuns); `https://med.agentok.ro/finante` si `/rapoarte` -> 200.
+
+### 41. Navigarea pe perioade, intr-o singura componenta: Acasa, Finante si Cereri (`MED-UX-081`)
+- **Ce:**
+  1. componenta comuna `PeriodNav` (`shared/ui/period-nav.tsx`) cu segmentat **Zi / Saptamina / Luna**,
+     doua sageti de 36px care muta ziua de referinta, rindul cu perioada afisata (si numarul din
+     dreapta) si banda celor 7 zile, afisata doar pe „Zi”; aceeasi componenta este folosita acum de
+     **Acasa**, **Finante** si **Cereri**, deci arata si se comporta identic;
+  2. **Cereri** primeste filtrarea pe perioada in antet (implicit **Zi**), care stabileste
+     `created_from` / `created_to` pentru lista de cereri; in locul vechilor campuri de data din panou
+     a ramas o pastila **„Toate zilele”** care scoate filtrul de data fara sa piarda statusul, iar
+     rindul arata „Primite: <perioada>”;
+  3. antetul paginii Cereri primeste numele clinicii (ca pe Acasa / Finante).
+- **De ce:** cererea utilizatorului din 22.11.2026, 17:37 - „vreau asta sa arata asa si pe cereri”.
+- **Fisiere:** `frontend/src/shared/ui/period-nav.tsx` (nou),
+  `frontend/src/modules/voice-requests/VoiceRequestsPage.tsx`,
+  `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`,
+  `frontend/src/modules/reports/FinantePage.tsx`, `frontend/src/app/AcasaPage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-173612`; acum `dist-next-20261122-174656`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; chunk-ul comun `period-nav-CCWMs_kn.js`
+  este incarcat de `AcasaPage-*.js`, `FinantePage-*.js` si `VoiceRequestsPage-*.js` si contine
+  `grid-cols-7` + „Saptamina”; in `VoiceRequestsPage-*.js` exista „Toate zilele”;
+  `/`, `/finante`, `/cereri`, `/rapoarte` -> 200.
+### 42. Lista selectorului din antet iese deasupra sectiunilor de sub ea (`MED-UX-083`)
+- **Ce:** lista deschisa de `HeaderSelect` este randata acum printr-un portal in `document.body`
+  (`z-[80]`), nu in interiorul cardului cu gradient. Cardul antetului are `isolate`, deci forma un
+  context de stivuire propriu: oricat de mare ar fi `z-index`-ul listei inauntru, prima sectiune de
+  sub antet (`relative z-10`) se desena peste ea.
+- **De ce:** captura utilizatorului din 22.11.2026, 17:48 - lista „Toate locațiile” aparea sub
+  „ÎNCASĂRI TOTALE”.
+- **Fisiere:** `frontend/src/shared/ui/mobile-kit.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-174656`; acum `dist-next-20261122-174936`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; `mobile-kit-C4BQgO6s.js` contine
+  `createPortal` si `z-[80]`, iar in CSS exista regula `.z-\[80\]`; `/`, `/finante`, `/cereri`,
+  `/rapoarte` -> 200.
+### 43. Toate selectoarele din aplicatie folosesc lista desenata de aplicatie (`MED-UX-084`)
+- **Ce:** componenta `Select` (`shared/ui/select.tsx`) a inlocuit toate cele 33 de `<select>` native
+  din aplicatie (23 de fisiere). Pastreaza stilul butonului primit prin `className` (`input-base`,
+  `sa-select`, pastile din filtre), afiseaza eticheta aleasa si o sageata, iar lista se deschide sub
+  buton (sau deasupra, daca nu incape), cu rinduri de 40px, bifa pe valoarea activa si fara umbre.
+  Pentru tema inchisa de superadmin exista `tone="dark"`. Logica de pozitionare/portal/inchidere este
+  comuna cu `HeaderSelect`, ca sa nu existe doua implementari.
+- **Unde:** cereri (status), programul medicului (4), pacienti (sortare, grupa sanguina), receptie (3),
+  control/urmatoarea programare, wizard programare, program saptaminal medic, profil medic (perioada),
+  SMS (3), setari clinica (canal), template-uri mesaje, formular medic (specializare, activ, CAS),
+  superadmin (6 ecrane).
+- **Formulare react-hook-form:** cele legate prin `{...register(...)}` au trecut pe `Controller`, ca
+  validarea si trimiterea formularului sa ramana identice.
+- **De ce:** cererea utilizatorului din 22.11.2026, 17:52 - „cauta si celelalte dropdown din aplicatie
+  si aplica aceeasi grafica”.
+- **Fisiere:** `frontend/src/shared/ui/select.tsx` (nou), `frontend/src/shared/ui/mobile-kit.tsx` si
+  23 de ecrane din `frontend/src/modules/**`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in bundle-urile live nu mai exista niciun
+  `<select`; chunk-ul comun `select-HQQh3S3I.js` este incarcat de toate paginile atinse; toate rutele
+  verificate (/, /finante, /cereri, /programari, /pacienti, /doctori, /setari, /rapoarte) -> 200.
+
+### 44. Anteturile cu gradient se termina la limita continutului (`MED-UX-085`)
+- **Ce:** `GradientHeader` primeste varianta `overlap` (`pb-11`), iar varianta implicita scade de la
+  `pb-14 lg:pb-16` la `pb-9 lg:pb-10`. Ecranele cu card suprapus (Finante, Rapoarte, Cereri, profil
+  medic, program saptaminal, Documente, Locatii) folosesc `overlap` si trag continutul cu `-mt-6` in
+  loc de `-mt-7…-mt-10`, deci ramin ~20px de curba sub ultimul rind, nu un gol de 40-50px.
+- **De ce:** captura utilizatorului din 22.11.2026, 17:50 - „redu inaltimea acestor carduri la limita
+  continutului cu spatierea necesara”.
+- **Fisiere:** `frontend/src/shared/ui/mobile-kit.tsx`, `frontend/src/modules/reports/FinantePage.tsx`,
+  `frontend/src/modules/reports/RapoarteAnalizaPage.tsx`, `frontend/src/modules/reports/LocatiiPage.tsx`,
+  `frontend/src/modules/voice-requests/VoiceRequestsPage.tsx`,
+  `frontend/src/modules/team/DoctorProfilePage.tsx`,
+  `frontend/src/modules/team/DoctorWeekProgramPage.tsx`,
+  `frontend/src/modules/consents/DocumentePage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-174936`; acum `dist-next-20261122-175859`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in CSS exista `pb-11`; rutele atinse -> 200.
+### 45. Filele „Bani / Activitate” nu mai stau ascunse sub primul card (`MED-UX-086`)
+- **Ce:** pe **Finante** si **Rapoarte**, `FinanceTabBar` statea intre antet si primul card, iar cardul
+  era tras in sus cu `-mt-6` peste gradient — asa ca fila activa (pastila inchisa) raminea pe jumatate
+  ascunsa sub card. Acum cele doua ecrane nu mai folosesc varianta `overlap` a antetului, iar continutul
+  incepe normal (`mt-3`) dupa file: antetul se termina la limita continutului, filele sint vizibile
+  intregi, iar cardul „Incasari totale” vine imediat sub ele.
+- **De ce:** captura utilizatorului din 22.11.2026, 18:04 - „sub incasari totale se ascunde ceva”.
+- **Fisiere:** `frontend/src/modules/reports/FinantePage.tsx`,
+  `frontend/src/modules/reports/RapoarteAnalizaPage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-175859`; acum `dist-next-20261122-180601`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in bundle-urile live `FinantePage-*.js`
+  si `ReportsPage-*.js` nu mai exista `-mt-6` si nici varianta `pb-11`; `/finante` si `/rapoarte` -> 200.
+### 46. Rapoarte: cele trei cifre stau pe un singur rind (`MED-UX-087`)
+- **Ce:** cardurile **Programări / Pacienți unici / Încasări** din tabul „General” stau acum pe un
+  singur rind si pe telefon (`grid grid-cols-3`), nu doar pe desktop. Cardul devine vertical pe ecran
+  mic (iconita deasupra, valoarea la 20px, 26px pe desktop), iar variatia fata de perioada anterioara
+  se rezuma la „+12%” pe telefon si se scrie intreaga doar pe desktop - altfel nu incapea in 100px.
+  Scheletul de incarcare a fost aliniat la aceeasi grila (3 pastile).
+- **De ce:** captura utilizatorului din 22.11.2026, 18:07 - „fa 3 carduri pe acelasi rand”.
+- **Fisiere:** `frontend/src/modules/reports/RapoarteAnalizaPage.tsx`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in `ReportsPage-*.js` exista
+  `grid grid-cols-3 gap-2`; `/rapoarte` -> 200.
+
+### 47. Chip-urile din Finante deschid lista de valori pe care filtrezi (`MED-UX-088`)
+- **Ce:** chip-urile **Pe medic / Pe specialitate / Pe locatie / Metoda plata** nu mai sînt doar file:
+  fiecare deschide lista valorilor lui (medicii, specialitatile, locatiile sau metodele de plata care
+  apar in perioada afisata), cu primul element „Toti/Toate”. Alegerea unei valori schimba gruparea si
+  filtreaza tabelul la acea valoare; chip-ul afiseaza atunci valoarea aleasa (ex. „Dr. Popescu”), iar
+  tabelul, graficul de bare si exportul CSV folosesc lista filtrata. Lista este cea comuna
+  (`SelectPopup`), deci arata ca toate celelalte selectoare.
+- **De ce:** cererea utilizatorului din 22.11.2026, 18:11 - „aceste chip-uri din partea de jos ar
+  trebui sa deschida cate un dropdown specific”; varianta aleasa: fiecare chip isi deschide lista, iar
+  implicit se vad toate rindurile.
+- **Fisiere:** `frontend/src/modules/reports/FinantePage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-180601`; acum `dist-next-20261122-181448`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in `FinantePage-*.js` exista „Toate
+  metodele”, „Toate specialitatile” si cheia `filtre`; `/finante` -> 200.
+### 48. Fontul minim afisat urca la 14px, cu greutate 400 (`MED-UX-089`)
+- **Ce:** toate dimensiunile de text sub 14px din aplicatie au fost ridicate la **14px**, iar textul
+  care era ingrosat (`font-medium`) in aceleasi locuri a trecut la **400** (`font-normal`): 633 de
+  linii in 63 de fisiere (`text-[8px]…text-[13px]`, `text-xs`), plus componentele din CSS
+  (`.eyebrow`, `.field-compact label`) si dimensiunile de siguranta din `FitText` (`maxSize` /
+  `minSize` urca la 14). Titlurile si cifrele mari ramin neatinse (27-30px, greutate 500).
+- **De ce:** cererea utilizatorului din 22.11.2026, 18:15 - „cel mai mic font afisat pe mobil as vrea
+  sa fie 14px si font weight 400”.
+- **Exceptie:** tema de **superadmin** (`src/modules/superadmin/**`, `superadmin-theme.css`) ramine
+  neschimbata - este un ecran de birou, cu tabele dense.
+- **Fisiere:** 63 de fisiere din `frontend/src/**`, `frontend/src/app/globals.css`,
+  `frontend/src/modules/patient-link/*.css`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in surse nu mai exista niciun
+  `text-[<14px]` si nici `text-xs` in afara de superadmin; `.field-compact label` si `.eyebrow` au in
+  CSS `font-size:14px; font-weight:400`; rutele principale -> 200.
+
+### 49. Lista deschisa arata etichetele intregi, chiar daca e mai lata decit butonul (`MED-UX-090`)
+- **Ce:** `SelectPopup` nu mai mosteneste latimea butonului: primeste `min-width` cit butonul, dar
+  creste cit are nevoie (`width: max-content`, plafonat la latimea ecranului minus 16px). Dupa montare
+  isi masoara latimea si, daca iese din ecran, se impinge inapoi in margine. Asa „Toți medicii” sau
+  „Dr. Bică …” nu mai apar trunchiate in lista scurta a chip-urilor.
+- **De ce:** captura utilizatorului din 22.11.2026, 18:15 - lista deschisa de chip era taiata.
+- **Fisiere:** `frontend/src/shared/ui/select.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-181448`; acum `dist-next-20261122-181915`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in `select-*.js` exista `max-content`;
+  `/finante`, `/rapoarte`, `/cereri`, `/programari` -> 200.
+### 50. Etichetele se adapteaza la marimea cardului (`MED-UX-091`)
+- **Ce:** unde eticheta este prea lunga pentru cardul ei (ex. „Consultații încasate” / „De încasat”
+  sub grafic, etichetele din cardurile KPI, randurile de lista), textul scade acum cit e nevoie ca sa
+  incapa: `FitText` porneste de la **14px** si coboara pina la **9px**, dupa latimea reala a cardului.
+  Aceste etichete au trecut si pe greutatea **400**.
+- **De ce:** cererea utilizatorului din 22.11.2026, 18:25 - „adapteaza fontul la dimensiunea cardului”
+  (dupa regula de 14px minim, etichetele lungi ieseau din cardurile mici).
+- **Fisiere:** 9 fisiere din `frontend/src/**` (30 de componente `FitText`), plus
+  `frontend/src/shared/ui/mobile-kit.tsx` (KpiTile).
+- **Backup:** frontend anterior `dist-next-20261122-181915`; acum `dist-next-20261122-182647`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; in `mobile-kit-*.js` exista 5 praguri
+  `minSize:9`, iar in `FinantePage-*.js` cel putin unul; `/`, `/finante`, `/rapoarte`, `/cereri` -> 200.
+### 51. Zona medicului primeste navigarea pe perioade (`MED-UX-092`)
+- **Ce:** in ecranul medicului (`/doctor-workspace`) antetul are acum aceeasi sectiune ca Acasa /
+  Finante / Cereri: segmentat **Zi / Saptamina / Luna**, doua sageti, rindul cu perioada afisata si
+  numarul de programari, plus banda celor 7 zile pe „Zi”. Programarile se incarca pe intervalul ales
+  (inainte ecranul era legat fix de ziua curenta), deci medicul isi poate privi si ziua de miine sau
+  saptamina. Casetele Asteapta / La cabinet / In consult / Finalizate ramin filtrul pe stadiu, iar
+  textele fixe „azi” au fost inlocuite cu formulari valabile pentru orice perioada.
+- **De ce:** cererea utilizatorului din 22.11.2026, 18:27 - „as vrea si pe mod medic sectiunea asta”.
+- **Fisiere:** `frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-182647`; acum `dist-next-20261122-182827`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; `DoctorWorkspacePage-*.js` importa
+  chunk-ul `period-nav`; `/doctor-workspace` -> 200.
+### 52. Consultatii primeste antetul cu perioade (`MED-UX-093`)
+- **Ce:** pagina `/consultatii` trece de la vechiul antet de tip tabel (titlu + chips „Azi / Ultimele 7
+  zile / Ultimele 30 zile”) la acelasi tipar ca restul aplicatiei: card cu gradient (numele clinicii,
+  titlul „Consultatii”, subtitlul si butonul de reincarcare) plus `PeriodNav` - Zi / Saptamina / Luna,
+  sageti, perioada afisata, numarul de consultatii si banda de 7 zile. Intervalul cerut se opreste la
+  momentul curent, deci ramin doar consultatiile care s-au intimplat deja. Tabelul a fost pastrat
+  (aceleasi coloane si link-uri catre Servicii / Incasare / Rezultate), dar are acum cardul rotunjit
+  folosit in restul aplicatiei.
+- **De ce:** cererea utilizatorului din 22.11.2026, 18:29 - „actualizeaza si asta
+  https://med.agentok.ro/consultatii”.
+- **Fisiere:** `frontend/src/modules/consultations/ConsultationsPage.tsx`.
+- **Backup:** frontend anterior `dist-next-20261122-182827`; acum `dist-next-20261122-183106`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; `ConsultationsPage-*.js` importa chunk-ul
+  `period-nav`; `/consultatii` -> 200.
+### 53. Butonul de meniu intra in antetul cu gradient, pe rindul clinicii (`MED-UX-094`)
+- **Ce:** pe ecranele care isi deseneaza singure antetul (Consultatii, Finante, Rapoarte, Cereri,
+  Locatii, Documente, Pacienti, Echipa, profilul si programul medicului) butonul de meniu nu mai sta
+  pe un rind alb separat, cu mult spatiu gol deasupra cardului: `GradientHeader` primeste `onMenu` si
+  aseaza butonul rotund (36px, translucid) pe **acelasi rind cu numele clinicii**, in stinga
+  titlului. Layout-ul nu mai randeaza rindul gol pentru aceste rute (lista `meniuInAntet`), deci se
+  recupereaza ~56px de spatiu util pe fiecare ecran. Pe desktop butonul rămine ascuns (`lg:hidden`).
+- **De ce:** captura utilizatorului din 22.11.2026, 18:39 - „hai sa recuperam spatiu gol, si pune pe
+  acelasi rand cu meniul Clinica”.
+- **Fisiere:** `frontend/src/shared/ui/mobile-kit.tsx`, `frontend/src/layouts/MainLayout.tsx` si 10
+  ecrane (`ConsultationsPage`, `RapoarteAnalizaPage`, `FinantePage`, `VoiceRequestsPage`,
+  `LocatiiPage`, `DocumentePage`, `MediciPage`, `DoctorProfilePage`, `DoctorWeekProgramPage`,
+  `PatientsMobilePage`).
+- **Backup:** frontend anterior `dist-next-20261122-183106`; acum `dist-next-20261122-184205`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; chunk-ul `mobile-kit-*.js` contine
+  „Deschide meniul”; `/consultatii`, `/finante`, `/rapoarte`, `/pacienti`, `/echipa` -> 200.
+### 54. Agent vocal: oferta de a trimite locatia, cind pacientul vine cu masina (`MED-VOICE-158`)
+- **Ce:** in promptul agentului vocal Proctohelp (`agent_6501m6rsr4t4f3xtvjmbas9mzp5j`, cel legat de
+  numarul +40351060014) s-a adaugat regula: cind pacientul spune ca vine cu masina („vin cu masina”,
+  „unde parchez”, „cum ajung cu masina”), agentul spune pe scurt reperul de acces si il intreaba o
+  singura data „Vă trimit locația exactă pe telefon, ca să o aveți pentru navigație?”; la „da” cheama
+  `trimite_locatie` si rostește doar `spoken_ro`. Oferta se face o singura data pe apel (daca a fost
+  refuzata nu se repeta, daca linkul a fost trimis nu se mai trimite), iar adresa nu se mai rosteste de
+  doua ori la rind. Rolul „consilier de orientare” a fost reformulat in consecinta.
+- **De ce:** analiza apelului din 22.11.2026 18:36 (4 min, 39 de replici): pacientul a intrebat „Și daca
+  vin cu masina?” si a primit din nou strada, fara sa i se ofere linkul; apoi a cerut de doua ori „mai
+  multe detalii despre locatie” si a primit aceleasi repere.
+- **Cum:** `PATCH /v1/convai/agents/{agent_id}` doar cu `conversation_config.agent.prompt.prompt`
+  (payload-ul complet este respins cu `both_tools_and_tool_ids_provided`). Backup inainte de modificare:
+  `/root/agent-inainte-de-v30-20261122-1647.json`.
+- **Fisiere:** `docs/agent-vocal-proctohelp-prompt-live-2026-11-22.txt` (copia promptului live dupa
+  modificare).
+- **Verificare:** prompt live 13.767 caractere (inainte 13.046), regula prezenta, uneltele pastrate (9).
+### 55. Acasa: fara rindul „Iată situația clinicii.” (`MED-UX-095`)
+- **Ce:** subtitlul din antetul paginii Acasa a fost scos; rămîn numele clinicii, salutul si navigarea pe perioade.
+- **De ce:** cererea utilizatorului din 22.11.2026, 19:05.
+- **Fisiere:** `frontend/src/app/AcasaPage.tsx`.
+- **Verificare:** `tsc --noEmit` fara erori; `vite build` OK; frontend live `dist-next-20261122-191143`.
+
+### 56. Link de navigatie in SMS: Waze daca exista, altfel Google Maps (`MED-VOICE-NAV-001`)
+- **Ce:** linkul trimis prin `trimite_locatie` nu mai duce la o harta oarecare, ci la o pagina a clinicii:
+  `GET /nav/<location_id>` (public, HTML minimal, fara bundle JS). Pagina arata numele clinicii si adresa
+  si porneste **navigatia de la locatia pacientului pina la clinica**: incearca `waze://` (daca aplicatia
+  exista pe telefon) si, daca Waze nu se deschide, trece automat pe Google Maps
+  (`maps/dir/?api=1&destination=...&travelmode=driving`). Ambele butoane rămîn vizibile pentru alegere
+  manuala. Locatia inexistenta -> 404.
+- **De ce:** cererea utilizatorului din 22.11.2026, 19:07 - „in linkul trimis as vrea direct pentru
+  navigatie de la locatia mea catre clinica, fie prin waze daca are clientul, fie prin google maps”.
+  Bonus: pina acum linkul depindea de `maps_url`, care lipseste la 30 din 32 de locatii (de aceea
+  `trimite_locatie` răspundea `no_maps_url` in apelul din 12:36).
+- **Fisiere:** `backend/src/modules/clinic-locations/services/location-navigation.service.ts` (nou),
+  `backend/src/app.ts` (ruta `/nav/:locationId`), `backend/src/modules/voice-booking/services/voice-booking.service.ts`
+  (linkul din SMS), `backend/src/modules/voice-booking/services/voice-location-sms.ts` (eticheta
+  „Navigheaza:”), nginx `location ^~ /nav/` -> 127.0.0.1:4102.
+- **Verificare:** `tsc --noEmit` fara erori; backend live (dist swap + restart); `nginx -t` OK si reload;
+  `https://med.agentok.ro/nav/2` -> 200 cu `waze://`, `waze.com/ul` si `maps/dir` in HTML;
+  `https://med.agentok.ro/nav/999999` -> 404; aplicatia -> 200.
+
+### 57. Cereri fantoma din apelurile vocale - cauza si reparare (`MED-VOICE-REQ-001`)
+- **Ce:** fiecare corectare a numelui in timpul apelului genera o **cerere noua** (`creeaza_solicitare`
+  trimite un `request_key` nou, iar intake-ul deduplica doar pe `(clinic_id, request_key)`). Doar ultima
+  cerere se lega de programare la confirmare; celelalte rămîneau vesnic pe `nou`. Acum:
+  1. la fiecare cerere noua, cererile `nou` ale aceluiasi numar din ultima ora se inchid cu
+     `anulat` / „inlocuita de o cerere ulterioara din acelasi apel”;
+  2. la confirmarea programarii se inchid toate cererile `nou` ale aceluiasi numar din ultima zi, cu
+     `status='confirmat'` si `appointment_id`-ul programarii.
+  Datele existente au fost curatate: 7 cereri fantoma (210, 211, 224, 225, 236, 237, 238) legate de
+  programarile lor (130, 139, 147), iar duplicatul 219 marcat `anulat`. Din 9 cereri `nou` a rămas 1
+  (cererea reala 220, Olteanu Mihaela, 08.11).
+- **De ce:** intrebarea utilizatorului din 22.11.2026, 19:12 - „de ce am aceste cereri, intrucat eu am
+  deja sms de programare, clientul a schimbat numele programarii in timpul apelului”.
+- **Fisiere:** `backend/src/modules/voice/repositories/voice.queries.ts` (2 instructiuni noi),
+  `backend/src/modules/voice/repositories/voice.repository.ts`, `backend/src/modules/voice/services/voice.service.ts`,
+  `backend/src/modules/voice-booking/repositories/voice-booking.repository.ts`,
+  `backend/src/modules/voice-booking/services/voice-booking.service.ts`.
+- **Verificare:** `tsc --noEmit` fara erori; backend live; `select status, count(*) from voice_requests`
+  -> confirmat 28, anulat 1, nou 1.
+### 58. Reperele nu mai sînt citite ca o lista (`MED-VOICE-ACCESS-001`)
+- **Ce:** agentul rostea `spoken_access` cu etichetele la vedere: „Repere: vis-a-vis de mol Promenada ...
+  Transport: tramvai, statia Mol Promenada, suntem la numai 100m de la staţie de tramvai înspre Centru.”
+  Acum:
+  1. `buildSpokenAccess` nu mai pune etichete („Repere:”, „Transport:”, „Parcare:”, „Intrarea:”) - insira
+     propozitiile, cu majuscula la inceput si punct la final, si normalizeaza textul inainte de a fi
+     rostit (ş/ţ -> ș/ț, „100m” -> „100 metri”, „nr.” -> „numărul”, „bl.” -> „blocul”, „str.” -> „strada”);
+  2. reperele locatiei **Proctohelp Craiova** au fost rescrise ca propozitii naturale: „Sîntem vis-a-vis
+     de Mall Promenada, pe sensul de mers spre Filiași, imediat după spitalul Anastasia. Cu tramvaiul,
+     coborîți la stația Mall Promenada; clinica este la o sută de metri de stație, spre Centru. Intrarea
+     este la parter, lîngă farmacie.” (inainte: „mol Promenada”, „100m”, „statia”, cu diacritice vechi);
+  3. la **Policlinica Elixir** textul despre Școala Theodor Costescu statea la „transport” - mutat la repere.
+- **De ce:** apelul din 22.11.2026, 19:18: „Da, e corect, dar nu știu cum să ajung la voi” -> agentul a
+  citit textul brut, cu etichete cu tot.
+- **Fisiere:** `backend/src/shared/locations/location-access.utils.ts`, date in `clinic_locations`
+  (location_id 2 si 36).
+- **Verificare:** `tsc --noEmit` fara erori; backend live; rularea builder-ului pe datele noi produce
+  propozitiile de mai sus, fara etichete; aplicatia -> 200.
+### 59. Pagina de navigatie: pacientul alege aplicatia (`MED-VOICE-NAV-002`)
+- **Ce:** pagina `/nav/<location_id>` nu mai redirectioneaza automat: afiseaza adresa si ii da
+  pacientului lista de aplicatii - **Waze**, **Google Maps**, **Bolt** si butonul **Copiaza adresa**
+  (pentru Bolt sau orice alta aplicatie care nu primeste destinatia din link). Waze rămîne cu rezerva
+  pe versiunea web daca aplicatia nu se deschide. Bolt nu are link public care sa preia destinatia,
+  de aceea butonul deschide aplicatia, iar adresa se copiaza cu un singur clic.
+- **De ce:** intrebarea utilizatorului din 22.11.2026, 19:24 - „se poate trimite locatia direct si in
+  aplicatia bolt?” si lamurirea „adica utilizatorul sa aleaga in ce sa deschida locatia?”.
+- **Fisiere:** `backend/src/modules/clinic-locations/services/location-navigation.service.ts`.
+- **Verificare:** `tsc --noEmit` fara erori; backend live; `/nav/2` -> 200 si contine `waze://`,
+  `maps/dir`, `bolt://`, „Copiaza adresa” si textul „Alege aplicația cu care vrei să navighezi”.
+### 60. Butonul Bolt copiaza adresa inainte de a deschide aplicatia (`MED-VOICE-NAV-003`)
+- **Ce:** la atingerea butonului **Bolt** din pagina `/nav/<location_id>`, adresa clinicii este copiata
+  automat in clipboard, apoi se deschide aplicatia Bolt; pacientul are doar de lipit adresa in cimpul de
+  destinatie, iar Bolt calculeaza cursa de la locatia lui (GPS) pina la clinica, cu pret si timp.
+- **De ce:** cererea utilizatorului din 22.11.2026, 19:30 - „era bine daca se calcula direct in bolt
+  cursa de la locatia clientului la clinica”. Bolt nu are link public care sa preia destinarul (spre
+  deosebire de Waze / Google Maps), deci nu se poate deschide cu cursa deja calculata; acest pas reduce
+  gesturile la un clic + un lipire.
+- **Fisiere:** `backend/src/modules/clinic-locations/services/location-navigation.service.ts`.
+- **Verificare:** `tsc --noEmit` fara erori; backend live; `/nav/2` -> 200 si contine `deschide-bolt`.
+### 61. Pagina de navigatie, fara pasi dublati (`MED-VOICE-NAV-004`)
+- **Ce:** butonul „Copiaza adresa” si mesajul „Adresa a fost copiata…” au fost scoase: adresa se copiaza
+  oricum automat cind pacientul apasa **Bolt**, deci cele doua erau un pas in plus si o confirmare
+  inutila. Au rămas trei butoane - **Waze**, **Google Maps**, **Bolt (lipește la destinație)** - iar
+  adresa rămîne text selectabil, pentru cine vrea sa o copieze manual in alta aplicatie.
+- **De ce:** observatia utilizatorului din 22.11.2026, 19:37 - „avem de 2 ori odata copiaza adresa si
+  apoi adresa este copiata? ce rost au ambele daca adresa e deja copiata?”.
+- **Fisiere:** `backend/src/modules/clinic-locations/services/location-navigation.service.ts`.
+- **Verificare:** `tsc --noEmit` fara erori; backend live; `/nav/2` -> 200, fara `id="copiaza"` si fara
+  textul „a fost copiata”, cu `waze://`, `maps/dir` si eticheta Bolt.
+### 62. Cereri = doar apelurile care au nevoie de om (`MED-VOICE-REQ-002`)
+- **Ce:** lista din **Cereri** nu mai arata cererile care s-au terminat cu programare. Implicit (fara filtru
+  de status) apar doar cererile **de rezolvat**: `status` in (`nou`, `preluat`) si fara programare
+  legata - adica exact apelurile in care pacientul nu a fost programat sau agentul nu a inteles exact
+  ce vrea. Cererile finalizate rămîn in baza (audit, legate de programare), iar cine vrea sa le vada
+  alege explicit statusul din filtru. Eticheta primei optiuni a filtrului devine „Cereri de rezolvat”.
+- **De ce:** intrebarea utilizatorului din 22.11.2026, 19:43 - „in cereri nu trebuiau sa fie doar
+  apelurile care nu s-au finalizat cu programare? sau cind agentul nu a inteles exact ce vrea clientul?”.
+- **Fisiere:** `backend/src/modules/voice-requests/repositories/voice-requests.queries.ts`,
+  `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`.
+- **Verificare:** `tsc --noEmit` fara erori (backend + frontend); `vite build` OK; backend live; pentru
+  clinica 2 lista implicita contine o singura cerere (220), iar 28 de cereri finalizate cu programare
+  nu mai apar; `/cereri` -> 200.
+### 63. Rezumat pe fiecare cerere: ce a cerut si de ce nu s-a rezolvat (`MED-VOICE-REQ-003`)
+- **Ce:**
+  1. lista din **Cereri** arata acum, sub rezumatul cererii („orice serviciu · Dr. X · fără oră”), si
+     motivul scris de agent: „Nerezolvat: …”, respectiv „Agentul nu a notat motivul” cind lipseste;
+  2. backend-ul expune `notes` in lista de cereri (era doar in detaliu);
+  3. promptul agentului cere OBLIGATORIU, la `creeaza_solicitare`, un `reason` de una-doua propozitii:
+     ce a cerut pacientul si de ce nu s-a putut rezolva in apel.
+- **De ce:** cererea utilizatorului din 22.11.2026, 19:51 - „am putea face un rezumat a ceea ce a
+  solicitat si nu a putut face agentul?”.
+- **Fisiere:** `backend/src/modules/voice-requests/dto/voice-requests-list.response.dto.ts`,
+  `backend/src/modules/voice-requests/mappers/voice-requests.mapper.ts`,
+  `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`,
+  `frontend/src/modules/voice-requests/voice-requests.types.ts`, promptul agentului (14.391 caractere).
+- **Verificare:** `tsc --noEmit` fara erori (backend + frontend); `vite build` OK; backend live;
+  promptul live contine regula; `/cereri` -> 200.
+### 64. Sunet distorsionat in apel: format audio de telefonie (`MED-VOICE-AUDIO-001`)
+- **Ce:** agentul vocal Proctohelp avea `agent_output_audio_format` si `user_input_audio_format` pe
+  **pcm_16000**, dar linia telefonica lucreaza cu **ulaw_8000** (8 kHz, μ-law). Re-esantionarea in lanț
+  producea exact efectul auzit in apel (voce distorsionata). Am setat `ulaw_8000` pe ambele sensuri.
+- **De ce:** apelul de test al utilizatorului din 22.11.2026, 20:19 - „am sunat se aude distorsionat rau”.
+- **Marimea promptului la acest moment:** 14.391 caractere, plus 9 unelte cu 22.106 caractere de schema
+  JSON -> ~36.500 caractere de context fix pe fiecare tura.
+- **Backup:** `/root/agent-inainte-de-audio-20261122-…json` (setarile complete inainte de modificare).
+- **Verificare:** API-ul intoarce acum `ulaw_8000` pentru ambele formate; TTS neschimbat
+  (eleven_v3_conversational, speed 1.0, stability 0.5).
+### 65. Agentul spune „azi” / „mîine” / „poimîine” in loc de numele zilei (`MED-VOICE-TEXT-004`)
+- **Ce:** etichetele de disponibilitate (`spoken_date`, `spoken_label`) primesc prefix relativ, calculat de
+  server in fusul clinicii: `azi, douăzeci și trei noiembrie, ora optsprezece`, `mîine, douăzeci și patru
+  noiembrie`, `poimîine, …`; pentru zilele mai departe rămîne numele zilei („luni, douăzeci și trei
+  noiembrie”). Promptul agentului a primit regula: cînd `spoken_date` începe cu azi/mîine/poimîine, se
+  rosteste exact asa, fara sa adauge numele zilei.
+- **De ce:** observatia utilizatorului din 23.11.2026, 07:28 - „imi ofera luni 23 noiembrie sau marti 24
+  noiembrie, dar nu zice azi 23.11 sau miine 24”.
+- **Fisiere:** `backend/src/shared/text/ro-numbers.ts` (`relativeDayRo`, `daysBetweenLocalDates`),
+  `backend/src/modules/appointment-availability/services/appointment-availability.service.ts`,
+  promptul agentului (14.580 caractere).
+- **Verificare:** `tsc --noEmit` fara erori; backend live; helper-ul da `azi / mîine / poimîine` pentru
+  0/1/2 zile si diferenta corecta intre date locale; exemplu generat: „mîine, douăzeci și patru
+  noiembrie, ora optsprezece și treizeci”.
+### 66. Cereri: operatorul nu putea actiona cererile + lista nu se incadra in ecran (`MED-RBAC-001`, `MED-UX-094`)
+- **Ce:**
+  1. Gardurile de rol din backend (`voice-requests`, `appointment-holds`) rezolva acum eticheta
+     `user_role_label` tolerant, cu aceeasi regula ca frontend-ul (`resolveClinicRole`): se ignora
+     diacriticele si se potriveste pe radical, deci „Recepție”, „Operator”, „recepționer”, „Asistent”
+     sunt tratate ca receptie; „administrator”/„manager”/„proprietar” ramin manager, iar „medic”/
+     „doctor” este in continuare refuzat. Inainte potrivirea era **exact** `administrator`/`receptie`,
+     deci orice alta eticheta primea 403 la preluare/refuz/anulare si la rezervarea temporara din
+     „Programeaza”.
+  2. Ecranul **Cereri** se incadreaza in ecran: tabelul are coloane proportionale (`table-fixed`,
+     Cerere 22% / Ce doreste 36% / Primita 10% / Status 10% / Actiune 22%) si actiuni compacte
+     (`min-h-0`), iar sub `lg` (1024px) lista devine carduri, cu aceleasi informatii;
+  3. butonul **Preia** (status `preluat`) apare direct pe rand/card pentru cererile noi, iar randul de
+     filtre se poate rupe (`flex-wrap`) in loc sa iasa din panou.
+- **De ce:** observatia utilizatorului din 18.12.2026 - „suntem pe ecranul acesta
+  https://med.agentok.ro/cereri iar operatorul nu poate face nimic cererilor” + „in plus nu se
+  incadreaza in ecran”.
+- **Sursa valorilor:** fara valori noi de business. Regula de rol este cea deja folosita in
+  `frontend/src/auth/permissions.ts` (`administ`/`manager`/`proprietar` -> administrator,
+  `medic`/`doctor` -> medic, restul -> receptie); pragul 1024px este breakpoint-ul `lg` existent;
+  procentele coloanelor sunt de layout.
+- **Fisiere:** `backend/src/shared/auth/clinic-role.ts` (nou),
+  `backend/src/modules/voice-requests/services/voice-requests.service.ts`,
+  `backend/src/modules/appointment-holds/services/appointment-holds.service.ts`,
+  `backend/src/modules/voice-requests/constants/voice-requests.constants.ts`,
+  `backend/src/modules/appointment-holds/constants/appointment-holds.constants.ts`,
+  `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`.
+- **Verificare:** `npm run build` in `backend` OK; `npm run build` in `frontend` OK (`tsc --noEmit`
+  fara erori); rezolvarea de rol pe build-ul compilat: `"Recepție" -> receptie | cereri: true`,
+  `"Operator" -> receptie | cereri: true`, `"Medic" -> medic | cereri: false`;
+  masuratoare de layout cu CSS-ul construit: la viewport 1024px `wrapClient 974 = wrapScroll 974`
+  (fara depasire), la 1093px `1043 = 1043`, celule fara text taiat; la 390px `docScroll 300 < 312`;
+  bundle-ul construit contine `voice-request-action-preluare`, `voice-request-card`, `table-fixed`.

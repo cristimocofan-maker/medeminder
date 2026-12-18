@@ -1,5 +1,4 @@
 import { RefreshCcw } from "lucide-react";
-import { formatSmsTimestamp } from "../sms-gateway.local";
 import type { SmsHistoryItem } from "../sms-gateway.types";
 
 interface SmsHistorySectionProps {
@@ -38,41 +37,75 @@ const getTypeLabel = (type: SmsHistoryItem["type"]): string => {
 
 export const SmsHistorySection = ({ items, onRetry }: SmsHistorySectionProps): JSX.Element => {
   return (
-    <section className="rounded-[32px] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
+    <section className="rounded-[28px] border border-slate-200 bg-white p-4 md:p-5">
       <div>
         <span className="badge-soft">Istoric SMS</span>
-        <h3 className="mt-4 text-2xl font-semibold text-ink">Istoric SMS</h3>
-        <p className="mt-3 text-sm leading-6 text-slate-500">Lista rămâne premium și simplă, fără tabel tehnic, cu retrimitere rapidă pentru fiecare mesaj.</p>
+        <h3 className="mt-2 text-lg font-medium text-ink">Istoric SMS</h3>
       </div>
 
       {items.length === 0 ? (
-        <div className="mt-6 rounded-[28px] border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-sm text-slate-500">
-          Nu există încă SMS-uri trimise pentru acest pacient în fluxul local pregătit pentru integrarea gateway-ului.
+        <div className="mt-4 rounded-[20px] border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-sm text-slate-500">
+          Nu există încă SMS-uri trimise pentru acest pacient.
         </div>
       ) : (
-        <div className="mt-6 space-y-3">
-          {items.map((item) => (
-            <article className="rounded-[28px] border border-slate-200 bg-slate-50 px-4 py-4" key={item.id}>
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{getTypeLabel(item.type)}</span>
-                    <span className={`rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] ${item.status === "sent" ? "bg-emerald-100 text-emerald-800" : item.status === "failed" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}`}>
+        <div className="mt-4 overflow-x-auto rounded-[20px] border border-slate-200 bg-slate-50">
+          <table className="min-w-full border-separate border-spacing-0 text-left text-sm text-slate-600">
+            <thead>
+              <tr className="bg-slate-100/80 text-[14px] font-normal uppercase tracking-[0.14em] text-slate-500">
+                <th className="rounded-tl-[20px] px-4 py-3">Tip</th>
+                <th className="px-3 py-3">Ora</th>
+                <th className="px-3 py-3">Data</th>
+                <th className="px-3 py-3">Medic</th>
+                <th className="px-3 py-3">Specialitate</th>
+                <th className="px-3 py-3">Telefon</th>
+                <th className="px-3 py-3">Mesaj</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="rounded-tr-[20px] px-4 py-3 text-right">Acțiune</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item, index) => (
+                <tr className={index === items.length - 1 ? "" : "border-b border-slate-200/80"} key={item.id}>
+                  <td className="whitespace-nowrap px-4 py-3 font-medium text-ink">{getTypeLabel(item.type)}</td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    {new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(
+                      new Date(item.sent_at),
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    {new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+                      new Date(item.sent_at),
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 font-medium text-ink">
+                    {item.doctor_name ?? "Medic nespecificat"}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    {item.specialization_name ?? "Specialitate nespecificată"}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">{item.phone_number}</td>
+                  <td className="min-w-[320px] max-w-[520px] px-3 py-3 text-slate-700">{item.message}</td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[14px] font-normal uppercase tracking-[0.14em] ${item.status === "sent" ? "bg-emerald-100 text-emerald-800" : item.status === "failed" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}`}
+                    >
                       {getStatusLabel(item.status)}
                     </span>
-                  </div>
-                  <p className="mt-3 text-sm font-semibold text-ink">{formatSmsTimestamp(item.sent_at)}</p>
-                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">{item.message}</p>
-                  {item.provider_response ? <p className="mt-2 text-xs leading-5 text-slate-500">{item.provider_response}</p> : null}
-                </div>
-
-                <button className="button-secondary gap-2 self-start" onClick={() => onRetry(item.id)} type="button">
-                  <RefreshCcw className="h-4 w-4" />
-                  Retrimite
-                </button>
-              </div>
-            </article>
-          ))}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      className="button-secondary inline-flex gap-2 px-3 py-2 text-sm"
+                      onClick={() => onRetry(item.id)}
+                      type="button"
+                    >
+                      <RefreshCcw className="h-4 w-4" />
+                      Retrimite
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </section>

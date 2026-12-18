@@ -21,32 +21,41 @@ export const SMS_TEMPLATE_DEFINITIONS: SmsTemplateDefinition[] = [
   {
     key: "reminder",
     label: "Reamintire programare",
-    description: "Mesajul folosit pentru reminderele programate.",
+    description:
+      "Memento-ul de cu o zi inainte. Se foloseste daca incape intr-un singur SMS; altfel platforma trimite textul scurt automat.",
   },
   {
     key: "reschedule",
     label: "Reprogramare",
-    description: "Mesajul folosit când se schimbă data, ora sau medicul.",
+    description: "Pregatit pentru notificarea automata la reprogramare (nu se trimite inca automat).",
   },
   {
     key: "cancel",
     label: "Anulare",
-    description: "Mesajul folosit la anularea unei programări.",
+    description: "Pregatit pentru notificarea automata la anulare (nu se trimite inca automat).",
   },
   {
     key: "follow-up",
     label: "Follow-up după consultație",
-    description: "Mesajul trimis după vizita pacientului.",
+    description:
+      "Mesajul pentru controlul recomandat. Se foloseste daca incape intr-un singur SMS; altfel platforma trimite textul scurt.",
   },
 ];
 
 export const SMS_TEMPLATE_VARIABLES: SmsTemplateVariableDefinition[] = [
   { token: "{patient_name}", label: "Pacient" },
+  { token: "{patient_first_name}", label: "Prenume pacient" },
   { token: "{doctor_name}", label: "Medic" },
   { token: "{specialization}", label: "Specializare" },
   { token: "{appointment_date}", label: "Data" },
+  { token: "{appointment_date_short}", label: "Data scurtă (zz.ll)" },
   { token: "{appointment_time}", label: "Ora" },
+  { token: "{appointment_date_time}", label: "Data și ora" },
+  { token: "{relative_day}", label: "Ziua relativă (azi/mâine)" },
   { token: "{clinic_name}", label: "Clinică" },
+  { token: "{location_name}", label: "Locație" },
+  { token: "{location_address}", label: "Adresa locației" },
+  { token: "{location_city}", label: "Oraș" },
   { token: "{confirmation_link}", label: "Link confirmare" },
   { token: "{reschedule_link}", label: "Link reprogramare" },
   { token: "{cancel_link}", label: "Link anulare" },
@@ -54,16 +63,39 @@ export const SMS_TEMPLATE_VARIABLES: SmsTemplateVariableDefinition[] = [
 
 export const DEFAULT_SMS_TEMPLATES: Record<SmsTemplateKey, string> = {
   confirmation:
-    "Bună {patient_name}, aveți programare la {doctor_name} ({specialization}) în {appointment_date} la ora {appointment_time}. Confirmați: {confirmation_link}",
+    "Bună ziua {patient_name}, aveți programare la {doctor_name} ({specialization}) în {appointment_date} la ora {appointment_time}. Confirmați: {confirmation_link}",
   reminder:
-    "Bună {patient_name}, vă reamintim programarea la {doctor_name} ({specialization}) din {appointment_date}, ora {appointment_time}. Dacă aveți nevoie de modificări: {reschedule_link}",
+    "Bună ziua {patient_name}, mâine {appointment_date} ora {appointment_time}, programare la dr. {doctor_name}. {location_address}, {location_city}. Confirmați: {confirmation_link}",
   reschedule:
-    "Bună {patient_name}, programarea la {doctor_name} ({specialization}) a fost reprogramată pentru {appointment_date}, ora {appointment_time}. Detalii: {reschedule_link}",
+    "Bună ziua {patient_name}, programarea la {doctor_name} ({specialization}) a fost reprogramată pentru {appointment_date}, ora {appointment_time}. Detalii: {reschedule_link}",
   cancel:
-    "Bună {patient_name}, programarea programată pentru {appointment_date}, ora {appointment_time}, a fost anulată. Dacă doriți o nouă programare: {reschedule_link}",
+    "Bună ziua {patient_name}, programarea programată pentru {appointment_date}, ora {appointment_time}, a fost anulată. Dacă doriți o nouă programare: {reschedule_link}",
   "follow-up":
-    "Bună {patient_name}, sperăm că consultația cu {doctor_name} a fost utilă. Dacă aveți întrebări sau doriți control, reveniți aici: {reschedule_link}",
+    "Bună ziua {patient_name}, vă reamintim controlul recomandat de {doctor_name} pe {appointment_date}. Vă așteptăm.",
 };
+
+export const getPersistedSmsTemplates = (
+  value:
+    | {
+        sms_template_confirmation?: string | null;
+        sms_template_reminder?: string | null;
+        sms_template_reschedule?: string | null;
+        sms_template_cancel?: string | null;
+        sms_template_follow_up?: string | null;
+      }
+    | null
+    | undefined,
+): Record<SmsTemplateKey, string> => ({
+  confirmation: value?.sms_template_confirmation?.trim()
+    ? value.sms_template_confirmation
+    : DEFAULT_SMS_TEMPLATES.confirmation,
+  reminder: value?.sms_template_reminder?.trim() ? value.sms_template_reminder : DEFAULT_SMS_TEMPLATES.reminder,
+  reschedule: value?.sms_template_reschedule?.trim() ? value.sms_template_reschedule : DEFAULT_SMS_TEMPLATES.reschedule,
+  cancel: value?.sms_template_cancel?.trim() ? value.sms_template_cancel : DEFAULT_SMS_TEMPLATES.cancel,
+  "follow-up": value?.sms_template_follow_up?.trim()
+    ? value.sms_template_follow_up
+    : DEFAULT_SMS_TEMPLATES["follow-up"],
+});
 
 const DEFAULT_AUTOMATIONS: Record<SmsAutomationKey, SmsAutomationRule> = {
   "appointment-created": {
@@ -123,6 +155,8 @@ const DEFAULT_STATE: SmsGatewayState = {
     token: "",
     username: "",
     password: "",
+    sms_test_number: null,
+    sms_test_message: null,
     is_primary_gateway: true,
     patient_action_base_path: "/pacient/sms",
     last_checked_at: null,
@@ -134,7 +168,13 @@ const DEFAULT_STATE: SmsGatewayState = {
 };
 
 const normalizeTemplateKey = (value: unknown): SmsTemplateKey => {
-  if (value === "confirmation" || value === "reminder" || value === "reschedule" || value === "cancel" || value === "follow-up") {
+  if (
+    value === "confirmation" ||
+    value === "reminder" ||
+    value === "reschedule" ||
+    value === "cancel" ||
+    value === "follow-up"
+  ) {
     return value;
   }
 
@@ -164,12 +204,32 @@ const normalizeStatus = (value: unknown): SmsDeliveryStatus => {
   return "pending";
 };
 
-const buildActionLink = (basePath: string, action: "confirm" | "reschedule" | "cancel", appointmentId: number | null | undefined): string | null => {
+const resolveActionBaseUrl = (basePath: string): string => {
+  const trimmedBasePath = basePath.trim().replace(/\/+$/, "");
+
+  if (/^https?:\/\//i.test(trimmedBasePath)) {
+    return trimmedBasePath;
+  }
+
+  if (typeof window !== "undefined") {
+    const normalizedPath = trimmedBasePath.startsWith("/") ? trimmedBasePath : `/${trimmedBasePath}`;
+
+    return `${window.location.origin}${normalizedPath}`;
+  }
+
+  return trimmedBasePath.startsWith("/") ? trimmedBasePath : `/${trimmedBasePath}`;
+};
+
+const buildActionLink = (
+  basePath: string,
+  action: "confirm" | "reschedule" | "cancel",
+  appointmentId: number | null | undefined,
+): string | null => {
   if (appointmentId === null || appointmentId === undefined || appointmentId <= 0) {
     return null;
   }
 
-  return `${basePath}/${action}/${appointmentId}`;
+  return `${resolveActionBaseUrl(basePath)}/${action}/${appointmentId}`;
 };
 
 const normalizeHistoryItem = (value: Partial<SmsHistoryItem> | undefined): SmsHistoryItem | null => {
@@ -190,39 +250,73 @@ const normalizeHistoryItem = (value: Partial<SmsHistoryItem> | undefined): SmsHi
 };
 
 const normalizeState = (value: Partial<SmsGatewayState> | null | undefined): SmsGatewayState => {
-  const templates = SMS_TEMPLATE_DEFINITIONS.reduce<Record<SmsTemplateKey, string>>((accumulator, template) => {
-    accumulator[template.key] = typeof value?.templates?.[template.key] === "string" && value.templates[template.key].trim() !== ""
-      ? value.templates[template.key]
-      : DEFAULT_SMS_TEMPLATES[template.key];
+  const templates = SMS_TEMPLATE_DEFINITIONS.reduce<Record<SmsTemplateKey, string>>(
+    (accumulator, template) => {
+      accumulator[template.key] =
+        typeof value?.templates?.[template.key] === "string" && value.templates[template.key].trim() !== ""
+          ? value.templates[template.key]
+          : DEFAULT_SMS_TEMPLATES[template.key];
 
-    return accumulator;
-  }, { ...DEFAULT_SMS_TEMPLATES });
+      return accumulator;
+    },
+    { ...DEFAULT_SMS_TEMPLATES },
+  );
 
-  const automations = (Object.keys(DEFAULT_AUTOMATIONS) as SmsAutomationKey[]).reduce<Record<SmsAutomationKey, SmsAutomationRule>>((accumulator, automationKey) => {
-    const candidate = value?.automations?.[automationKey];
+  const automations = (Object.keys(DEFAULT_AUTOMATIONS) as SmsAutomationKey[]).reduce<
+    Record<SmsAutomationKey, SmsAutomationRule>
+  >(
+    (accumulator, automationKey) => {
+      const candidate = value?.automations?.[automationKey];
 
-    accumulator[automationKey] = {
-      ...DEFAULT_AUTOMATIONS[automationKey],
-      enabled: typeof candidate?.enabled === "boolean" ? candidate.enabled : DEFAULT_AUTOMATIONS[automationKey].enabled,
-      template_key: normalizeTemplateKey(candidate?.template_key),
-      use_primary_gateway: typeof candidate?.use_primary_gateway === "boolean" ? candidate.use_primary_gateway : DEFAULT_AUTOMATIONS[automationKey].use_primary_gateway,
-      key: normalizeAutomationKey(candidate?.key ?? automationKey),
-    };
+      accumulator[automationKey] = {
+        ...DEFAULT_AUTOMATIONS[automationKey],
+        enabled:
+          typeof candidate?.enabled === "boolean" ? candidate.enabled : DEFAULT_AUTOMATIONS[automationKey].enabled,
+        template_key: normalizeTemplateKey(candidate?.template_key),
+        use_primary_gateway:
+          typeof candidate?.use_primary_gateway === "boolean"
+            ? candidate.use_primary_gateway
+            : DEFAULT_AUTOMATIONS[automationKey].use_primary_gateway,
+        key: normalizeAutomationKey(candidate?.key ?? automationKey),
+      };
 
-    return accumulator;
-  }, { ...DEFAULT_AUTOMATIONS });
+      return accumulator;
+    },
+    { ...DEFAULT_AUTOMATIONS },
+  );
 
   return {
     connection: {
-      provider_name: typeof value?.connection?.provider_name === "string" ? value.connection.provider_name : DEFAULT_STATE.connection.provider_name,
-      sender_name: typeof value?.connection?.sender_name === "string" ? value.connection.sender_name : DEFAULT_STATE.connection.sender_name,
+      provider_name:
+        typeof value?.connection?.provider_name === "string"
+          ? value.connection.provider_name
+          : DEFAULT_STATE.connection.provider_name,
+      sender_name:
+        typeof value?.connection?.sender_name === "string"
+          ? value.connection.sender_name
+          : DEFAULT_STATE.connection.sender_name,
       token: typeof value?.connection?.token === "string" ? value.connection.token : DEFAULT_STATE.connection.token,
-      username: typeof value?.connection?.username === "string" ? value.connection.username : DEFAULT_STATE.connection.username,
-      password: typeof value?.connection?.password === "string" ? value.connection.password : DEFAULT_STATE.connection.password,
-      is_primary_gateway: typeof value?.connection?.is_primary_gateway === "boolean" ? value.connection.is_primary_gateway : DEFAULT_STATE.connection.is_primary_gateway,
-      patient_action_base_path: typeof value?.connection?.patient_action_base_path === "string" && value.connection.patient_action_base_path.trim() !== ""
-        ? value.connection.patient_action_base_path
-        : DEFAULT_STATE.connection.patient_action_base_path,
+      username:
+        typeof value?.connection?.username === "string" ? value.connection.username : DEFAULT_STATE.connection.username,
+      password:
+        typeof value?.connection?.password === "string" ? value.connection.password : DEFAULT_STATE.connection.password,
+      sms_test_number:
+        typeof value?.connection?.sms_test_number === "string"
+          ? value.connection.sms_test_number
+          : DEFAULT_STATE.connection.sms_test_number,
+      sms_test_message:
+        typeof value?.connection?.sms_test_message === "string"
+          ? value.connection.sms_test_message
+          : DEFAULT_STATE.connection.sms_test_message,
+      is_primary_gateway:
+        typeof value?.connection?.is_primary_gateway === "boolean"
+          ? value.connection.is_primary_gateway
+          : DEFAULT_STATE.connection.is_primary_gateway,
+      patient_action_base_path:
+        typeof value?.connection?.patient_action_base_path === "string" &&
+        value.connection.patient_action_base_path.trim() !== ""
+          ? value.connection.patient_action_base_path
+          : DEFAULT_STATE.connection.patient_action_base_path,
       last_checked_at: typeof value?.connection?.last_checked_at === "string" ? value.connection.last_checked_at : null,
     },
     templates,
@@ -230,16 +324,24 @@ const normalizeState = (value: Partial<SmsGatewayState> | null | undefined): Sms
     history: Array.isArray(value?.history)
       ? value.history.map((item) => normalizeHistoryItem(item)).filter((item): item is SmsHistoryItem => item !== null)
       : [],
-    last_test_result: value?.last_test_result !== null && value?.last_test_result !== undefined
-      ? {
-        phone_number: typeof value.last_test_result.phone_number === "string" ? value.last_test_result.phone_number : "",
-        template_key: normalizeTemplateKey(value.last_test_result.template_key),
-        message: typeof value.last_test_result.message === "string" ? value.last_test_result.message : "",
-        status: normalizeStatus(value.last_test_result.status),
-        timestamp: typeof value.last_test_result.timestamp === "string" ? value.last_test_result.timestamp : new Date().toISOString(),
-        provider_response: typeof value.last_test_result.provider_response === "string" ? value.last_test_result.provider_response : "",
-      }
-      : null,
+    last_test_result:
+      value?.last_test_result !== null && value?.last_test_result !== undefined
+        ? {
+            phone_number:
+              typeof value.last_test_result.phone_number === "string" ? value.last_test_result.phone_number : "",
+            template_key: normalizeTemplateKey(value.last_test_result.template_key),
+            message: typeof value.last_test_result.message === "string" ? value.last_test_result.message : "",
+            status: normalizeStatus(value.last_test_result.status),
+            timestamp:
+              typeof value.last_test_result.timestamp === "string"
+                ? value.last_test_result.timestamp
+                : new Date().toISOString(),
+            provider_response:
+              typeof value.last_test_result.provider_response === "string"
+                ? value.last_test_result.provider_response
+                : "",
+          }
+        : null,
   };
 };
 
@@ -288,11 +390,89 @@ export const renderSmsMessage = (template: string, context: SmsMessageContext): 
   });
 };
 
+/**
+ * MED-SMS-TPL-002: numarul de segmente SMS pentru un text.
+ * Mesajele pleaca transliterate fara diacritice (GSM-7), deci se socoteste 160 de caractere
+ * pentru primul segment si 153 pentru urmatoarele.
+ */
+/**
+ * MED-SMS-008: mesajul pleaca transliterat (GSM-7), exact ca in backend (shared/sms/sms-text.ts).
+ * Diacriticele forteaza codificarea UCS-2 (70 de caractere pe segment), deci un mesaj de 149 de
+ * caractere ar pleca in 3 SMS-uri in loc de unul singur.
+ */
+export const transliterateSmsText = (text: string): string =>
+  text
+    .replace(/[\u0103\u00e2]/g, "a")
+    .replace(/[\u0102\u00c2]/g, "A")
+    .replace(/[\u00ee\u00ed]/g, "i")
+    .replace(/[\u00ce\u00cd]/g, "I")
+    .replace(/[\u0219\u015f]/g, "s")
+    .replace(/[\u0218\u015e]/g, "S")
+    .replace(/[\u021b\u0163]/g, "t")
+    .replace(/[\u021a\u0162]/g, "T")
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2019]/g, "'");
+
+export const countSmsSegments = (message: string): { characters: number; segments: number } => {
+  const ascii = message
+    .replace(/[ăâ]/g, "a")
+    .replace(/[ĂÂ]/g, "A")
+    .replace(/[îí]/g, "i")
+    .replace(/[ÎÍ]/g, "I")
+    .replace(/[șş]/g, "s")
+    .replace(/[ȘŞ]/g, "S")
+    .replace(/[țţ]/g, "t")
+    .replace(/[ȚŢ]/g, "T")
+    .replace(/[–—]/g, "-")
+    .replace(/[„”]/g, '"')
+    .replace(/[’]/g, "'");
+
+  const characters = ascii.length;
+
+  if (characters === 0) {
+    return { characters: 0, segments: 0 };
+  }
+
+  if (characters <= 160) {
+    return { characters, segments: 1 };
+  }
+
+  return { characters, segments: 1 + Math.ceil((characters - 160) / 153) };
+};
+
 export const formatSmsTimestamp = (value: string): string => {
   return new Intl.DateTimeFormat("ro-RO", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   }).format(new Date(value));
+};
+
+/**
+ * MED-SMS-VARS-004: „azi / mâine / poimâine" pentru tokenul {relative_day}.
+ * Se calculeaza pe zile calendaristice, ca in backend (reminder-scheduler).
+ */
+const formatRelativeDay = (date: Date): string => {
+  const startOfDay = (value: Date): number =>
+    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const diffDays = Math.round((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
+
+  if (diffDays === 0) {
+    return "azi";
+  }
+
+  if (diffDays === 1) {
+    return "mâine";
+  }
+
+  if (diffDays === 2) {
+    return "poimâine";
+  }
+
+  return "";
 };
 
 export const buildSmsContextForAppointment = (input: {
@@ -302,23 +482,52 @@ export const buildSmsContextForAppointment = (input: {
   specialization?: string | null;
   appointmentStart?: string | null;
   clinicName?: string | null;
+  locationName?: string | null;
+  locationAddress?: string | null;
+  locationCity?: string | null;
   actionBasePath?: string | null;
+  /** MED-SMS-LINK-006: linkurile scurte generate de platforma (prioritare fata de linkul lung). */
+  links?: { confirm?: string | null; reschedule?: string | null; cancel?: string | null } | null;
 }): SmsMessageContext => {
-  const startDate = input.appointmentStart === undefined || input.appointmentStart === null || input.appointmentStart === ""
-    ? null
-    : new Date(input.appointmentStart);
+  const startDate =
+    input.appointmentStart === undefined || input.appointmentStart === null || input.appointmentStart === ""
+      ? null
+      : new Date(input.appointmentStart);
   const actionBasePath = input.actionBasePath ?? DEFAULT_STATE.connection.patient_action_base_path;
+  // MED-SMS-FLOW-002: folosim EXACT acelasi set de tokeni ca backend-ul (sms.worker.ts), altfel
+  // sabloanele clinicii (care folosesc {patient_first_name}, {appointment_date_short}, {confirm_link})
+  // rămâneau cu placeholdere nerezolvate si nu puteau fi trimise deloc din pagina de programare.
+  const localDate = (options: Intl.DateTimeFormatOptions): string =>
+    startDate === null ? "" : new Intl.DateTimeFormat("ro-RO", options).format(startDate);
+  const dateText = localDate({ day: "2-digit", month: "2-digit", year: "numeric" });
+  const shortDateText = localDate({ day: "2-digit", month: "2-digit" });
+  const timeText = localDate({ hour: "2-digit", minute: "2-digit" });
+  const patientName = input.patientName ?? null;
+  const doctorName = input.doctorName ?? null;
+  const specializationName = input.specialization ?? null;
+  const confirmationLink = buildActionLink(actionBasePath, "confirm", input.appointmentId);
 
   return {
-    patient_name: input.patientName ?? null,
-    doctor_name: input.doctorName ?? null,
-    specialization: input.specialization ?? null,
-    appointment_date: startDate === null ? null : new Intl.DateTimeFormat("ro-RO", { dateStyle: "medium" }).format(startDate),
-    appointment_time: startDate === null ? null : new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(startDate),
+    patient_name: patientName,
+    patient_display_name: patientName,
+    patient_first_name: patientName === null ? null : (patientName.trim().split(/\s+/)[0] ?? null),
+    doctor_name: doctorName,
+    doctor_display_name: doctorName,
+    specialization: specializationName,
+    specialization_display_name: specializationName,
+    appointment_date: dateText === "" ? null : dateText,
+    appointment_date_short: shortDateText === "" ? null : shortDateText,
+    appointment_time: timeText === "" ? null : timeText,
+    appointment_date_time: dateText === "" ? null : `${dateText} ${timeText}`,
     clinic_name: input.clinicName ?? null,
-    confirmation_link: buildActionLink(actionBasePath, "confirm", input.appointmentId),
-    reschedule_link: buildActionLink(actionBasePath, "reschedule", input.appointmentId),
-    cancel_link: buildActionLink(actionBasePath, "cancel", input.appointmentId),
+    location_name: input.locationName ?? null,
+    location_address: input.locationAddress ?? null,
+    location_city: input.locationCity ?? null,
+    relative_day: startDate === null ? null : formatRelativeDay(startDate),
+    confirmation_link: input.links?.confirm ?? confirmationLink,
+    confirm_link: input.links?.confirm ?? confirmationLink,
+    reschedule_link: input.links?.reschedule ?? buildActionLink(actionBasePath, "reschedule", input.appointmentId),
+    cancel_link: input.links?.cancel ?? buildActionLink(actionBasePath, "cancel", input.appointmentId),
   };
 };
 

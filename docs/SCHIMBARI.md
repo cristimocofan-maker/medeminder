@@ -1117,3 +1117,19 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   masuratoare de layout cu CSS-ul construit: la viewport 1024px `wrapClient 974 = wrapScroll 974`
   (fara depasire), la 1093px `1043 = 1043`, celule fara text taiat; la 390px `docScroll 300 < 312`;
   bundle-ul construit contine `voice-request-action-preluare`, `voice-request-card`, `table-fixed`.
+- **Deploy in productie (18.12.2026, 17:25 EET / 15:25 UTC):** aplicatia e la `/var/www/medreminder-app`
+  pe `89.33.237.149` (SSH port 2112, nu are surse in git — se urca `dist`).
+  - Backup: baza `pg_dump -Fc` → `/root/backups/medreminder-20261218-172539.dump` (300 KB);
+    dist backend vechi → `/root/backups/backend-dist-20261218-172539` (si `/var/www/medreminder-app/backend/dist-prev-20261218-172539`).
+  - Frontend: `dist -> dist-next-20261218-172539` (build nou urcat din `frontend/dist`); build-ul vechi
+    `dist-next-20261122-195346` ramine pe disc pentru rollback.
+  - Backend: `backend/dist` inlocuit cu build-ul nou din `backend/dist`, apoi
+    `systemctl restart medreminder-app medreminder-sms-worker` → ambele `active`.
+  - Migrari: coloanele `patients.blood_type/allergies/chronic_conditions/current_medication` si
+    `clinic_settings.sms_template_*` existau deja in baza de productie (verificat cu
+    `information_schema.columns`) — nu a mai fost nevoie de SQL.
+  - Verificare: `https://med.agentok.ro/` → 200 cu `index-2-ZyR3Gz.js` si
+    `VoiceRequestsPage-BTNCBDgk.js` (contine `Preia`, `voice-request-action-preluare`,
+    `voice-request-card`, `table-fixed`); `POST https://med.agentok.ro/api/auth/login` cu `{}` → 400
+    (backend viu); `dist/shared/auth/clinic-role.js` prezent si referit in
+    `dist/modules/voice-requests/services/voice-requests.service.js`.

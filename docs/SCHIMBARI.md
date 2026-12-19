@@ -2615,3 +2615,43 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   `/programari/nou_1` → alegi medicul → zona 1 se strânge, se deschide „Ora” → alegi ora → se
   strânge și se deschide „Pacient” → „Înapoi la oră” / „Înapoi la medic” revin.
 
+
+### 101. Locații: carduri clickabile (Craiova cel mai mare) + cererea pre-filtrează locația în wizard (`MED-UX-LOC-001`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „la locatii as vrea sa fie carduri
+  clickabile, Craiova sa fie cel mai mare restul mai mici. daca in cerere s-a identificat orasul,
+  medicul, ar trebuie informatia in etapa de programeaza sa fie deja filtrata cu ele preselectate”.
+- **Ce s-a schimbat (`frontend/src/modules/reports/LocatiiPage.tsx`):**
+  - lista `CardList`/`ListRow` a fost înlocuită cu **carduri**:
+    - **cardul principal** (Craiova — găsit fără diacritice după `city`/`name`; dacă nu există
+      Craiova, locația cu cele mai multe programări din perioadă) este mare, cu gradient,
+      nume, oraș · adresă și cifrele perioadei (programări · pacienți · lei);
+    - **restul locațiilor** sunt carduri mici, în grilă de 2 coloane pe mobil (3 pe desktop), cu
+      „N programări · X lei”;
+  - toate cardurile sunt butoane și duc la programările locației: `/programari?loc=<location_id>`
+    (filtrul `loc` exista deja în `ProgramariMobilePage`; înainte ducea la `/programari` fără filtru);
+  - `data-testid`: `locatie-card-principala` / `locatie-card`.
+- **Ce s-a schimbat la pre-completarea din cerere:**
+  - `VoiceRequestsPanel.scheduleRequest` trimite acum și `location_id` (lângă `doctor_id`,
+    `start`, `end`, `phone`, `name`);
+  - `AppointmentsWizardPage` citește `location_id` din URL și setează `scheduleLocationId`
+    (grila de ore pornește filtrată pe locația din cerere); când cererea are și medic
+    (`doctor_id`), wizardul pornește direct în zona „Ora” (medicul deja ales, zona „Medic” strânsă).
+- **Fișiere:** `frontend/src/modules/reports/LocatiiPage.tsx`,
+  `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`,
+  `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-loc-001.tar.gz` — **atenție:** `LocatiiPage.tsx` nu era în git
+  (`exists on disk, but not in HEAD`), iar copia de dinainte de editare nu a fost salvată separat
+  (arhiva conține un fișier gol pentru el); revenirea se poate face din bundle-ul anterior de pe
+  server (`frontend/dist-next-20261219-142658` → `assets/LocatiiPage-*.js`). Frontend anterior:
+  `frontend/dist-next-20261219-142658`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.56s”;
+  - deploy: `frontend/dist -> dist-next-20261219-143053`; pe producție
+    `grep -rl 'locatie-card-principala' frontend/dist/assets/*.js` →
+    `assets/LocatiiPage-B-G1Ci8M.js`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`, deci cardurile
+  nu au fost văzute/atinse în DOM; de confirmat pe telefon: `/locatii` → cardul mare Craiova +
+  cardurile mici → click duce la `/programari?loc=…`; `/cereri` → „Programează” la o cerere cu
+  medic și oră → wizardul deschide direct „Ora”, filtrat pe locația cererii.
+

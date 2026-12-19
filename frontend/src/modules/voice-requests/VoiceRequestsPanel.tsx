@@ -690,6 +690,12 @@ export const VoiceRequestsPanel = ({
       params.set("doctor_id", String(item.requested_doctor_id));
     }
 
+    // MED-UX-WIZ-002: daca cererea are deja o locatie (orasul identificat in apel), o trimitem
+    // ca wizardul sa porneasca deja filtrat pe ea.
+    if (item.location_id !== null && item.location_id !== undefined) {
+      params.set("location_id", String(item.location_id));
+    }
+
     if (item.preferred_from !== null) {
       params.set("start", item.preferred_from);
     }

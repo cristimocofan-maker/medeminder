@@ -487,6 +487,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   const toastIdRef = useRef<string | null>(null);
   const prefillDoctorId = parseNumericParam(searchParams.get("doctor_id"));
   const prefillPatientId = parseNumericParam(searchParams.get("patient_id"));
+  // MED-UX-WIZ-002: orasul/locatia identificata in cerere — wizardul pornește filtrat pe ea.
+  const prefillLocationId = parseNumericParam(searchParams.get("location_id"));
   const prefillStart = searchParams.get("start")?.trim() ?? "";
   const prefillEnd = searchParams.get("end")?.trim() ?? "";
   // MED-UX-WIZ-001: din /cereri vin și numele și telefonul pacientului, ca sa nu fie tastate.
@@ -752,6 +754,14 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   }, [newPatientDraft.cnp, newPatientDraft.city, newPatientDraft.patient_display_name, newPatientDraft.phone_number]);
 
   useEffect(() => {
+    if (prefillLocationId === null) {
+      return;
+    }
+
+    setScheduleLocationId(prefillLocationId);
+  }, [prefillLocationId]);
+
+  useEffect(() => {
     if (prefillDoctorId === null || allDoctors.length === 0) {
       return;
     }
@@ -761,6 +771,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     if (prefilledDoctor !== undefined) {
       setSelectedSpecializationId(prefilledDoctor.specialization_id);
       setSelectedDoctorId(prefilledDoctor.doctor_id);
+      // MED-UX-WIZ-002: medicul din cerere este deja ales, deci se deschide direct zona „Ora”.
+      setCurrentStep((curent) => (curent === "doctor" ? "schedule" : curent));
     }
   }, [allDoctors, prefillDoctorId]);
 

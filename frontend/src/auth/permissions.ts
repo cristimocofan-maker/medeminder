@@ -44,16 +44,33 @@ const ROLE_PATHS: Record<ClinicRole, readonly string[]> = {
   medic: ["/", "/programari", "/pacienti", "/consultatii", "/zona-medicului"],
 };
 
-export const canAccessPath = (role: ClinicRole, pathname: string): boolean => {
+export const canAccessPath = (role: ClinicRole, pathname: string, doctorId?: number | null): boolean => {
   const allowed = ROLE_PATHS[role];
 
   if (allowed.includes("*")) {
     return true;
   }
 
-  return allowed.some((prefix) =>
-    prefix === "/" ? pathname === "/" : pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  if (
+    allowed.some((prefix) =>
+      prefix === "/" ? pathname === "/" : pathname === prefix || pathname.startsWith(`${prefix}/`),
+    )
+  ) {
+    return true;
+  }
+
+  /**
+   * MED-RBAC-004: medicul își poate deschide și modifica propriul program din telefon
+   * (`/doctori/<doctor_id>/program`), chiar dacă lista de medici (`/doctori`) rămâne a managerului.
+   * Doar pentru medicul legat de cont (`users.doctor_id`); orice alt medic rămâne blocat.
+   */
+  if (role === "medic" && doctorId !== undefined && doctorId !== null) {
+    const potrivire = /^\/doctori\/(\d+)\/program\/?$/.exec(pathname);
+
+    return potrivire !== null && Number(potrivire[1]) === doctorId;
+  }
+
+  return false;
 };
 
 /** Zona medicului: doar medicul și managerul clinicii (superadminul vede tot). */

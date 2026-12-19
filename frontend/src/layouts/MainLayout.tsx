@@ -283,6 +283,9 @@ export const MainLayout = (): JSX.Element => {
     navigate(mode === "medic" ? "/zona-medicului" : "/");
   };
 
+  // MED-RBAC-004: medicul din spatele contului (`users.doctor_id`) are intrare directa spre
+  // propriul program, ca sa si-l poata modifica de pe telefon.
+  const accountDoctorId = session?.user.doctor_id ?? null;
   // Modul medic: doar ce are nevoie medicul, in ordinea lui de lucru.
   const medicPrimaryTabs = [
     { label: "Zona medicului", to: "/zona-medicului", icon: Stethoscope },
@@ -291,15 +294,22 @@ export const MainLayout = (): JSX.Element => {
     { label: "Consultații", to: "/consultatii", icon: Stethoscope },
   ];
   // MED-UX-032: medicul nu are ce face cu listele de clinica (mesaje/ reveniri/ raspunsuri);
-  // i-au ramas doar zona lui, agenda si setarile.
-  const medicSecondaryTabs = [{ label: "Setări", to: "/setari", icon: Settings2 }];
+  // i-au ramas doar zona lui, agenda, programul propriu si setarile.
+  const medicSecondaryTabs = [
+    ...(accountDoctorId === null
+      ? []
+      : [{ label: "Programul meu", to: `/doctori/${accountDoctorId}/program`, icon: CalendarDays }]),
+    { label: "Setări", to: "/setari", icon: Settings2 },
+  ];
 
-  const tabsForRole = isMedicMode ? medicPrimaryTabs : primaryTabs.filter((item) => canAccessPath(role, item.to));
+  const tabsForRole = isMedicMode
+    ? medicPrimaryTabs
+    : primaryTabs.filter((item) => canAccessPath(role, item.to, accountDoctorId));
   const secondaryForRole = isMedicMode
     ? medicSecondaryTabs
     : secondaryTabs
         .filter((item) => (isSuperAdmin ? true : item.to !== "/template-uri"))
-        .filter((item) => canAccessPath(role, item.to));
+        .filter((item) => canAccessPath(role, item.to, accountDoctorId));
   const canSeeDoctorArea = canSeeDoctorAreaForRole(role) || isSuperAdmin;
   const doctorAreaItem = canSeeDoctorArea
     ? { label: "Zona medicului", to: "/zona-medicului", icon: Stethoscope }
@@ -465,7 +475,8 @@ export const MainLayout = (): JSX.Element => {
   };
 
   // MED-RBAC-001: adresele din afara zonei rolului curent sunt redirecționate la Acasă.
-  if (isHydrated && !canAccessPath(role, location.pathname)) {
+  // MED-RBAC-004: medicul are voie si pe propriul program (`/doctori/<doctor_id>/program`).
+  if (isHydrated && !canAccessPath(role, location.pathname, accountDoctorId)) {
     return <Navigate replace to="/" />;
   }
 

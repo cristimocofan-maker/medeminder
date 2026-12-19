@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { extractAuthContext } from "../../shared/auth/auth.context";
+import { canEditDoctorSchedule } from "../../shared/auth/clinic-role";
+import { AppException } from "../../shared/exceptions/app.exception";
 import { InvalidIdException } from "../../shared/exceptions/invalid-id.exception";
 import { ValidationException } from "../../shared/exceptions/validation.exception";
 import { buildSuccessResponse } from "../../shared/types/api-response.types";
@@ -85,6 +87,7 @@ export class DoctorSchedulesController {
       this.validateDoctorId(doctorId);
       this.validateWeekday(weekday);
       this.validateRequest(requestDto, weekday);
+      this.ensurePoateModificaProgramul(authContext, doctorId);
 
       const result: DoctorScheduleDayResponseDto = await this.doctorSchedulesService.upsertDoctorSchedule(
         authContext,
@@ -114,6 +117,8 @@ export class DoctorSchedulesController {
         throw new InvalidIdException(undefined, "location_id");
       }
 
+      this.ensurePoateModificaProgramul(authContext, doctorId);
+
       const result = await this.doctorSchedulesService.deleteDoctorSchedule(
         authContext,
         doctorId,
@@ -130,6 +135,18 @@ export class DoctorSchedulesController {
   private validateDoctorId(doctorId: number): void {
     if (!Number.isInteger(doctorId) || doctorId <= 0) {
       throw new InvalidIdException(undefined, "doctor_id");
+    }
+  }
+
+  /** MED-RBAC-004: medicul isi modifica doar propriul program; managerul/platforma, pe oricare. */
+  private ensurePoateModificaProgramul(authContext: { user_role_label: string; doctor_id?: number | null; is_super_admin?: boolean }, doctorId: number): void {
+    if (!canEditDoctorSchedule(authContext, doctorId)) {
+      throw new AppException(
+        403,
+        "FORBIDDEN",
+        "Programul altui medic nu poate fi modificat din contul de medic. Intră cu contul managerului clinicii.",
+        [],
+      );
     }
   }
 

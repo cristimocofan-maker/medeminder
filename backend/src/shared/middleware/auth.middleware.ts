@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { UnauthorizedException } from "../exceptions/unauthorized.exception";
 import { AuthSessionService } from "../auth/auth-session.service";
+import type { AuthTokenPayload } from "../auth/auth.types";
 
 export const createAuthMiddleware = (authSessionService: AuthSessionService) => {
   return (request: Request, _response: Response, next: NextFunction): void => {
@@ -17,7 +18,14 @@ export const createAuthMiddleware = (authSessionService: AuthSessionService) => 
         throw new UnauthorizedException();
       }
 
-      const payload = authSessionService.verify(token);
+      // Token expirat / modificat = 401 (sesiune invalida), nu 500: frontend-ul cere reautentificare.
+      let payload: AuthTokenPayload;
+
+      try {
+        payload = authSessionService.verify(token);
+      } catch {
+        throw new UnauthorizedException("Sesiunea a expirat. Autentifica-te din nou.");
+      }
 
       request.authContext = {
         user_id: payload.user_id,
@@ -25,6 +33,10 @@ export const createAuthMiddleware = (authSessionService: AuthSessionService) => 
         email: payload.email,
         user_role_label: payload.user_role_label,
         is_active: payload.is_active,
+        is_super_admin: payload.is_super_admin === true,
+        impersonated_by: payload.impersonated_by ?? null,
+        // MED-RBAC-004: medicul din spatele contului (folosit la programul propriu).
+        doctor_id: payload.doctor_id ?? null,
       };
 
       next();

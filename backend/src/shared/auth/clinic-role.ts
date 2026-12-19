@@ -45,3 +45,25 @@ export const canHandleReceptionWork = (label: string | null | undefined): boolea
 
   return role === "administrator" || role === "receptie";
 };
+
+/**
+ * MED-RBAC-004: un cont cu rol „Medic” își poate modifica doar propriul program / zilele libere
+ * (`users.doctor_id`). Managerul clinicii și platforma pot edita pe oricine, la fel ca până acum.
+ *
+ * Sursa (utilizator, 19.12.2026): „ca un medic vede butoanele sa isi poate modifica programul de pe
+ * mobil” — medicul are voie pe programul lui, nu pe al altui medic.
+ */
+export const canEditDoctorSchedule = (
+  authContext: { user_role_label: string; doctor_id?: number | null; is_super_admin?: boolean },
+  doctorId: number,
+): boolean => {
+  if (authContext.is_super_admin === true) {
+    return true;
+  }
+
+  if (resolveClinicRole(authContext.user_role_label) !== "medic") {
+    return true;
+  }
+
+  return authContext.doctor_id !== null && authContext.doctor_id !== undefined && authContext.doctor_id === doctorId;
+};

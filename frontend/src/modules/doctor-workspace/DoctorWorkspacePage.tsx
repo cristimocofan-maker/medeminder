@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines,
   BadgeCheck,
+  CalendarDays,
   CheckCircle2,
   Clock3,
   FileText,
@@ -558,6 +559,17 @@ export const DoctorWorkspacePage = (): JSX.Element => {
           onModeChange={setPeriodMode}
           trailing={`${plural(active.length, "programare", "programări")}`}
         />
+        {/* MED-RBAC-004: cererea utilizatorului din 19.12.2026: „ca un medic vede butoanele sa isi poate
+            modifica programul de pe mobil”. Butonul duce la programul propriu (editabil pe telefon). */}
+        {doctorId === null ? null : (
+          <Link
+            className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1.5 text-[14px] font-normal text-white transition active:bg-white/25"
+            to={`/doctori/${doctorId}/program`}
+          >
+            <CalendarDays className="h-4 w-4" strokeWidth={2} />
+            Programul meu
+          </Link>
+        )}
       </GradientHeader>
 
       {/* MED-UX-060: casetele sînt filtrul (un singur control, nu control segmentat + casete). */}

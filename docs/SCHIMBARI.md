@@ -1953,3 +1953,67 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** nu am verificat vizual paginile într-o sesiune logată; mai rămân texte tehnice în
   alte ecrane vechi (ex. „Verifică conexiunea cu backend-ul”, mesaje despre `/endpointuri` în listele
   vechi) — de curățat într-o trecere separată dacă se dorește.
+
+### 86. Programul medicului pe telefon: ziua, orele și recurența pe același rând; medicul are butoanele de editare (`MED-UX-113`, `MED-RBAC-004`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026: „asigura-te ca informatiile sunt afisate pe
+  un singur rand ex pt luni pe mobile web https://med.agentok.ro/doctori/5/program”, „si ca un medic
+  vede butoanele sa iis poate modifica programuil de pe mobil”, „pe mobil la setarea programului
+  campurile de ore mai mici potrivite la continuti, astfel incat ziua, orele si sapt sa fie pe
+  acelasi rand”.
+- **Ce se schimbă (frontend, `DoctorSchedulePage.tsx`):**
+  - sub `lg` (1024px) rândul zilei este `flex flex-wrap`, nu grilă pe 3 rânduri: „Luni” (64px) +
+    orele (`w-[76px]`, `!gap-1`, `px-1.5 py-1`) + recurența (`min-w-[72px]`) stau pe ACELAȘI rând;
+    pe desktop rămâne grila de dinainte (`w-[104px]`, `min-w-[150px]`).
+  - pe telefon etichetele recurenței sunt scurte („Săpt.”, „La 2 săpt.”, „La 3 săpt.”, „La 4 săpt.”,
+    „Lunar”); pe desktop rămân cele lungi („Săptămânal”, „La 2 săptămâni”, ...). Regula lunară: pe
+    telefon „prima luni”, „a doua luni”, ...; pe desktop „prima luni din lună”, ... —
+    `matchMedia("(max-width: 1023px)")` cu listener.
+  - header-ul lipicios: pe telefon „Locație” + selectorul trec pe rândul lor (`w-full lg:w-auto`),
+    ca titlul „Program pentru Dr. ...” să nu mai fie strivit (măsurat înainte de modificare, la
+    390px: `h2` = 1,26px lățime).
+  - texte fără jargon: „Încărcăm programul doctorului” (scos `/doctor-schedules/:doctor_id`),
+    „Verifică conexiunea la internet...”, iar butonul „Înapoi” duce la „Zona medicului” pentru medic.
+- **Ce se schimbă (acces medic):**
+  - `frontend/src/auth/permissions.ts`: `canAccessPath(role, pathname, doctorId)` — rolul `medic`
+    are voie pe `/doctori/<doctor_id>/program` doar pentru medicul din cont (`users.doctor_id`).
+  - `frontend/src/layouts/MainLayout.tsx`: trece `doctorId` la toate apelurile `canAccessPath` și
+    adaugă intrarea „Programul meu” în meniul modului medic.
+  - `frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`: butonul „Programul meu” în
+    antetul zonei medicului (mobil).
+  - backend: `auth.middleware.ts` pune `doctor_id` din token în `authContext`; `clinic-role.ts` →
+    `canEditDoctorSchedule`; `doctor-schedules.controller.ts` (PUT/DELETE) și
+    `doctor-days-off.controller.ts` (POST/DELETE) răspund `403 FORBIDDEN` dacă un cont de medic
+    încearcă să modifice programul / zilele libere ale altui medic (managerul și platforma pot edita
+    pe oricine, ca înainte).
+- **Fișiere:** `frontend/src/modules/doctor-schedules/DoctorSchedulePage.tsx`,
+  `frontend/src/auth/permissions.ts`, `frontend/src/layouts/MainLayout.tsx`,
+  `frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`,
+  `backend/src/shared/middleware/auth.middleware.ts`, `backend/src/shared/auth/clinic-role.ts`,
+  `backend/src/modules/doctor-schedules/doctor-schedules.controller.ts`,
+  `backend/src/modules/doctor-days-off/doctor-days-off.controller.ts`, `docs/SCHIMBARI.md`.
+- **Backup:** local `tmp/src-backup-med-ux-113-20261219-132608.tar.gz` (toate fișierele atinse, inclusiv
+  acest document); pe server: backend `/root/backups/backend-dist-20261219-113306`, frontend anterior
+  `dist-next-20261219-110920`; `dist` → `dist-next-20261219-113306`; servicii `active/active`.
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` (frontend) → exit 0;
+  `tsc -p tsconfig.json` (backend) → exit 0; `npm run build` → `built in 5.69s`;
+  `jest --config ..\tmp\jest.unit.config.js --runInBand` → `Test Suites: 5 passed, 5 total`,
+  `Tests: 59 passed, 59 total` (55 + 4 teste noi în `clinic-role.unit.test.ts`);
+  public: `index-DrHzn44L.js` (200), `DoctorSchedulePage-g8dFBvqw.js` (200): „Săpt.” 3, „La 2 săpt.” 2,
+  `w-[76px]` 1, `max-width: 1023px` 2; `DoctorWorkspacePage-L5EEAA56.js` (200); `index-DrHzn44L.js`:
+  „Programul meu” 1; `index-DD1t8bYI.css` (200); backend `dist`: `canEditDoctorSchedule` 1 în
+  `doctor-schedules.controller.js`, `doctor_id` 1 în `auth.middleware.js`;
+  `GET /api/doctor-schedules/5` fără token → 401; servicii `active` / `active`.
+  Mobil pe prod (sesiune mockuită în browser, iframe 390px / 360px, ruta reală `/doctori/5/program`, cont
+  `Medic` cu `doctor_id = 5`): la 390px rândul `Luni` are `h = 39px` și copiii `Luni` x=21 w=64,
+  `09:00–17:00` x=89 w=168, `Săpt.` x=261 w=72 — pe același rând; la 360px `h = 39px`, marginea dreaptă
+  a ultimului copil 333 < 339, `scrollWidth 360 = clientWidth 360` (fără overflow); titlul `h2` are
+  301px (înainte de modificare, la 390px: 1,26px — era strivit de „Locație”); pe `/zona-medicului`
+  apar două linkuri „Programul meu” → `/doctori/5/program` (meniu + butonul din antet).
+- **Neacoperit / de știut:** în producție nu există cont cu eticheta `Medic` (users: administrator /
+  recepție / platforma), deci accesul de medic a fost verificat cu sesiune mockuită în browser și cu
+  testul unitar (nu cu login real de medic); `PUT /doctor-schedules/...` dintr-un cont de medic nu a
+  fost rulat pe programul real (ar fi modificat datele) — regula e acoperită de testul unitar.
+  Pe ecranele foarte înguste (320px) rândul se poate rupe în două (necesar ~312px); la 360px+ stă pe un
+  singur rând.
+

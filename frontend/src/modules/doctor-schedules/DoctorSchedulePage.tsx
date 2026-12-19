@@ -14,6 +14,8 @@ import type { ApiErrorResponse } from "../../shared/types/api";
 import { isoWeekdayOfIsoDate, weekdayNameRo } from "./schedule-occurrence";
 import { addNonWorkingDay, deleteNonWorkingDay, getNonWorkingDays } from "./non-working-days.api";
 import { DoctorDaysOffPicker } from "./DoctorDaysOffPicker";
+import { useAuth } from "../../auth/auth-context";
+import { resolveClinicRole } from "../../auth/permissions";
 
 interface DayFormState {
   start_time: string;
@@ -280,6 +282,18 @@ export const DoctorSchedulePage = (): JSX.Element => {
   const { showToast, updateToast } = useToast();
   const params = useParams();
   const doctorId = params.doctor_id === undefined ? null : Number(params.doctor_id);
+  // MED-RBAC-004: medicul isi editeaza propriul program din telefon; managerul, pe oricare medic.
+  // Pentru medic, „Înapoi” duce in zona lui, nu in lista de administrare a medicilor (blocata pe rol).
+  const { session } = useAuth();
+  const role = resolveClinicRole(session?.user);
+  const doctorulContului = session?.user.doctor_id ?? null;
+  const esteModMedic =
+    role === "medic" ||
+    (doctorulContului !== null &&
+      doctorulContului === doctorId &&
+      window.localStorage.getItem("medreminder.work-mode") === "medic");
+  const backTo = esteModMedic ? "/zona-medicului" : "/doctori";
+  const backLabel = esteModMedic ? "Zona medicului" : "Înapoi la doctori";
   const [formStateByWeekday, setFormStateByWeekday] = useState<Record<number, DayFormState>>({});
   const [initialFormStateByWeekday, setInitialFormStateByWeekday] = useState<Record<number, DayFormState>>({});
   const [dirtyWeekdays, setDirtyWeekdays] = useState<number[]>([]);
@@ -288,6 +302,45 @@ export const DoctorSchedulePage = (): JSX.Element => {
   /** MED-LOC-001: programul se tine separat pe fiecare locatie a clinicii. */
   const [locationId, setLocationId] = useState<number | null>(null);
   const timeOptions = useMemo(() => buildTimeOptions(), []);
+
+  /**
+   * MED-UX-113: cererea utilizatorului din 19.12.2026: „pe mobil la setarea programului campurile de
+   * ore mai mici potrivite la continuti, astfel incat ziua, orele si sapt sa fie pe acelasi rand”.
+   * Pe telefon (sub `lg`) randul zilei are toate cele trei informatii pe o singura linie, deci
+   * recurenta foloseste etichete scurte („Săpt.”, „La 2 săpt.”); pe desktop raman cele lungi.
+   */
+  const [esteEcranIngust, setEsteEcranIngust] = useState<boolean>(() =>
+    window.matchMedia("(max-width: 1023px)").matches,
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 1023px)");
+    const onSchimbare = (): void => setEsteEcranIngust(query.matches);
+
+    query.addEventListener("change", onSchimbare);
+
+    return () => query.removeEventListener("change", onSchimbare);
+  }, []);
+
+  const recurrenceOptions = useMemo(
+    () =>
+      esteEcranIngust
+        ? [
+            { value: "1", label: "Săpt." },
+            { value: "2", label: "La 2 săpt." },
+            { value: "3", label: "La 3 săpt." },
+            { value: "4", label: "La 4 săpt." },
+            { value: "lunar", label: "Lunar" },
+          ]
+        : [
+            { value: "1", label: "Săptămânal" },
+            { value: "2", label: "La 2 săptămâni" },
+            { value: "3", label: "La 3 săptămâni" },
+            { value: "4", label: "La 4 săptămâni" },
+            { value: "lunar", label: "Lunar" },
+          ],
+    [esteEcranIngust],
+  );
 
   // durata curenta poate fi si o valoare veche (ex. 12 min), ca sa nu dispara din lista
   const durationOptions = useMemo(() => {
@@ -622,9 +675,9 @@ export const DoctorSchedulePage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <span className="badge-soft">Program</span>
         <h2 className="mt-4">ID-ul doctorului nu este valid</h2>
-        <Link className="button-secondary mt-6 inline-flex gap-2" to="/doctori">
+        <Link className="button-secondary mt-6 inline-flex gap-2" to={backTo}>
           <ArrowLeft className="h-5 w-5" />
-          Înapoi la doctori
+          {backLabel}
         </Link>
       </section>
     );
@@ -635,9 +688,8 @@ export const DoctorSchedulePage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <div className="flex items-center gap-3 text-primary">
           <LoaderCircle className="h-5 w-5 animate-spin" />
-          <span className="font-medium">Încărcăm programul real al doctorului</span>
+          <span className="font-medium">Încărcăm programul doctorului</span>
         </div>
-        <p className="mt-3">Preluăm exclusiv datele reale din `/doctor-schedules/:doctor_id`.</p>
       </section>
     );
   }
@@ -650,7 +702,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
           <div>
             <span className="badge-soft">Program</span>
             <h2 className="mt-4">Nu am putut încărca programul doctorului</h2>
-            <p className="mt-3">Verifică conexiunea cu backend-ul și încearcă din nou.</p>
+            <p className="mt-3">Verifică conexiunea la internet și încearcă din nou.</p>
           </div>
         </div>
         <div className="mt-6 flex flex-col gap-3 md:flex-row">
@@ -664,9 +716,9 @@ export const DoctorSchedulePage = (): JSX.Element => {
           >
             Reîncearcă
           </button>
-          <Link className="button-secondary inline-flex gap-2" to="/doctori">
+          <Link className="button-secondary inline-flex gap-2" to={backTo}>
             <ArrowLeft className="h-5 w-5" />
-            Înapoi la doctori
+            {backLabel}
           </Link>
         </div>
       </section>
@@ -678,10 +730,10 @@ export const DoctorSchedulePage = (): JSX.Element => {
       <div className="sticky top-3 z-10 rounded-2xl border border-slate-200 bg-white px-3 py-2.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Link
-            aria-label="Înapoi la doctori"
+            aria-label={backLabel}
             className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-accent/50 hover:text-primary"
-            title="Înapoi la doctori"
-            to="/doctori"
+            title={backLabel}
+            to={backTo}
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
@@ -694,10 +746,11 @@ export const DoctorSchedulePage = (): JSX.Element => {
               </p>
             )}
           </div>
-          <label className="ml-auto flex items-center gap-2 text-sm font-medium text-slate-600">
+          {/* MED-UX-113: pe telefon locația trece pe rândul ei, ca titlul să nu fie strivit. */}
+          <label className="flex w-full min-w-0 items-center gap-2 text-sm font-medium text-slate-600 lg:ml-auto lg:w-auto">
             Locație
             <Select
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700"
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 lg:flex-none"
               onChange={(next) => setLocationId(Number(next))}
               options={(locationsQuery.data ?? []).map((locatie) => ({
                 value: String(locatie.location_id),
@@ -742,15 +795,18 @@ export const DoctorSchedulePage = (): JSX.Element => {
 
             return (
               <div
-                className="grid grid-cols-1 items-center gap-x-2 gap-y-1.5 py-2 lg:grid-cols-[88px_minmax(0,auto)_minmax(0,1fr)]"
+                /* MED-UX-113: pe telefon „Ziua”, orele și recurența stau pe ACELAȘI rând („Luni 09:00 – 17:00 Săpt.”); pe desktop rămâne grila cu 3 coloane. */
+                className="flex flex-wrap items-center gap-x-1 gap-y-1 py-1.5 lg:grid lg:grid-cols-[88px_minmax(0,auto)_minmax(0,1fr)] lg:gap-x-2 lg:gap-y-1.5 lg:py-2"
                 key={weekday.value}
               >
-                <p className="text-sm font-medium text-ink">{weekday.label}</p>
+                <p className="w-[64px] shrink-0 whitespace-nowrap text-[14px] font-medium leading-tight text-ink lg:w-auto lg:text-sm">
+                  {weekday.label}
+                </p>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
                   <Select
                     ariaLabel={`Ora de început ${weekday.label}`}
-                    className="input-base w-[104px] rounded-xl px-2.5 py-1.5 text-sm"
+                    className="input-base w-[76px] !gap-1 rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:w-[104px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
                     onChange={(next) => handleFieldChange(weekday.value, { start_time: next })}
                     options={[
                       { value: "", label: "Liber" },
@@ -764,7 +820,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
                   <span className="text-slate-400">–</span>
                   <Select
                     ariaLabel={`Ora de sfârșit ${weekday.label}`}
-                    className="input-base w-[104px] rounded-xl px-2.5 py-1.5 text-sm"
+                    className="input-base w-[76px] !gap-1 rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:w-[104px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
                     onChange={(next) => handleFieldChange(weekday.value, { end_time: next })}
                     options={[
                       { value: "", label: "Liber" },
@@ -778,10 +834,10 @@ export const DoctorSchedulePage = (): JSX.Element => {
                 </div>
 
                 {/* MED-SCHED-REC-001: recurența stă pe același rând cu orarul. */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-1 lg:gap-1.5">
                   <Select
                     ariaLabel={`Recurența pentru ${weekday.label}`}
-                    className="input-base w-auto min-w-[150px] rounded-xl px-2.5 py-1.5 text-sm"
+                    className="input-base w-auto min-w-[72px] !gap-1 rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:min-w-[150px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
                     onChange={(next) => {
                       if (next === "lunar") {
                         handleFieldChange(weekday.value, {
@@ -798,28 +854,32 @@ export const DoctorSchedulePage = (): JSX.Element => {
                         recurrence_anchor_date: next === "1" ? "" : dayState.recurrence_anchor_date,
                       });
                     }}
-                    options={[
-                      { value: "1", label: "Săptămânal" },
-                      { value: "2", label: "La 2 săptămâni" },
-                      { value: "3", label: "La 3 săptămâni" },
-                      { value: "4", label: "La 4 săptămâni" },
-                      { value: "lunar", label: "Lunar" },
-                    ]}
+                    options={recurrenceOptions}
                     value={mod}
                   />
 
                   {mod === "lunar" ? (
                     <Select
                       ariaLabel={`A câta ${zi} din lună`}
-                      className="input-base w-auto min-w-[132px] rounded-xl px-2.5 py-1.5 text-sm"
+                      className="input-base w-auto min-w-[112px] !gap-1 rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:min-w-[132px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
                       onChange={(next) => handleFieldChange(weekday.value, { recurrence_month_week: next })}
-                      options={[
-                        { value: "1", label: `prima ${zi} din lună` },
-                        { value: "2", label: `a doua ${zi} din lună` },
-                        { value: "3", label: `a treia ${zi} din lună` },
-                        { value: "4", label: `a patra ${zi} din lună` },
-                        { value: "5", label: `ultima ${zi} din lună` },
-                      ]}
+                      options={
+                        esteEcranIngust
+                          ? [
+                              { value: "1", label: `prima ${zi}` },
+                              { value: "2", label: `a doua ${zi}` },
+                              { value: "3", label: `a treia ${zi}` },
+                              { value: "4", label: `a patra ${zi}` },
+                              { value: "5", label: `ultima ${zi}` },
+                            ]
+                          : [
+                              { value: "1", label: `prima ${zi} din lună` },
+                              { value: "2", label: `a doua ${zi} din lună` },
+                              { value: "3", label: `a treia ${zi} din lună` },
+                              { value: "4", label: `a patra ${zi} din lună` },
+                              { value: "5", label: `ultima ${zi} din lună` },
+                            ]
+                      }
                       value={dayState.recurrence_month_week === "" ? "1" : dayState.recurrence_month_week}
                     />
                   ) : null}
@@ -827,7 +887,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
                   {mod !== "1" && mod !== "lunar" ? (
                     <input
                       aria-label={`Prima apariție (o zi de ${zi})`}
-                      className="input-base w-auto rounded-xl px-2.5 py-1.5 text-sm"
+                      className="input-base w-auto rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:px-2.5 lg:py-1.5"
                       onChange={(event) =>
                         handleFieldChange(weekday.value, { recurrence_anchor_date: event.target.value })
                       }
@@ -839,7 +899,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
                 </div>
 
                 {recurentaInvalida ? (
-                  <p className="text-[13px] text-danger lg:col-start-3">
+                  <p className="w-full text-[13px] leading-tight text-danger lg:col-start-3">
                     {Number(dayState.recurrence_weeks) > 1 && dayState.recurrence_anchor_date.trim() === ""
                       ? `Alege prima apariție (o zi de ${zi}).`
                       : `Prima apariție trebuie să fie o zi de ${zi}.`}

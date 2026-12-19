@@ -1490,3 +1490,6 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   + Drobeta 17:00–20:00; sâmbătă: Alexandria 10:00–16:00 + Roșiori 11:00–14:00); la salvare, o
   configurație care ar cădea în aceeași zi într-o altă locație este refuzată cu `409 SCHEDULE_CONFLICT`
   (cu data primei suprapuneri). Recurența se setează din `DoctorSchedulePage`.
+- **Neacoperit (verificare):** `POST`/`DELETE` cu date valide pe `/non-working-days` și
+  `/doctor-days-off` nu au fost rulate pe producție (ar fi scris în tabelele noi); verificate doar
+  validările (400 la dată invalidă) + compilarea + testele unitare. De confirmat prima salvare din UI.

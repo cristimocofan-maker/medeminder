@@ -1555,3 +1555,25 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   „închisă”, „Săptămână”, „Lună”, „Renunță”, „Salvează”.
 - **Neacoperit:** salvarea efectivă din picker nu a fost apăsată pe producție (ar scrie în
   `doctor_days_off`); fluxul folosește aceleași endpoint-uri deja verificate pentru validare.
+
+### 75. Picker zile libere: carduri mai mici + zilele nelucrătoare cu contrast mare (`MED-UX-109`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „POTI FACE CARDURILE MAI MICI, si sa fie mai
+  vizibile cele nelucratoare ( contrast mai mare)”.
+- **Ce am schimbat:** doar stilurile celulelor din `DoctorDaysOffPicker.tsx` (fără logică/API):
+  - carduri mai mici: padding `px-1 py-1.5` → `px-0.5 py-1`; etichetele (zi săptămână, lună, stare)
+    `text-[14px]` → `text-[11px] leading-3`; numărul zilei `leading-5` → `leading-4`;
+  - zilele nelucrătoare (sărbătoare legală / zi închisă de clinică): înainte `border-[#E9ECE5]
+    bg-[#F7F8F4] text-[#A9B6B6]` (aproape invizibile) → acum `border-[#C2410C]/60 bg-[#FFE8D2]
+    text-[#7A3410]`, numărul zilei tăiat (`line-through decoration-[#7A3410]/70`), textul „închisă”
+    `font-medium`; etichetele din celulă trec pe `#7A3410` (nu pe gri deschis).
+- **Fișiere:** `frontend/src/modules/doctor-schedules/DoctorDaysOffPicker.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** frontend anterior păstrat pe disc: `frontend/dist-next-20261219-092111`;
+  `dist` → `dist-next-20261219-092512`.
+- **Verificare (comandă → output):** `tsc --noEmit` fără erori; `npm run build` → `built in 5.42s`;
+  public `https://med.agentok.ro/` → `assets/index-C29Bfr16.js`; chunk
+  `DoctorDaysOffPicker-JvEwpfAe.js` → 200, conține `FFE8D2` (1), `7A3410` (5), `C2410C` (1),
+  `line-through` (1), `leading-3` (3), „Bifează zilele”, „se scoate”, „închisă”;
+  CSS `index-Dp9q4V8e.css` → 200, conține `FFE8D2`, `7A3410`, `C2410C`, `leading-3`, `px-0.5`.
+- **Neacoperit:** aspectul nu a fost privit într-o sesiune reală (fără login în browser);
+  verificat prin clasele prezente în bundle-ul public și în CSS.

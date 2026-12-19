@@ -209,13 +209,13 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
           return (
             <button
               aria-pressed={isSelected}
-              className={`rounded-lg border px-1 py-1.5 text-center transition ${
+              className={`rounded-lg border px-0.5 py-1 text-center transition ${
                 isSelected
                   ? "border-primary bg-primary text-white"
                   : isSaved
                     ? "border-[#B42318]/40 bg-[#FBE9EC] text-[#9B3B48]"
                     : ziInchisaInClinica
-                      ? "border-[#E9ECE5] bg-[#F7F8F4] text-[#A9B6B6]"
+                      ? "border-[#C2410C]/60 bg-[#FFE8D2] text-[#7A3410]"
                       : "border-[#E3E5DE] bg-white text-[#2B3438] hover:bg-[#F4F6F0]"
               }`}
               key={day.dateValue}
@@ -224,28 +224,46 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
               type="button"
             >
               <span
-                className={`block text-[14px] font-normal uppercase ${
-                  isSelected ? "text-white/80" : isSaved ? "text-[#9B3B48]/80" : "text-[#6E8189]"
+                className={`block text-[11px] font-normal uppercase leading-3 ${
+                  isSelected
+                    ? "text-white/80"
+                    : isSaved
+                      ? "text-[#9B3B48]/80"
+                      : ziInchisaInClinica
+                        ? "text-[#7A3410]/85"
+                        : "text-[#6E8189]"
                 }`}
               >
                 {day.weekdayLabel}
               </span>
-              <span className="block text-[14px] font-medium leading-5">{day.dayNumber}</span>
               <span
-                className={`block text-[14px] ${
-                  isSelected ? "text-white/70" : isSaved ? "text-[#9B3B48]/70" : "text-[#8B9A9C]"
+                className={`block text-[14px] font-medium leading-4 ${
+                  ziInchisaInClinica && !isSelected && !isSaved ? "line-through decoration-[#7A3410]/70" : ""
+                }`}
+              >
+                {day.dayNumber}
+              </span>
+              <span
+                className={`block text-[11px] leading-3 ${
+                  isSelected
+                    ? "text-white/70"
+                    : isSaved
+                      ? "text-[#9B3B48]/70"
+                      : ziInchisaInClinica
+                        ? "text-[#7A3410]/80"
+                        : "text-[#8B9A9C]"
                 }`}
               >
                 {day.monthLabel}
               </span>
               <span
-                className={`mt-0.5 block text-[14px] font-normal ${
+                className={`mt-0.5 block text-[11px] leading-3 ${
                   isSelected
                     ? "text-white/85"
                     : isSaved
                       ? "text-[#9B3B48]"
                       : ziInchisaInClinica
-                        ? "text-[#A9B6B6]"
+                        ? "font-medium text-[#7A3410]"
                         : "text-[#0F4C5C]"
                 }`}
               >

@@ -2181,3 +2181,60 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** verificarea e făcută cu răspunsuri mock în browser (nu cu token real de manager);
   `/reports/overview` e același endpoint pe care pagina `/rapoarte` îl cheamă deja cu date simple.
 
+
+### 91. Acasă: numără și blocurile ocupate din MedSoft, împărțit pe surse (`MED-UX-119`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026: „ar trebui sa numere tot si sa apara 3/12 3
+  din agent ok cu verde 12 alta culoare si sa scrii toate" + „este o aplicatie destinata tuturor
+  programarilor, nu doar cele prin agentok". Acasă număra doar programările din `appointments`
+  (aplicația), deci programările făcute de clinică în MedSoft nu apăreau în cifre.
+- **Sursa cifrei MedSoft (singura disponibilă):** `GET /medsoft-busy?from=…&to=…` → blocurile
+  ocupate = fereastra noastră de lucru minus intervalele libere din MedSoft (`doctorSchedule`).
+  MedSoft **nu** expune lista programărilor (verificat read-only pe producție, 19.12.2026:
+  `doctorSchedule` pentru cei 5 medici legați, 21–27.12.2026 → 7 rânduri de intervale libere;
+  niciun endpoint de listare, iar `appointmentStatus` cere un id de programare pe care nu-l avem).
+  Deci „MedSoft" = blocuri ocupate, fără nume de pacient — exact ce arată deja agenda (`MED-SLOT-011`).
+  Cifre măsurate atunci pe producție (clinică 2): blocuri MedSoft decembrie 2026 = 10, 21–27.12 = 5,
+  19.12 = 0; programări în `appointments` (clinică 2) = 3 (2 active pe 29.12 + 1 anulată pe 24.12).
+- **Ce s-a schimbat (`frontend/src/app/AcasaPage.tsx`):**
+  - cardul KPI „Programări" arată `aplicație / MedSoft` — numărul din aplicație verde `#0E8F6C`,
+    separator gri, blocurile MedSoft albastru `#3A4B8F`; sub el legenda „N aplicație · M MedSoft"
+    (trendul procentual de dinainte nu includea MedSoft);
+  - antetul (`PeriodNav`) numără totalul: „N programări" = aplicație + MedSoft;
+  - lista „Programări de azi / în ziua / săptămâna / luna aleasă" conține și rândurile MedSoft
+    („Ocupat (MedSoft)", „Dr. <medic> · fără nume de pacient", bară albastră, contur punctat,
+    etichetă „MedSoft" pe desktop) — împreună cu programările noastre, în ordine cronologică, **toate**
+    din perioadă (înainte se tăiau la 8 și lipseau cele din MedSoft); pentru perioade mai mari de o zi
+    apare și data (zz.ll) în coloana orei;
+  - „Medicii cei mai ocupați" numără și blocurile MedSoft ale perioadei.
+  - `frontend/src/shared/ui/mobile-kit.tsx`: `KpiTile` acceptă `value` de tip `ReactNode` (pentru
+    cifrele colorate) și `trendTone?: "ok" | "bad" | "muted"` (legenda gri, fără sens de creștere).
+- **Ce NU s-a schimbat:** „De făcut acum" și „Alerte & activități" (programări de confirmat, pacienți
+  în cabinet, plăți în așteptare) — blocurile MedSoft nu au confirmare/plată; `reports/overview`
+  (Pacienți, Încasări, Rată prezență) rămâne pe datele din aplicație.
+- **Fișiere:** `frontend/src/app/AcasaPage.tsx`, `frontend/src/shared/ui/mobile-kit.tsx`,
+  `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-119.tar.gz` (AcasaPage.tsx + mobile-kit.tsx + SCHIMBARI.md, făcut
+  înainte de modificare); build-ul vechi rămâne în producție ca `frontend/dist-next-20261219-120804`.
+- **Verificare:**
+  - `frontend: tsc --noEmit` → fără erori; `npm run build` → „built in 5.72s”,
+    `assets/AcasaPage-Bfboz0FB.js`.
+  - deploy: `frontend/dist -> dist-next-20261219-122102`; pe producție
+    `grep -rl 'nume de pacient' assets/` → `assets/AcasaPage-Bfboz0FB.js`.
+  - browser (producție, sesiune mockuită, iframe 390px, 19.12.2026):
+    - „Zi": antet „5 programări", KPI `3/2` cu culorile `rgb(14,143,108)` / `rgba(44,54,58,0.3)` /
+      `rgb(58,75,143)`, legenda „3 aplicație · 2 MedSoft", lista: „Ion Popescu" + 2 rânduri
+      „Ocupat (MedSoft)" (Dr. Bică Marius 18:00–18:30, Dr. Cătălin Dudu 19:00–20:00), „Medicii cei
+      mai ocupați": Cătălin Dudu 2, Bică Marius 1;
+    - „Săptămână": antet „8 programări", KPI `3/5`, legenda „3 aplicație · 5 MedSoft", 8 rânduri
+      cronologice cu data (14.12 … 19.12), Bică Marius 5 / Cătălin Dudu 3;
+    - fără scroll orizontal: `documentElement.scrollWidth = 378` la `innerWidth = 390`; rândurile
+      au `scrollWidth 345 ≤ clientWidth 345`.
+  - screenshot-uri: `tmp/acasa-medsoft-full-390.png`, `tmp/acasa-medsoft-list-390.png`,
+    `tmp/acasa-medsoft-390-zi.png`, `tmp/acasa-medsoft-390-sapt.png`.
+- **Neacoperit / de decis:** blocurile MedSoft sunt intervale ocupate (pot conține 1+ programări sau
+  blocări; ex. 22.12 15:00–20:00 e un singur bloc) — pentru numărul real de programări MedSoft e
+  nevoie de un endpoint/export de la MedSoft. Testul din browser a folosit API mockuit (pe producție
+  nu există cont cu parolă cunoscută); serviciul `/medsoft-busy` a fost verificat direct pe
+  producție, read-only (cifrele de mai sus).
+

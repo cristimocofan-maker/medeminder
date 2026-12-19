@@ -5,6 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/auth-context";
 import { listAppointments } from "../modules/appointments/appointments.api";
 import type { AppointmentListItem } from "../modules/appointments/appointments.types";
+// MED-UX-119: blocurile ocupate din MedSoft (aceeași sursă ca în agendă, MED-SLOT-011).
+import { useMedsoftBusy } from "../modules/appointments/use-medsoft-busy";
 import { listMessages } from "../modules/messages/messages.api";
 import { getOverviewReport } from "../modules/reports/reports.api";
 import { useNewVoiceRequestsCount } from "../modules/voice-requests/use-new-voice-requests-count";
@@ -29,6 +31,13 @@ const formatTime = (value: string): string => {
   const date = new Date(value);
 
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+};
+
+/** MED-UX-119: ziua scurtă (zz.ll) pentru lista pe perioade mai mari de o zi. */
+const formatDayShort = (value: string): string => {
+  const date = new Date(value);
+
+  return `${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}`;
 };
 
 /** Variatia fata de perioada anterioara, calculata din aceleasi cifre de raport. */
@@ -122,6 +131,17 @@ export const AcasaPage = (): JSX.Element => {
     refetchInterval: 120_000,
   });
 
+  /**
+   * MED-UX-119: blocurile ocupate din MedSoft, din exact aceeași sursă ca în agendă (MED-SLOT-011).
+   * MedSoft nu expune lista programărilor (doar intervalele libere ale medicului), deci „MedSoft"
+   * numără blocurile ocupate = fereastra noastră de lucru minus ce e liber la ei. Fără nume de pacient.
+   */
+  const zilePerioada = Math.max(
+    1,
+    Math.round((perioadaRange.to.getTime() - perioadaRange.from.getTime()) / 86_400_000) + 1,
+  );
+  const medsoftBusy = useMedsoftBusy(perioadaRange.from, zilePerioada, null);
+
   const esteAzi = perioada === "zi" && ancora.getTime() === today.getTime();
   const titluProgramari = esteAzi
     ? "Programări de azi"
@@ -151,13 +171,15 @@ export const AcasaPage = (): JSX.Element => {
   const perioadaTotals = perioadaQuery.data?.totals;
   const perioadaOccupancy = perioadaQuery.data?.occupancy;
   const programariPerioada = perioadaTotals?.programari ?? 0;
+  // MED-UX-119: „numere tot" = programările din aplicație + blocurile ocupate din MedSoft.
+  const programariMedsoft = medsoftBusy.blocks.length;
+  const totalProgramari = programariPerioada + programariMedsoft;
   const pacientiPerioada = perioadaTotals?.pacienti ?? 0;
   const incasariPerioada = perioadaTotals?.incasari ?? 0;
   const prezentaPerioada =
     perioadaOccupancy === undefined || perioadaOccupancy.total === 0
       ? 0
       : Math.round((perioadaOccupancy.onorate / perioadaOccupancy.total) * 100);
-  const programariTrend = percentTrend(programariPerioada, perioadaTotals?.programari_anterior ?? 0);
   const pacientiTrend = percentTrend(pacientiPerioada, perioadaTotals?.pacienti_anterior ?? 0);
   const incasariTrend = percentTrend(incasariPerioada, perioadaTotals?.incasari_anterior ?? 0);
 
@@ -190,11 +212,34 @@ export const AcasaPage = (): JSX.Element => {
   const finalized = activePerioada.filter((item) => item.consult_finalized_at !== null).length;
 
   /**
-   * MED-UX-063 + MED-UX-118: „Medicii cei mai ocupați” — calculat din programările perioadei
-   * selectate (Zi / Săptămână / Lună), fără nicio cerere suplimentară.
+   * MED-UX-119: lista din Acasă = programările noastre + blocurile ocupate din MedSoft, în ordine
+   * cronologică și TOATE din perioada aleasă (înainte se tăia la 8 și lipseau cele din MedSoft).
+   */
+  const randuriPerioada = useMemo(() => {
+    const dinAgentOk = activePerioada.map((appointment) => ({
+      appointment,
+      key: `agentok-${appointment.appointment_id}`,
+      medsoft: null,
+      start: appointment.start_date_time,
+    }));
+    const dinMedsoft = medsoftBusy.blocks.map((block, index) => ({
+      appointment: null,
+      key: `medsoft-${index}-${block.start_date_time}`,
+      medsoft: block,
+      start: block.start_date_time,
+    }));
+
+    return [...dinAgentOk, ...dinMedsoft].sort(
+      (left, right) => new Date(left.start).getTime() - new Date(right.start).getTime(),
+    );
+  }, [activePerioada, medsoftBusy.blocks]);
+
+  /**
+   * MED-UX-063 + MED-UX-118 + MED-UX-119: „Medicii cei mai ocupați” — calculat din programările
+   * perioadei selectate plus blocurile ocupate din MedSoft (aceeași perioadă).
    */
   const busyDoctors = useMemo(() => {
-    const perDoctor = new Map<number, { doctorId: number; name: string; count: number }>();
+    const perDoctor = new Map<number, { doctorId: number; name: string; count: number; medsoft: number }>();
 
     for (const appointment of activePerioada) {
       const current = perDoctor.get(appointment.doctor_id);
@@ -203,6 +248,7 @@ export const AcasaPage = (): JSX.Element => {
         perDoctor.set(appointment.doctor_id, {
           count: 1,
           doctorId: appointment.doctor_id,
+          medsoft: 0,
           name: appointment.doctor_display_name,
         });
         continue;
@@ -211,10 +257,27 @@ export const AcasaPage = (): JSX.Element => {
       current.count += 1;
     }
 
+    for (const block of medsoftBusy.blocks) {
+      const current = perDoctor.get(block.doctor_id);
+
+      if (current === undefined) {
+        perDoctor.set(block.doctor_id, {
+          count: 1,
+          doctorId: block.doctor_id,
+          medsoft: 1,
+          name: block.doctor_name,
+        });
+        continue;
+      }
+
+      current.count += 1;
+      current.medsoft += 1;
+    }
+
     return Array.from(perDoctor.values())
       .sort((left, right) => right.count - left.count || left.name.localeCompare(right.name, "ro"))
       .slice(0, 4);
-  }, [activePerioada]);
+  }, [activePerioada, medsoftBusy.blocks]);
   const busiestDoctorMax = Math.max(1, ...busyDoctors.map((doctor) => doctor.count));
 
   const emailPrefix = (session?.user.email ?? "").split("@")[0];
@@ -250,7 +313,7 @@ export const AcasaPage = (): JSX.Element => {
           mode={perioada}
           onAncoraChange={setAncora}
           onModeChange={setPerioada}
-          trailing={`${programariPerioada} ${programariPerioada === 1 ? "programare" : "programări"}`}
+          trailing={`${totalProgramari} ${totalProgramari === 1 ? "programare" : "programări"}`}
         />
       </GradientHeader>
 
@@ -262,9 +325,15 @@ export const AcasaPage = (): JSX.Element => {
             icon={<CalendarCheck className="h-3.5 w-3.5" strokeWidth={1.8} />}
             label="Programări"
             onClick={() => navigate("/programari")}
-            positive={programariTrend?.positive ?? true}
-            trend={programariTrend?.text}
-            value={String(programariPerioada)}
+            trend={`${programariPerioada} aplicație · ${programariMedsoft} MedSoft`}
+            trendTone="muted"
+            value={
+              <>
+                <span className="text-[#0E8F6C]">{programariPerioada}</span>
+                <span className="mx-0.5 text-gunmetal/30">/</span>
+                <span className="text-[#3A4B8F]">{programariMedsoft}</span>
+              </>
+            }
           />
           <KpiTile
             hint="Vezi pacienții clinicii"
@@ -433,7 +502,7 @@ export const AcasaPage = (): JSX.Element => {
                 <div className="h-[70px] animate-pulse rounded-[18px] bg-white/70" key={key} />
               ))}
             </div>
-          ) : activePerioada.length === 0 ? (
+          ) : randuriPerioada.length === 0 ? (
             <div className="rounded-[18px] border border-cloud/70 bg-white px-4 py-6 text-center">
               <p className="whitespace-nowrap text-[14px] font-medium text-gunmetal/70">
                 Nicio programare în perioada aleasă.
@@ -441,7 +510,54 @@ export const AcasaPage = (): JSX.Element => {
               <p className="mt-1 whitespace-nowrap text-[14px] text-subdued">Programările noi apar aici imediat.</p>
             </div>
           ) : (
-            activePerioada.slice(0, 8).map((appointment) => {
+            randuriPerioada.map((rand) => {
+              // MED-UX-119: rândul din MedSoft — ocupat, fără nume de pacient (ca în agendă, MED-SLOT-011).
+              if (rand.medsoft !== null) {
+                return (
+                  <button
+                    className="flex w-full items-center gap-3 rounded-[18px] border border-dashed border-cloud bg-[#F6F7F9] px-3 py-2.5 text-left transition active:scale-[0.995]"
+                    key={rand.key}
+                    onClick={() => navigate("/programari")}
+                    type="button"
+                  >
+                    <span className="h-11 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: "#3A4B8F" }} />
+                    <span className="w-12 shrink-0">
+                      {perioada === "zi" ? null : (
+                        <span className="block text-[11px] font-normal leading-tight text-subdued">
+                          {formatDayShort(rand.start)}
+                        </span>
+                      )}
+                      <span className="block text-[14px] font-normal tabular-nums text-ink">
+                        {formatTime(rand.start)}
+                      </span>
+                      <span className="block text-[14px] font-normal text-subdued">
+                        {formatTime(rand.medsoft.end_date_time)}
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-medium leading-snug text-gunmetal/70">
+                        {rand.medsoft.label}
+                      </span>
+                      <span className="mt-0.5 block">
+                        <FitText
+                          className="font-normal leading-snug text-gunmetal/60"
+                          maxSize={14}
+                          minSize={9}
+                          text={`Dr. ${rand.medsoft.doctor_name} · fără nume de pacient`}
+                        />
+                      </span>
+                    </span>
+                    <span className="hidden shrink-0 sm:block">
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-[#E9EDFB] px-2 py-[2px] text-[14px] font-normal text-[#3A4B8F]">
+                        MedSoft
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-cloud" strokeWidth={2} />
+                  </button>
+                );
+              }
+
+              const appointment = rand.appointment;
               const confirmed = appointment.confirmation_status === "Răspuns DA";
               const isArrived = appointment.checked_in_at !== null;
               const accent = isArrived ? "#19D6A1" : confirmed ? "#008F91" : "#E39B2E";
@@ -450,12 +566,17 @@ export const AcasaPage = (): JSX.Element => {
               return (
                 <button
                   className="flex w-full items-center gap-3 rounded-[18px] border border-cloud/70 bg-white px-3 py-2.5 text-left transition active:scale-[0.995]"
-                  key={appointment.appointment_id}
+                  key={rand.key}
                   onClick={() => navigate(`/programari/${appointment.appointment_id}`)}
                   type="button"
                 >
                   <span className="h-11 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: accent }} />
-                  <span className="w-11 shrink-0">
+                  <span className="w-12 shrink-0">
+                    {perioada === "zi" ? null : (
+                      <span className="block text-[11px] font-normal leading-tight text-subdued">
+                        {formatDayShort(rand.start)}
+                      </span>
+                    )}
                     <span className="block text-[14px] font-normal tabular-nums text-ink">
                       {formatTime(appointment.start_date_time)}
                     </span>

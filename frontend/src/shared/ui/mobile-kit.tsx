@@ -379,19 +379,26 @@ export const KpiTile = ({
   value,
   trend,
   positive = true,
+  trendTone,
   icon,
   onClick,
   hint,
 }: {
   label: string;
-  value: string;
+  /** MED-UX-119: poate fi și conținut colorat (ex. „3/12" împărțit pe surse). */
+  value: ReactNode;
   trend?: string | null;
   positive?: boolean;
+  /** MED-UX-119: text de legendă (gri), fără semnificație de creștere/scădere. */
+  trendTone?: "ok" | "bad" | "muted";
   icon?: ReactNode;
   /** MED-UX-039: cardul duce in zona pe care o reprezinta. */
   onClick?: () => void;
   hint?: string;
 }): JSX.Element => {
+  const tonTrend = trendTone ?? (positive ? "ok" : "bad");
+  const clasaTrend =
+    tonTrend === "muted" ? "text-gunmetal/60" : tonTrend === "ok" ? "text-[#0E8F6C]" : "text-bad";
   const continut = (
     <>
       <div className="flex items-center gap-1.5 text-gunmetal/60">
@@ -410,12 +417,7 @@ export const KpiTile = ({
       </p>
       {trend === undefined || trend === null ? null : (
         <span className="mt-1 block">
-          <FitText
-            className={`font-normal leading-snug ${positive ? "text-[#0E8F6C]" : "text-bad"}`}
-            maxSize={14}
-            minSize={9}
-            text={trend}
-          />
+          <FitText className={`font-normal leading-snug ${clasaTrend}`} maxSize={14} minSize={9} text={trend} />
         </span>
       )}
     </>

@@ -778,7 +778,7 @@ export const ProgramariMobilePage = (): JSX.Element => {
                 }}
                 type="button"
               >
-                <span className={`text-[14px] font-normal uppercase ${selected ? "text-white" : "text-white/60"}`}>
+                <span className={`text-[14px] font-normal uppercase ${selected ? "text-white" : "text-white/80"}`}>
                   {dayLetter.format(day).replace(".", "").slice(0, 2)}
                 </span>
                 <span

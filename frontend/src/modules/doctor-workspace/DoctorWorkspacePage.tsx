@@ -686,7 +686,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
             }}
             type="button"
           >
-            <span className="block text-[11px] font-normal uppercase tracking-[0.08em] text-white/75">
+            <span className="block text-[11px] font-normal uppercase tracking-[0.08em] text-white/85">
               Următoarea programare
             </span>
             <span className="block truncate text-[14px] font-medium">
@@ -726,7 +726,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
                   </span>
                   {oraș !== "" && oraș !== locatie.name ? (
                     <span
-                      className={`block max-w-[150px] truncate text-[11px] font-normal leading-tight ${activa ? "text-vteal-900/70" : "text-white/70"}`}
+                      className={`block max-w-[150px] truncate text-[11px] font-normal leading-tight ${activa ? "text-vteal-900/70" : "text-white/85"}`}
                     >
                       {oraș}
                     </span>

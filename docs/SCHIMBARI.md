@@ -3893,8 +3893,10 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
     zile) — zilele săptămînii / numerele zilei nu mai vin din `getDay()/getDate()/getMonth()` (fusul
     telefonului), ci din `roIsoWeekday` / `roDateKey`.
 - **Contrast pe antetul verde:** `Segmented` (Zi / Săptămînă / Lună) inactiv trece de la
-  `text-white/85` la `text-white`, iar rîndul perioadei din `PeriodNav` la `text-white` — fără text
-  gri pe fundal verde închis.
+  `text-white/85` la `text-white`, iar rîndul perioadei din `PeriodNav` la `text-white`; pe
+  „Programări” eticheta zilelor neselectate din bandă trece de la `text-white/60` la `text-white/80`,
+  iar în „Zona medicului” eticheta „Următoarea programare” și orașul de pe cardurile de locație de la
+  `text-white/70–75` la `text-white/85` — fără text gri pe fundal verde închis.
 - **Fișiere:** `frontend/src/shared/time/ro-time.ts`, `shared/ui/period-nav.tsx`,
   `shared/ui/mobile-kit.tsx`, `shared/ui/date-quick-picker.tsx`, `app/AcasaPage.tsx`,
   `modules/reception/ProgramariMobilePage.tsx`, `modules/reports/LocatiiPage.tsx`,

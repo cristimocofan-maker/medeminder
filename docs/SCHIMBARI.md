@@ -1756,3 +1756,30 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
     trimite apelantul original într-un header SIP (sau se schimbă modul de deviere);
   - uneltele agentului au `tool_error_handling_mode = "auto"` (mesajele JSON de eroare ajung la
     model doar ca „Error code: 4xx. Details: HTTP 4xx”); de analizat separat `passthrough`.
+
+### 80. Agent vocal: întrebarea despre telefon, fără explicația „nu îmi apare numărul” (`MED-VOICE-PHONE-007b`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „eu zic sa intrebi direct **Pe ce număr de
+  telefon vă putem contacta?** fara precizarea ca nu iti apare nr”.
+- **Ce am schimbat:**
+  - promptul agentului live `agent_6501m6rsr4t4f3xtvjmbas9mzp5j` (verificat că are +40351060014):
+    în `# NUMĂRUL DE TELEFON AL PACIENTULUI`, textul „spui «Nu îmi apare numărul dumneavoastră. Pe ce
+    număr personal vă putem contacta?» și ceri numărul cifră cu cifră.” → „spui «Pe ce număr de
+    telefon vă putem contacta?» și ceri numărul cifră cu cifră.” Prompt 15.684 → **15.648**
+    caractere; restul neschimbat.
+  - descrierea uneltei `creeaza_hold` (`tool_6001m6b5aj5cem0820gyyagsmm75`): exemplul
+    „Vă pot contacta pe numărul de pe care sunați?” → „Pe ce număr de telefon vă putem contacta?”;
+    `api_schema`, nume și `tool_error_handling_mode` neschimbate (descriere 435 caractere).
+- **Backup-uri:** agent: `/root/backups/agent-live-backup-20261219103354.json`;
+  unealtă: `/root/backups/tool-creeaza_hold-backup-20261219103411.json`
+  (plus `/root/backups/tool-creeaza_hold-backup-20261219103354.json` din rularea care s-a oprit
+  înainte de PATCH, fără modificări).
+- **Fișiere:** `docs/agent-vocal-proctohelp-prompt-live-2026-12-19.txt` (snapshot actualizat),
+  `docs/SCHIMBARI.md`.
+- **Verificare (comandă → output):** `PATCH` agent HTTP 200 → `prompt_identic: true`, lungime 15.648,
+  `are_intrebare_noua: true`, `fara_text_vechi: true`, `tool_ids_neschimbate: true`,
+  `llm_neschimbat: true`, `first_message_neschimbat: true`, `language_neschimbata: true`;
+  `PATCH` unealtă HTTP 200 → `descriere_noua: true`, `fara_intrebarea_veche: true`,
+  `api_schema_neschimbat: true`, `name_neschimbat: true`, `error_mode_neschimbat: true`.
+- **Neacoperit:** nu am făcut un apel real nou; de confirmat cu un apel din fixul clinicii că agentul
+  pune întrebarea exact în forma cerută și că rezervarea trece cu numărul spus.

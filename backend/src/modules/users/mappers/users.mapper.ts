@@ -17,6 +17,7 @@ export class UsersMapper {
         email: row.email,
         user_role_label: row.user_role_label,
         is_active: row.is_active,
+        doctor_id: row.doctor_id ?? null,
         created_at: row.created_at,
         updated_at: row.updated_at,
       })),
@@ -54,6 +55,7 @@ export class UsersMapper {
       email: record.email,
       user_role_label: record.user_role_label,
       is_active: record.is_active,
+      doctor_id: record.doctor_id ?? null,
       created_at: record.created_at,
       updated_at: record.updated_at,
     };

@@ -20,6 +20,7 @@ import {
   superadminClinicMonthUsageQuery,
   superadminClinicRecentEventsQuery,
   superadminClinicServicesListQuery,
+  superadminClinicDoctorsListQuery,
   superadminClinicUsersListQuery,
   superadminClinicsListQuery,
   superadminClinicSmsCredentialsClearQuery,
@@ -73,6 +74,7 @@ import type {
   ClinicServicesRow,
   ClinicTechnicalSettingsRecord,
   ClinicUserRecord,
+  ClinicDoctorOptionRecord,
   SmsHistoryRecord,
   InvoiceCoverageRow,
   InvoiceSummaryRecord,
@@ -320,7 +322,24 @@ export class SuperadminRepository {
   async listClinicUsers(clinicId: number): Promise<ClinicUserRecord[]> {
     const result = await this.databaseClient.query<ClinicUserRecord>(superadminClinicUsersListQuery, [clinicId]);
 
-    return result.rows;
+    return result.rows.map((row) => ({
+      ...row,
+      doctor_id: row.doctor_id === null || row.doctor_id === undefined ? null : Number(row.doctor_id),
+      doctor_display_name: row.doctor_display_name ?? null,
+    }));
+  }
+
+  /** MED-SAAS-010: medicii clinicii (id + nume), pentru selectul de alocare. */
+  async listClinicDoctors(clinicId: number): Promise<ClinicDoctorOptionRecord[]> {
+    const result = await this.databaseClient.query<ClinicDoctorOptionRecord>(superadminClinicDoctorsListQuery, [
+      clinicId,
+    ]);
+
+    return result.rows.map((row) => ({
+      doctor_id: Number(row.doctor_id),
+      display_name: row.display_name,
+      is_active: Boolean(row.is_active),
+    }));
   }
 
   async createClinic(displayName: string): Promise<{ clinic_id: number; display_name: string }> {

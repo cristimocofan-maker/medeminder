@@ -3,6 +3,7 @@ export interface UsersUpdateResponseDto {
   email: string;
   user_role_label: string;
   is_active: boolean;
+  doctor_id: number | null;
   created_at: string;
   updated_at: string;
 }

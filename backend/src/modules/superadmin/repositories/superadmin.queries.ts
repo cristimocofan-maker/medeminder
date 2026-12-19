@@ -264,11 +264,27 @@ export const superadminClinicUsersListQuery = `
     u.email,
     u.user_role_label,
     u.is_active,
+    u.doctor_id,
+    d.display_name AS doctor_display_name,
     u.created_at,
     u.updated_at
   FROM users u
+  LEFT JOIN doctors d
+    ON d.doctor_id = u.doctor_id
+   AND d.clinic_id = u.clinic_id
   WHERE u.clinic_id = $1
   ORDER BY u.created_at ASC, u.user_id ASC;
+`;
+
+/** MED-SAAS-010: medicii clinicii, pentru alegerea contului de medic alocat unui utilizator. */
+export const superadminClinicDoctorsListQuery = `
+  SELECT
+    d.doctor_id,
+    d.display_name,
+    d.is_active
+  FROM doctors d
+  WHERE d.clinic_id = $1
+  ORDER BY d.display_name ASC, d.doctor_id ASC;
 `;
 
 export const superadminCreateClinicQuery = `

@@ -14,6 +14,7 @@ import type {
   ClinicTechnicalSettings,
   ClinicTechnicalSettingsInput,
   ClinicUser,
+  ClinicDoctorOption,
   ClinicVoiceAgentInput,
   PlatformSmsMessaging,
   PlatformSmsMessagingInput,
@@ -375,12 +376,14 @@ export const getClinicReadiness = async (clinicId: number): Promise<ClinicReadin
   return unwrap(response);
 };
 
-export const listClinicUsers = async (clinicId: number): Promise<ClinicUser[]> => {
-  const response = await apiClient.get<ApiSuccessResponse<{ clinic_id: number; users: ClinicUser[] }>>(
-    `/superadmin/clinics/${clinicId}/users`,
-  );
+export const listClinicUsers = async (
+  clinicId: number,
+): Promise<{ clinic_id: number; users: ClinicUser[]; doctors: ClinicDoctorOption[] }> => {
+  const response = await apiClient.get<
+    ApiSuccessResponse<{ clinic_id: number; users: ClinicUser[]; doctors: ClinicDoctorOption[] }>
+  >(`/superadmin/clinics/${clinicId}/users`);
 
-  return unwrap(response).users;
+  return unwrap(response);
 };
 
 export const createClinicUser = async (
@@ -398,7 +401,14 @@ export const createClinicUser = async (
 export const updateClinicUser = async (
   clinicId: number,
   userId: number,
-  payload: { email: string; password?: string; user_role_label?: string; is_active?: boolean },
+  payload: {
+    email: string;
+    password?: string;
+    user_role_label?: string;
+    is_active?: boolean;
+    /** MED-SAAS-010: contul de medic alocat (null = fără; lipsă = neschimbat). */
+    doctor_id?: number | null;
+  },
 ): Promise<ClinicUser> => {
   const response = await apiClient.patch<ApiSuccessResponse<ClinicUser>>(
     `/superadmin/clinics/${clinicId}/users/${userId}`,

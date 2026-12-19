@@ -90,7 +90,17 @@ export class UsersService {
       password_hash: requestDto.password === undefined ? null : await this.passwordHasher.hash(requestDto.password),
       user_role_label: requestDto.user_role_label,
       is_active: requestDto.is_active,
+      doctor_id: requestDto.doctor_id,
     };
+
+    // MED-SAAS-010: contul de medic alocat trebuie să fie un medic al aceleiași clinici.
+    if (requestDto.doctor_id !== undefined && requestDto.doctor_id !== null) {
+      const exista = await this.usersRepository.doctorBelongsToClinic(authContext.clinic_id, requestDto.doctor_id);
+
+      if (!exista) {
+        throw new ValidationException("Medicul ales nu există în această clinică.", "doctor_id");
+      }
+    }
 
     const updatedUser = await this.usersRepository.updateUser(userId, authContext.clinic_id, repositoryPayload);
 

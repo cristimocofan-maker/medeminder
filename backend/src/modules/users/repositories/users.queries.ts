@@ -4,6 +4,7 @@ export const usersListByFiltersQuery = `
     u.email,
     u.user_role_label,
     u.is_active,
+    u.doctor_id,
     u.created_at,
     u.updated_at
   FROM users u
@@ -44,6 +45,7 @@ export const usersGetByIdQuery = `
     u.password_hash,
     u.user_role_label,
     u.is_active,
+    u.doctor_id,
     u.created_at,
     u.updated_at
   FROM users u
@@ -60,6 +62,7 @@ export const usersGetByEmailQuery = `
     u.password_hash,
     u.user_role_label,
     u.is_active,
+    u.doctor_id,
     u.created_at,
     u.updated_at
   FROM users u
@@ -115,6 +118,7 @@ export const usersUpdateQuery = `
     password_hash = COALESCE($4, password_hash),
     user_role_label = $5,
     is_active = $6,
+    doctor_id = CASE WHEN $7::boolean THEN $8::int ELSE doctor_id END,
     updated_at = CURRENT_TIMESTAMP
   WHERE user_id = $1
     AND clinic_id = $2
@@ -125,6 +129,16 @@ export const usersUpdateQuery = `
     password_hash,
     user_role_label,
     is_active,
+    doctor_id,
     created_at,
     updated_at;
+`;
+
+/** MED-SAAS-010: contul de medic alocat se validează — medicul trebuie să fie al clinicii. */
+export const doctorBelongsToClinicQuery = `
+  SELECT 1 AS ok
+  FROM doctors d
+  WHERE d.doctor_id = $1
+    AND d.clinic_id = $2
+  LIMIT 1;
 `;

@@ -3434,3 +3434,46 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: pasul „Pacient” cu „Oraș” gol → apăsarea pe „Adaugă programarea” duce cursorul în
   „Oraș” (tastatura se deschide), nu deschide confirmarea.
 
+
+### 129. Platforma: alocarea contului de medic pentru un cont al clinicii (ex. manager) (`MED-SAAS-010`)
+
+- **Cererea utilizatorului (19.12.2026):** „Vreau ca în admin platformă să pot seta în contul de
+  manager ce cont de medic îi aloc”.
+- **Ce s-a schimbat — backend:**
+  - `users` (migrarea existentă `users.doctor_id`, folosită deja de `PATCH /auth/me/doctor`):
+    `users.update` acceptă acum și `doctor_id` (`UsersUpdateRequestDto`, validator — `doctor_id`
+    poate fi `null` = fără medic sau id întreg > 0; `undefined` = neschimbat);
+  - `users.queries.ts`: `usersUpdateQuery` setează `doctor_id = CASE WHEN $7::boolean THEN $8::int ELSE
+    doctor_id END`; query nou `doctorBelongsToClinicQuery` (medicul trebuie să fie al clinicii —
+    verificat în `users.service.usersUpdate`, eroare `doctor_id`); `usersGetByIdQuery` întoarce
+    `doctor_id`;
+  - răspunsuri: `UsersUpdateResponseDto.doctor_id`, lista de utilizatori include `doctor_id`;
+  - `superadmin`: `superadminClinicUsersListQuery` întoarce `u.doctor_id` + `d.display_name AS
+    doctor_display_name`; query nou `superadminClinicDoctorsListQuery` (medicii clinicii);
+    `listClinicUsers` întoarce `{ clinic_id, users, doctors }`; `updateClinicUser` acceptă
+    `doctor_id` și îl trimite mai departe.
+- **Ce s-a schimbat — frontend (`SuperAdminClinicPage`, tab „Echipa & conturi”):** coloană nouă
+  **„Cont medic”** cu un select per utilizator („— fără medic —” + medicii clinicii, cei inactivi
+  notați „(inactiv)”); la schimbare salvează imediat prin `PATCH /superadmin/clinics/:id/users/:userId`
+  cu `doctor_id` (păstrând email/rol/stare), cu toast de succes/eroare. Restul acțiunilor (parolă,
+  blocare) nu trimit `doctor_id`, deci nu șterg legătura.
+- **Fișiere:** `backend/src/modules/users/{types/users.types.ts,dto/users-update.request.dto.ts,
+  dto/users-update.response.dto.ts,types/users.repository-payloads.ts,validators/users.validator.ts,
+  repositories/users.queries.ts,repositories/users.repository.ts,mappers/users.mapper.ts,
+  services/users.service.ts}`, `backend/src/modules/superadmin/{repositories/superadmin.queries.ts,
+  repositories/superadmin.repository.ts,types/superadmin.types.ts,services/superadmin.service.ts}`,
+  `frontend/src/modules/superadmin/{superadmin.types.ts,superadmin.api.ts,SuperAdminClinicPage.tsx}`.
+- **Backup:** `tmp/backup-med-saas-010.tar.gz` (versiunile din git HEAD `af6c087` pentru
+  `users.validator.ts`, `superadmin.service.ts`, `SuperAdminClinicPage.tsx`); deploy-ul de backend
+  face backup automat în `/root/backups/backend-dist-*`.
+- **Verificare (comandă → output):** `tsc --noEmit` frontend → `FE TSC OK`, backend → `BE TSC OK`;
+  build-uri `BE BUILD OK`, „built in 5.66s”; deploy `frontend -> dist-next-20261219-160158`,
+  `backend -> TS=20261219-160159`; pe server `grep -c doctorBelongsToClinic
+  modules/users/repositories/users.repository.js` → `2`, `grep -c listClinicDoctors
+  modules/superadmin/services/superadmin.service.js` → `1`, `systemctl is-active medreminder-app` →
+  `active`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat în
+  platformă: `/platforma` → clinica → „Echipa & conturi” → coloana „Cont medic” → alegerea unui
+  medic pentru contul de manager se salvează și apare după reîncărcare; contul respectiv vede în
+  meniu comutatorul „Manager / Medic” după reautentificare.
+

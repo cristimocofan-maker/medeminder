@@ -4,6 +4,7 @@ import type { UsersListRequestDto } from "../dto/users-list.request.dto";
 import type { UsersCreateRepositoryPayload, UsersUpdateRepositoryPayload } from "../types/users.repository-payloads";
 import type { UserRepositoryRecord, UsersListRepositoryRow } from "../types/users.types";
 import {
+  doctorBelongsToClinicQuery,
   usersCountByFiltersQuery,
   usersCreateInsertQuery,
   usersGetByEmailExcludingUserQuery,
@@ -37,6 +38,7 @@ export class UsersRepository {
       email: row.email,
       user_role_label: row.user_role_label,
       is_active: Boolean(row.is_active),
+      doctor_id: row.doctor_id === null || row.doctor_id === undefined ? null : Number(row.doctor_id),
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
     }));
@@ -68,6 +70,7 @@ export class UsersRepository {
       password_hash: row.password_hash,
       user_role_label: row.user_role_label,
       is_active: Boolean(row.is_active),
+      doctor_id: row.doctor_id === null || row.doctor_id === undefined ? null : Number(row.doctor_id),
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
     };
@@ -150,6 +153,8 @@ export class UsersRepository {
       repositoryPayload.password_hash,
       repositoryPayload.user_role_label,
       repositoryPayload.is_active,
+      repositoryPayload.doctor_id !== undefined,
+      repositoryPayload.doctor_id ?? null,
     ]);
 
     const row = result.rows[0];
@@ -161,8 +166,16 @@ export class UsersRepository {
       password_hash: row.password_hash,
       user_role_label: row.user_role_label,
       is_active: Boolean(row.is_active),
+      doctor_id: row.doctor_id === null || row.doctor_id === undefined ? null : Number(row.doctor_id),
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
     };
+  }
+
+  /** MED-SAAS-010: verifică dacă medicul alocat există în clinica respectivă. */
+  async doctorBelongsToClinic(clinicId: number, doctorId: number): Promise<boolean> {
+    const result = await this.databaseClient.query(doctorBelongsToClinicQuery, [doctorId, clinicId]);
+
+    return result.rowCount !== 0 && result.rowCount !== null;
   }
 }

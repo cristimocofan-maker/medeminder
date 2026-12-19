@@ -1208,8 +1208,10 @@ export class SuperadminService {
     }
 
     const users = await this.repository.listClinicUsers(clinicId);
+    // MED-SAAS-010: lista medicilor clinicii, ca platforma să poată aloca un cont de medic.
+    const doctors = await this.repository.listClinicDoctors(clinicId);
 
-    return { clinic_id: clinicId, users };
+    return { clinic_id: clinicId, users, doctors };
   }
 
   /**
@@ -1391,7 +1393,14 @@ export class SuperadminService {
     actor: AuthContext,
     clinicId: number,
     userId: number,
-    input: { email: string; password?: string; user_role_label?: string; is_active?: boolean },
+    input: {
+      email: string;
+      password?: string;
+      user_role_label?: string;
+      is_active?: boolean;
+      /** MED-SAAS-010: contul de medic alocat (null = fără; lipsă = neschimbat). */
+      doctor_id?: number | null;
+    },
   ): Promise<unknown> {
     const clinic = await this.repository.getClinic(clinicId, resolvePeriod().from, resolvePeriod().to);
 
@@ -1404,6 +1413,7 @@ export class SuperadminService {
       password: input.password,
       user_role_label: input.user_role_label ?? "administrator",
       is_active: input.is_active ?? true,
+      doctor_id: input.doctor_id,
     });
   }
 

@@ -387,8 +387,17 @@ export interface ClinicUser {
   email: string;
   user_role_label: string;
   is_active: boolean;
+  /** MED-SAAS-010: contul de medic alocat (users.doctor_id). */
+  doctor_id: number | null;
+  doctor_display_name: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ClinicDoctorOption {
+  doctor_id: number;
+  display_name: string;
+  is_active: boolean;
 }
 
 export interface VoiceSyncResult {

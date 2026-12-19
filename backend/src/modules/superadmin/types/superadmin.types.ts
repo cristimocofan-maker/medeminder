@@ -152,8 +152,17 @@ export interface ClinicUserRecord {
   email: string;
   user_role_label: string;
   is_active: boolean;
+  doctor_id: number | null;
+  doctor_display_name: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** MED-SAAS-010: medicii clinicii, pentru selectul „cont de medic alocat”. */
+export interface ClinicDoctorOptionRecord {
+  doctor_id: number;
+  display_name: string;
+  is_active: boolean;
 }
 
 /** Sumarul facturilor (sume calculate in SQL din clinic_invoices). */

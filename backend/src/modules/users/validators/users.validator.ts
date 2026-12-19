@@ -88,12 +88,19 @@ export class UsersValidator {
   }
 
   validateUsersUpdateRequest(requestDto: UsersUpdateRequestDto): void {
-    const allowedKeys = ["email", "password", "user_role_label", "is_active"];
+    const allowedKeys = ["email", "password", "user_role_label", "is_active", "doctor_id"];
     const extraField = getFirstDisallowedKey(requestDto as unknown as Record<string, unknown>, allowedKeys);
     const rawRequestDto = requestDto as unknown as Record<string, unknown>;
 
     if (extraField !== null) {
       throw new FieldNotAllowedException(undefined, extraField);
+    }
+
+    // MED-SAAS-010: doctor_id poate fi null (fără cont de medic) sau un id valid.
+    if (requestDto.doctor_id !== undefined && requestDto.doctor_id !== null) {
+      if (!Number.isInteger(requestDto.doctor_id) || requestDto.doctor_id <= 0) {
+        throw new InvalidIdException(undefined, "doctor_id");
+      }
     }
 
     if (requestDto.email === undefined || requestDto.email === null || requestDto.email.trim() === "") {

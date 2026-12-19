@@ -139,12 +139,32 @@ export const SuperAdminClinicPage = (): JSX.Element => {
     queryFn: async () => listClinicUsers(clinicId),
     enabled: (tab === "team" || tab === "settings") && clinicId > 0,
   });
+  const clinicUsers = usersQuery.data?.users ?? [];
+  const clinicDoctors = usersQuery.data?.doctors ?? [];
+
+  /** MED-SAAS-010: platforma alocă un cont de medic unui utilizator (ex. managerul clinicii). */
+  const setUserDoctorMutation = useMutation({
+    mutationFn: async (payload: { user: ClinicUser; doctorId: number | null }) =>
+      updateClinicUser(clinicId, payload.user.user_id, {
+        email: payload.user.email,
+        user_role_label: payload.user.user_role_label,
+        is_active: payload.user.is_active,
+        doctor_id: payload.doctorId,
+      }),
+    onSuccess: async () => {
+      showToast({ title: "Contul de medic a fost salvat", variant: "success" });
+      await queryClient.invalidateQueries({ queryKey: ["superadmin-clinic-users", clinicId] });
+    },
+    onError: () => {
+      showToast({ title: "Contul de medic nu a putut fi salvat", variant: "error" });
+    },
+  });
 
   // MED-SAAS-006: cate conturi are clinica pe fiecare rol (administrator / receptie / medic).
   const roleCounts = (() => {
     const counts = new Map<string, number>();
 
-    for (const user of usersQuery.data ?? []) {
+    for (const user of usersQuery.data?.users ?? []) {
       const label = (user.user_role_label ?? "").trim() === "" ? "fara rol" : user.user_role_label.trim();
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
@@ -1177,7 +1197,7 @@ export const SuperAdminClinicPage = (): JSX.Element => {
               <div className="sa-panel sa-anchor p-4" id="echipa-roluri">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium uppercase tracking-[0.12em] text-slate-400">3. Echipa si roluri</p>
-                  <span className="text-[11px] text-slate-500">{usersQuery.data?.length ?? 0} conturi</span>
+                  <span className="text-[11px] text-slate-500">{usersQuery.data?.users.length ?? 0} conturi</span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-slate-300">
                   {roleCounts.length === 0 ? (
@@ -2238,12 +2258,13 @@ export const SuperAdminClinicPage = (): JSX.Element => {
                   <tr>
                     <th>Email</th>
                     <th>Rol</th>
+                    <th>Cont medic</th>
                     <th>Stare</th>
                     <th className="text-right">Actiuni</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(usersQuery.data ?? []).map((user) => (
+                  {clinicUsers.map((user) => (
                     <tr key={user.user_id}>
                       <td className="font-medium text-white">
                         {user.email}
@@ -2259,6 +2280,29 @@ export const SuperAdminClinicPage = (): JSX.Element => {
                         ) : null}
                       </td>
                       <td className="text-slate-300">{user.user_role_label}</td>
+                      <td>
+                        {/* MED-SAAS-010: ce cont de medic este alocat acestui utilizator. */}
+                        <select
+                          className="sa-input min-w-[160px] text-xs"
+                          disabled={setUserDoctorMutation.isPending}
+                          onChange={(event) =>
+                            setUserDoctorMutation.mutate({
+                              user,
+                              doctorId: event.target.value === "" ? null : Number(event.target.value),
+                            })
+                          }
+                          title="Contul de medic alocat acestui utilizator"
+                          value={user.doctor_id === null ? "" : String(user.doctor_id)}
+                        >
+                          <option value="">— fără medic —</option>
+                          {clinicDoctors.map((doctor) => (
+                            <option key={doctor.doctor_id} value={doctor.doctor_id}>
+                              {doctor.display_name}
+                              {doctor.is_active ? "" : " (inactiv)"}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
                       <td>
                         <span className={`sa-badge ${user.is_active ? "sa-badge-ok" : "sa-badge-off"}`}>
                           {user.is_active ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
@@ -2313,9 +2357,9 @@ export const SuperAdminClinicPage = (): JSX.Element => {
                       </td>
                     </tr>
                   ))}
-                  {(usersQuery.data ?? []).length === 0 ? (
+                  {clinicUsers.length === 0 ? (
                     <tr>
-                      <td className="py-6 text-center text-sm text-slate-400" colSpan={4}>
+                      <td className="py-6 text-center text-sm text-slate-400" colSpan={5}>
                         Clinica nu are inca niciun cont.
                       </td>
                     </tr>

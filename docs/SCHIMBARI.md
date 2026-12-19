@@ -1693,3 +1693,66 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   scriere în `doctor_schedules`); regula e acoperită de testele unitare și de mesajul 409 verificat
   live. Verificarea live completă = salvarea din UI a două programe în aceeași zi, în locații
   diferite, cu ≥ 30 min între ele.
+
+### 79. Agent vocal: apeluri prin numărul clinicii deviat (0351 430 076) — rezervarea nu mai e blocată de `PATIENT_PHONE_IS_CLINIC` (`MED-VOICE-PHONE-007`)
+
+- **Context:** apelul `conv_4001ma6syfk0fbtrysbx933g53n4` din 19.12.2026, 11:25:53 (3:24) de pe
+  0351430076 a eșuat la `creeaza_hold` cu HTTP 409 `PATIENT_PHONE_IS_CLINIC` (de 3 ori) și la
+  `creeaza_solicitare` (`/voice/booking/callback`) cu același 409 (de 3 ori) — nimic salvat
+  (`voice_requests` = 0 rânduri pentru acest număr). Agentul a spus „eroare tehnică”.
+- **De ce:** 0351 430 076 = 0351430076 este numărul clinicii (`clinic_locations.location_id = 2,
+  Proctohelp, phone "0351 430 076"`), iar apelurile primite pe el sunt deviate către +40351060014
+  (numărul agentului). Numărul apelantului nu poate fi identificat din telefonie:
+  - Telnyx CDR `sip-trunking` (`id 2fd25d61-fb8e-11f1-9145-42f4fc750857`, `sip_call_id
+    a1cf5993-fa24-41c8-98a6-1dac97a16c6b`): `cli +40351430076`, `caller_number 0351430076`,
+    `sip_from_url 0351430076@sip.telnyx.com` — doar numărul deviat;
+  - ElevenLabs: `external_number 0351430076`, `agent_number 40351060014`,
+    `sip_header_dynamic_variables: {}`; `GET .../conversations/{id}/sip-messages` → 0 mesaje;
+  - 0351430076 **nu** este în contul Telnyx (`GET /v2/phone_numbers?filter[phone_number]=+40351430076`
+    → 0 rezultate) — devierea se face la operatorul/PBX-ul clinicii, înainte de Telnyx.
+  Nr. apelantului ar apărea doar dacă operatorul care deviază îl trimite într-un header SIP
+  (`Diversion` / `History-Info` / `P-Asserted-Identity`) — de confirmat cu operatorul și, dacă
+  există, de mapat în ElevenLabs (`sip_header_dynamic_variables`, acum gol).
+- **Ce am schimbat (backend):**
+  - `backend/src/modules/voice-booking/utils/voice-phone.utils.ts`: funcție nouă
+    `patientPhoneOrEmpty(clinicPhones, spokenPhone, callerId)` = `pickPatientPhone(...) ?? ""`.
+  - `backend/src/modules/voice-booking/services/voice-booking.service.ts`: `resolvePatientPhone`
+    întoarce `patientPhoneOrEmpty(...)`, deci când și numărul spus și `caller_id` sunt ale clinicii
+    (apel deviat) rămâne `""` în loc să trimită numărul clinicii mai departe → nu mai apare
+    `409 PATIENT_PHONE_IS_CLINIC`; fluxul cere numărul personal al pacientului
+    (`400 CALLER_IDENTITY_REQUIRED`, mesaj actualizat: „…cere-i un numar de telefon personal
+    (10 cifre; numarul clinicii nu se foloseste, inclusiv cand apelul vine prin numarul clinicii)”).
+  - Teste noi în `backend/tests/voice-booking/voice-phone.utils.unit.test.ts` (3 cazuri
+    `patientPhoneOrEmpty`).
+- **Ce am schimbat (agentul live `agent_6501m6rsr4t4f3xtvjmbas9mzp5j`, verificat că are
+  +40351060014):** secțiunea `# NUMĂRUL DE TELEFON AL PACIENTULUI` — regula nouă: dacă
+  `{{system__caller_id}}` este 0351430076 sau orice număr din `datele_clinicii` (`clinic_phone`,
+  `locations[].phone`), agentul nu întreabă „Vă pot contacta pe numărul de pe care sunați?” și nu
+  trimite acel număr în `caller_phone`, ci spune „Nu îmi apare numărul dumneavoastră. Pe ce număr
+  personal vă putem contacta?” și cere numărul cifră cu cifră; regula veche (`{{system__caller_id}}`
+  pentru „numărul de pe care sun”) rămâne valabilă doar când apelantul NU e număr al clinicii.
+  Prompt 15.055 → **15.684** caractere. Snapshot: `docs/agent-vocal-proctohelp-prompt-live-2026-12-19.txt`.
+- **Backup-uri:** agent JSON înainte de PATCH: `/root/backups/agent-live-backup-20261219102802.json`
+  (+ `/tmp/agent-live-backup-20261219102802.json`); backend anterior:
+  `/root/backups/backend-dist-20261219-102715`.
+- **Fișiere:** `backend/src/modules/voice-booking/utils/voice-phone.utils.ts`,
+  `backend/src/modules/voice-booking/services/voice-booking.service.ts`,
+  `backend/tests/voice-booking/voice-phone.utils.unit.test.ts`,
+  `docs/agent-vocal-proctohelp-prompt-live-2026-12-19.txt`, `docs/SCHIMBARI.md`.
+- **Verificare (comandă → output):**
+  - `jest --config tmp/jest.unit.config.js --runInBand` → `Test Suites: 4 passed, Tests: 55 passed`;
+    `tsc -p tsconfig.json` → fără erori; servicii după deploy → `active / active`.
+  - live, fără scriere: `POST http://127.0.0.1:4102/voice/booking/holds` cu `caller_phone` =
+    `caller_id` = `0351430076` → **400 `CALLER_IDENTITY_REQUIRED`** (nu mai e 409
+    `PATIENT_PHONE_IS_CLINIC`); `voice_requests` total 3 → 3, `appointment_holds` total 35 → 35
+    (nimic scris).
+  - agent după PATCH: `prompt_identic_cu_nou: true` (15.684), `tool_ids_neschimbate: true`,
+    `llm_neschimbat: true`, `first_message_neschimbat: true`, `language_neschimbata: true`,
+    `voice_neschimbat: true`, `asr_neschimbat: true`, `dynamic_variables_neschimbate: true`.
+- **Neacoperit / de decis:**
+  - nu am testat un apel real nou prin 0351 430 076 (de verificat cu un apel din fixul clinicii:
+    agentul trebuie să ceară numărul personal, iar rezervarea să treacă);
+  - numărul real al apelantului rămâne necunoscut până când operatorul care deviază 0351 430 076
+    trimite apelantul original într-un header SIP (sau se schimbă modul de deviere);
+  - uneltele agentului au `tool_error_handling_mode = "auto"` (mesajele JSON de eroare ajung la
+    model doar ca „Error code: 4xx. Details: HTTP 4xx”); de analizat separat `passthrough`.

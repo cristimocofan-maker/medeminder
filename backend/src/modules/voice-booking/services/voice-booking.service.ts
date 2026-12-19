@@ -48,7 +48,7 @@ import {
   isCompleteRoPhone,
   isPlaceholderPhone,
   normalizePhoneDigits,
-  pickPatientPhone,
+  patientPhoneOrEmpty,
   spokenPhoneWords,
 } from "../utils/voice-phone.utils";
 import { attachVoiceAttestation, issueVoiceAttestation, type VoiceAttestationScope } from "../security/voice-service-attestation";
@@ -205,12 +205,16 @@ export class VoiceBookingService {  constructor(
   }
 
   /**
-   * MED-VOICE-PHONE-006: ce numar folosim pentru pacient.
+   * MED-VOICE-PHONE-006/007: ce numar folosim pentru pacient.
    *
    * Numarul spus de pacient are prioritate, dar numai daca e complet si nu este al clinicii.
    * Daca modelul a trimis numarul clinicii (sau nimic), se foloseste numarul de pe care s-a primit
-   * apelul — vine din telefonie si nu poate fi inventat de model. Asa dispare necesitatea de a
-   * respinge cererea cu PATIENT_PHONE_IS_CLINIC in mijlocul apelului.
+   * apelul — vine din telefonie si nu poate fi inventat de model.
+   *
+   * MED-VOICE-PHONE-007 (utilizator, 19.12.2026): cand apelul vine prin numarul clinicii deviat
+   * catre agent, si numarul spus si caller_id sunt numere ale clinicii. Atunci NU se mai trimite
+   * numarul clinicii mai departe (PATIENT_PHONE_IS_CLINIC bloca rezervarea); ramane gol, iar
+   * agentul cere pacientului un numar personal.
    */
   private async resolvePatientPhone(
     clinicId: number,
@@ -222,15 +226,8 @@ export class VoiceBookingService {  constructor(
     }
 
     const numereleClinicii = await this.voiceBookingRepository.listClinicPhones(clinicId);
-    const ales = pickPatientPhone(numereleClinicii, spokenPhone, callerId);
 
-    if (ales !== null) {
-      return ales;
-    }
-
-    // Nici numarul spus, nici caller_id nu sunt utilizabile: intoarcem ce a spus pacientul, ca
-    // mesajele existente (PATIENT_PHONE_INVALID / IS_CLINIC) sa explice ce trebuie cerut.
-    return spokenPhone;
+    return patientPhoneOrEmpty(numereleClinicii, spokenPhone, callerId);
   }
 
   private async assertNotClinicPhone(clinicId: number, phone: string | null): Promise<void> {
@@ -3742,14 +3739,14 @@ export class VoiceBookingService {  constructor(
         lipsuri.push({
           field: "caller_phone",
           error_code: "REQUIRED",
-          message: "Lipseste numarul de telefon al pacientului.",
+          message: "Lipseste numarul de telefon personal al pacientului.",
         });
       }
 
       throw new AppException(
         400,
         "CALLER_IDENTITY_REQUIRED",
-        "Nu pot rezerva fara numele si telefonul pacientului. Intreaba-l cum il cheama (nu folosi «client» sau alt nume generic), confirma numarul de pe care suna, apoi reia creeaza_hold cu numele si telefonul.",
+        "Nu pot rezerva fara numele si telefonul personal al pacientului. Intreaba-l cum il cheama (nu folosi «client» sau alt nume generic), cere-i un numar de telefon personal (10 cifre; numarul clinicii nu se foloseste, inclusiv cand apelul vine prin numarul clinicii), apoi reia creeaza_hold cu numele si telefonul.",
         lipsuri,
       );
     }

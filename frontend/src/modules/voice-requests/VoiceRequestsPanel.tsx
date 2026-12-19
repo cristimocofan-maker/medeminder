@@ -75,6 +75,21 @@ const relativeAge = (value: string): string => {
   return new Intl.DateTimeFormat("ro-RO", { dateStyle: "short" }).format(new Date(value));
 };
 
+/**
+ * MED-CALLS-LOG-008: butonul „Apelează” de pe mobil — link `tel:`, ca telefonul să sune dintr-o
+ * atingere. Se păstrează doar cifrele (+ dacă numărul începe cu +); sub 7 cifre nu face link.
+ */
+const telHref = (phone: string): string | null => {
+  const brut = phone.trim();
+  const cifre = brut.replace(/\D/g, "");
+
+  if (cifre.length < 7) {
+    return null;
+  }
+
+  return `tel:${brut.startsWith("+") ? "+" : ""}${cifre}`;
+};
+
 const formatDateTime = (value: string | null): string => {
   if (value === null) {
     return "-";
@@ -306,6 +321,8 @@ const RequestCard = ({ item, isBusy, onAction, onSchedule, onSelect }: ListRowPr
   const hasAppointment = item.appointment_id !== null;
   const canTake = item.status === "nou";
   const canReject = item.status === "nou" || item.status === "preluat";
+  const telefon = item.caller_phone !== "" ? item.caller_phone : item.caller_phone_masked;
+  const tel = telHref(telefon);
 
   return (
     <article
@@ -318,7 +335,7 @@ const RequestCard = ({ item, isBusy, onAction, onSchedule, onSelect }: ListRowPr
         <div className="min-w-0">
           <p className="truncate font-medium text-slate-800">{item.caller_name}</p>
           <p className="truncate text-[14px] text-slate-500">
-            {item.caller_phone !== "" ? item.caller_phone : item.caller_phone_masked}
+            {telefon}
             {" · "}
             <span title={formatDateTime(item.created_at)}>{relativeAge(item.created_at)}</span>
           </p>
@@ -342,6 +359,17 @@ const RequestCard = ({ item, isBusy, onAction, onSchedule, onSelect }: ListRowPr
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        {tel === null ? null : (
+          <a
+            aria-label={`Apelează ${telefon}`}
+            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[#B9E7DA] bg-[#E4F6EE] px-3 py-2 text-[14px] font-medium text-[#12654C] transition active:bg-[#D3F0E4]"
+            data-testid="voice-request-action-call"
+            href={tel}
+          >
+            <Phone className="h-4 w-4" />
+            Apelează
+          </a>
+        )}
         <button
           className="button-primary min-h-0 items-center gap-1 px-3 py-2 text-[14px]"
           data-testid="voice-request-action-schedule"
@@ -494,7 +522,20 @@ const VoiceRequestDetailsDialog = ({
             </div>
             <div className="flex items-start justify-between gap-3">
               <dt className="text-slate-500">Telefon</dt>
-              <dd className="text-right font-medium tabular-nums text-slate-800">{detalii.caller_phone}</dd>
+              <dd className="text-right font-medium tabular-nums text-slate-800">
+                {telHref(detalii.caller_phone) === null ? (
+                  detalii.caller_phone
+                ) : (
+                  <a
+                    aria-label={`Apelează ${detalii.caller_phone}`}
+                    className="inline-flex items-center gap-1 text-teal-700 underline decoration-teal-300 decoration-dotted underline-offset-4"
+                    href={telHref(detalii.caller_phone) ?? undefined}
+                  >
+                    <Phone className="h-3.5 w-3.5" />
+                    {detalii.caller_phone}
+                  </a>
+                )}
+              </dd>
             </div>
             <div className="flex items-start justify-between gap-3">
               <dt className="text-slate-500">Ce dorește</dt>

@@ -2492,3 +2492,30 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   disponibilitate + `day_status` pe calea „fără dată”) — compilează și e aditivă, dar restul
   (calea cu dată, grupul, prefetch-ul, testele, promptul) rămâne de terminat și de publicat.
 
+
+### 98. Cereri: buton „Apelează” pe telefonul pacientului, în cardul de pe mobil (`MED-CALLS-LOG-008`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „la cereri, am nevoie de buton apeleeeaza
+  pe nr de telefon al pacientului, (pentru mobil)”.
+- **Ce s-a schimbat (`frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`):**
+  - `telHref(phone)`: numărul devine link `tel:` (doar cifre + `+` dacă începe cu `+`; sub 7 cifre
+    nu face link — deci un număr mascat nu devine buton);
+  - `RequestCard` (varianta de sub `lg`, adică pe telefon): primul buton din rândul de acțiuni
+    este **„Apelează”** — `<a href="tel:…">` cu iconița de telefon, verde-deschis
+    (`#E4F6EE` / `#12654C`), înălțime minimă 40px, plasat înaintea butonului „Programează”;
+    numărul afișat este cel al pacientului din cerere (`caller_phone`, iar dacă lipsește,
+    `caller_phone_masked` — fără buton);
+  - dialogul „Detalii” are acum numărul ca link `tel:` (același `telHref`).
+  - Tabelul de pe desktop rămâne neschimbat (cererea a fost pentru mobil).
+- **Fișiere:** `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-calls-008.tar.gz` (conține `tmp/VoiceRequestsPanel.pre-008.tsx` —
+  versiunea din git HEAD `185186a`); frontend anterior pe server: `frontend/dist-next-20261219-141023`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`;
+  - `npm run build` → „built in 5.53s”; deploy: `frontend/dist -> dist-next-20261219-141226`;
+  - pe producție: `grep -rl 'Apelează' frontend/dist/assets/*.js` →
+    `assets/VoiceRequestsPage-BKIwrH-B.js`.
+- **Neacoperit:** browserul integrat a răspuns din nou
+  `browserType.connectOverCDP: Timeout 30000ms exceeded`, deci butonul nu a fost apăsat într-un
+  DOM real; de confirmat pe telefon: `/cereri` → cardul cererii → butonul verde „Apelează”.
+

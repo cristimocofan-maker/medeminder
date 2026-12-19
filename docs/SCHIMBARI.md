@@ -3418,3 +3418,19 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: pasul „Pacient” — „Oraș *”, „Nume pacient *”, „Telefon *” cu asterisc roșu; „CNP” fără
   asterisc.
 
+
+### 128. „Adaugă programarea” rămîne activ; dacă lipsește un cîmp obligatoriu, cursorul sare în el (`MED-UX-061`)
+
+- **Cererea utilizatorului (19.12.2026):** „ar trebui ca «Adaugă programarea» să fie activ, dar dacă
+  nu are oraș să facă autofocus în acel cîmp”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - butonul „Adaugă programarea” nu mai are `disabled={!canSubmit}` — e inactiv doar cît se salvează;
+  - la apăsare: dacă datele sînt complete → deschide confirmarea (ca înainte); dacă nu → duce
+    cursorul în primul cîmp obligatoriu gol (`focusFirstMissingPatientField`): „Nume pacient”,
+    „Telefon”, „Oraș”, apoi „CNP” (doar cînd e completat dar invalid), cu derulare lină la cîmp.
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.51s”; deploy `frontend/dist -> dist-next-20261219-155258` (`index-femSSrMA.js`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: pasul „Pacient” cu „Oraș” gol → apăsarea pe „Adaugă programarea” duce cursorul în
+  „Oraș” (tastatura se deschide), nu deschide confirmarea.
+

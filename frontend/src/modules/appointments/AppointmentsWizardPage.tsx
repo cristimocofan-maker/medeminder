@@ -1407,6 +1407,33 @@ export const AppointmentsWizardPage = (): JSX.Element => {
    * („Adaugă programarea”, în bara lipită jos), activ doar cînd datele sînt complete.
    */
 
+  /**
+   * MED-UX-061: „Adaugă programarea” rămîne activ; dacă lipsește un cîmp obligatoriu (ex. orașul),
+   * ducem cursorul direct în el în loc să lăsăm butonul stins fără explicație.
+   */
+  const focusFirstMissingPatientField = (): void => {
+    const campuri: Array<[string, boolean]> = [
+      ["wizard-new-patient-name", newPatientDraft.patient_display_name.trim() === ""],
+      ["wizard-new-patient-phone", newPatientDraft.phone_number.trim() === ""],
+      ["wizard-new-patient-city", newPatientDraft.city.trim() === ""],
+      ["wizard-new-patient-cnp", newPatientDraft.cnp.trim() !== "" && derivedNewPatientDemographics === null],
+    ];
+
+    for (const [idCamp, lipsa] of campuri) {
+      if (!lipsa) {
+        continue;
+      }
+
+      const element = document.getElementById(idCamp);
+
+      if (element !== null) {
+        element.scrollIntoView({ behavior: "smooth", block: "center" });
+        element.focus({ preventScroll: true });
+        return;
+      }
+    }
+  };
+
   const mutation = useMutation({
     mutationFn: async () => {
       if (patientMode === "new" && newPatientDuplicates.length > 0) {
@@ -2178,8 +2205,18 @@ export const AppointmentsWizardPage = (): JSX.Element => {
             {currentStep === "patient" ? (
               <button
                 className="button-primary min-h-0 w-full justify-center gap-2 px-4 py-2 text-[14px] lg:w-auto"
-                disabled={!canSubmit || mutation.isPending}
-                onClick={() => setIsConfirmVisible(true)}
+                disabled={mutation.isPending}
+                onClick={() => {
+                  if (!canSubmit) {
+                    if (patientMode === "new") {
+                      focusFirstMissingPatientField();
+                    }
+
+                    return;
+                  }
+
+                  setIsConfirmVisible(true);
+                }}
                 type="button"
               >
                 {mutation.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

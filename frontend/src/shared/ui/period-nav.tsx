@@ -86,7 +86,7 @@ export const PeriodNav = ({
 
   return (
     <>
-      <div className="mt-4 flex items-center justify-between gap-2">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <Segmented onChange={onModeChange} options={PERIOD_OPTIONS} value={mode} />
         <div className="flex items-center gap-1">
           <button

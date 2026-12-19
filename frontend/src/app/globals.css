@@ -38,11 +38,14 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   max-width: 100%;
+  /* MED-UX-069: fără derulare orizontală / „elasticitate” la cea mai mică mișcare a paginii. */
+  overflow-x: clip;
 }
 
 body {
   min-height: 100vh;
   max-width: 100%;
+  overflow-x: clip;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI",
     system-ui, sans-serif;
   letter-spacing: -0.01em;

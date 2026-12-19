@@ -661,7 +661,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
           ].map((card) => (
             <button
               aria-pressed={card.activ}
-              className={`rounded-[14px] border px-2.5 py-1.5 text-[14px] font-normal transition ${card.activ ? "border-white bg-white text-vteal-900" : "border-white/25 bg-white/15 text-white active:bg-white/25"}`}
+              className={`min-w-0 rounded-[14px] border px-2.5 py-1.5 text-[14px] font-normal transition ${card.activ ? "border-white bg-white text-vteal-900" : "border-white/25 bg-white/15 text-white active:bg-white/25"}`}
               data-testid={`doctor-workspace-card-${card.cheie}`}
               key={card.cheie}
               onClick={card.onClick}

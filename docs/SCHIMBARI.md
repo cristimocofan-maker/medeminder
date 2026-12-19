@@ -3670,3 +3670,33 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/zona-medicului` → tab „Toți” fără textul de sub listă; cu perioadă fără programări apare
   doar „Nu sunt programări în această perioadă.”.
 
+
+### 137. Programări: fără depășire orizontală la cea mai mică mișcare a paginii (`MED-UX-069`) + verificarea MedSoft pe 19–27.12
+
+- **Cererea utilizatorului (19.12.2026):** „tot pe secțiunea programări, cum miști puțin pagina, parcă
+  e mai mare decît ecranul — efect foarte neplăcut”.
+- **Ce s-a schimbat:**
+  - `frontend/src/app/globals.css`: `html` și `body` au acum `overflow-x: clip` (lîngă
+    `max-width: 100%`) — fără derulare orizontală / „elasticitate” pe iOS la cea mai mică mișcare a
+    paginii; `clip` nu rupe `position: sticky` (spre deosebire de `hidden`);
+  - `shared/ui/period-nav.tsx`: rîndul cu Segmented + săgețile trece pe `flex-wrap`;
+  - `DoctorWorkspacePage.tsx`: cardurile rapide au `min-w-0` (nu mai forțează lățimea minimă a
+    gridului).
+- **Verificarea datelor MedSoft (read-only, probe pe server, fără secrete afișate):**
+  - `GET /medsoft-busy?from=2026-12-20&to=2026-12-27&doctor_id=5` (cont clinică 2) → **1 bloc**:
+    `Cătălin Dudu, 2026-12-22T13:00Z–18:00Z (=15:00–20:00 RO), location_id = 2 (Proctohelp)`,
+    `label „Ocupat (MedSoft)”` — blocurile apar acum cu locația și pe toată perioada;
+  - `GET /medsoft-busy?from=2026-12-19&to=2026-12-20&doctor_id=5` → `blocks: []`;
+  - apel direct MedSoft `doctorSchedule(1, …)` (cont MedSoft doctor 5): pentru 20–27.12 → 1 interval
+    liber (22.12 18:35–20:00Z); pentru **19.12** (azi) → listă goală; pentru intervale care încep în
+    trecut → eroare MedSoft „Data de inceput trebuie sa fie mai mare decat data curenta”. **MedSoft
+    nu întoarce date pentru ziua curentă**, deci „Azi” nu poate afișa blocuri MedSoft;
+  - în baza noastră: 0 programări în `appointments` între 19–22.12.2026.
+- **Backup:** `tmp/backup-med-ux-064.tar.gz` (fișierele doctor-workspace); restul în git (diff față de
+  `4c34089`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.65s”; deploy `frontend/dist -> dist-next-20261219-162710` (`index-fgdG0qN4.css`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: pagina nu mai „elasticează” orizontal la scroll; „Săptămâna asta” + cardul Proctohelp
+  arată blocul „Ocupat (MedSoft)” pe 22.12 (15:00–20:00).
+

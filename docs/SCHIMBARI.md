@@ -3842,6 +3842,12 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   frontend `tsc --noEmit` → `FE TSC exit=0`, `npm run build` → „built in 5.76s”; deploy backend
   `TS=20261219-165639`, frontend `TS=20261219-165643`, `systemctl is-active medreminder-app` →
   `active`; scriptul de verificare a formatelor → 5 lipsuri găsite, toate corectate (acum 0).
+  Probe e2e pe API-ul intern (`tmp/probe-e2e.cjs`, token de clinică 2, doctor 5):
+  `MANAGER 19-26.12` → 200, `total_count 1` (`24.12 17:00 Anulată loc=3 dr=5`); `MEDIC 19-26.12` →
+  200, `total_count 1`; `MEDIC 29.12-05.01` → 200, 3 rînduri (`29.12 19:15-19:20 Programată`,
+  `19:20-19:25 Anulată`, `19:40-19:45 Programată`, toate loc=2); `/clinic-locations` → 7 locații
+  (2 Proctohelp, 35 Poiana Mare, 3 Medical One, 4 Policlinica Lisimed, 5 Smart Medical Clinic,
+  6 Smart Medical Clinic Roșiori, 36 Policlinica Elixir).
 - **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
   telefon/desktop: (1) orele apar la fel indiferent de fusul telefonului; (2) „Programări” — data
   este centrată sub selector; (3) „Locații” — se vede intervalul `19.12 – 25.12.2026`; (4) pe 22.12

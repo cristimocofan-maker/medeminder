@@ -1,7 +1,9 @@
 import {
+  dailyGapMinutes,
   dayDiffIso,
   describeScheduleRecurrenceRo,
   firstConflictDateIso,
+  locationsSeparatedEnough,
   nextOccurrenceIso,
   scheduleOccursOn,
   schedulesConflict,
@@ -156,6 +158,72 @@ describe("schedulesConflict — același medic, aceeași zi, locații diferite",
 
   it("zile diferite ale săptămânii nu se suprapun", () => {
     expect(schedulesConflict(saptamanal, { ...saptamanal, weekday: 2 }, "2026-12-19")).toBe(false);
+  });
+});
+
+/**
+ * MED-SCHED-REC-003 — „medicul trebuie sa poate avea programari in aceeasi zi in 2 locatii daca
+ * este un interval de 30 min intre ele” (utilizator, 19.12.2026).
+ */
+describe("schedulesConflict — aceeași zi în 2 locații doar cu ≥ 30 min între programe", () => {
+  const baza = { weekday: 1, is_active: true, recurrence_weeks: 1 };
+
+  it("17:00–20:00 și 20:30–22:00 (exact 30 min libere) NU se suprapun", () => {
+    const laPrima: ScheduleRecurrenceFields = { ...baza, start_time: "17:00", end_time: "20:00" };
+    const laDoua: ScheduleRecurrenceFields = { ...baza, start_time: "20:30", end_time: "22:00" };
+
+    expect(dailyGapMinutes(laPrima, laDoua)).toBe(30);
+    expect(locationsSeparatedEnough(laPrima, laDoua)).toBe(true);
+    expect(schedulesConflict(laPrima, laDoua, "2026-12-19")).toBe(false);
+  });
+
+  it("ordinea inversă (dimineața și seara) este tratată la fel", () => {
+    const seara: ScheduleRecurrenceFields = { ...baza, start_time: "18:00", end_time: "20:00" };
+    const dimineata: ScheduleRecurrenceFields = { ...baza, start_time: "09:00", end_time: "11:00" };
+
+    expect(schedulesConflict(seara, dimineata, "2026-12-19")).toBe(false);
+  });
+
+  it("17:00–20:00 și 20:29–22:00 (29 min libere) SE suprapun", () => {
+    const laPrima: ScheduleRecurrenceFields = { ...baza, start_time: "17:00", end_time: "20:00" };
+    const laDoua: ScheduleRecurrenceFields = { ...baza, start_time: "20:29", end_time: "22:00" };
+
+    expect(dailyGapMinutes(laPrima, laDoua)).toBe(29);
+    expect(locationsSeparatedEnough(laPrima, laDoua)).toBe(false);
+    expect(schedulesConflict(laPrima, laDoua, "2026-12-19")).toBe(true);
+  });
+
+  it("intervale suprapuse (10:00–16:00 vs 11:00–14:00) rămân conflict", () => {
+    const laPrima: ScheduleRecurrenceFields = { ...baza, start_time: "10:00", end_time: "16:00" };
+    const laDoua: ScheduleRecurrenceFields = { ...baza, start_time: "11:00", end_time: "14:00" };
+
+    expect(dailyGapMinutes(laPrima, laDoua)).toBeLessThan(0);
+    expect(schedulesConflict(laPrima, laDoua, "2026-12-19")).toBe(true);
+  });
+
+  it("fără ore în date, se păstrează comportamentul vechi (conflict pe aceeași zi)", () => {
+    expect(schedulesConflict(baza, baza, "2026-12-19")).toBe(true);
+    expect(dailyGapMinutes(baza, baza)).toBeNull();
+  });
+
+  it("30 min libere permit și recurențe care cad în aceeași zi (lunar vs săptămânal)", () => {
+    const lunar: ScheduleRecurrenceFields = {
+      weekday: 1,
+      is_active: true,
+      recurrence_weeks: 1,
+      recurrence_month_week: 1,
+      start_time: "09:00",
+      end_time: "11:00",
+    };
+    const saptamanal: ScheduleRecurrenceFields = {
+      weekday: 1,
+      is_active: true,
+      recurrence_weeks: 1,
+      start_time: "11:30",
+      end_time: "13:00",
+    };
+
+    expect(schedulesConflict(lunar, saptamanal, "2026-12-19")).toBe(false);
   });
 });
 

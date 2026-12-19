@@ -20,6 +20,9 @@ export interface ScheduleRecurrenceFields {
   recurrence_weeks?: number | null;
   recurrence_anchor_date?: string | Date | null;
   recurrence_month_week?: number | null;
+  /** „HH:MM” — necesare pentru regula de distanță între două locații în aceeași zi. */
+  start_time?: string | null;
+  end_time?: string | null;
 }
 
 /** Ziua saptamanii ISO (1 = luni … 7 = duminica), ca `doctor_schedules.weekday`. */
@@ -144,10 +147,72 @@ const maxIso = (left: string, right: string): string => (left >= right ? left : 
 const MONTHLY_CONFLICT_HORIZON_DAYS = 4 * 366;
 
 /**
+ * MED-SCHED-REC-003: distanta minima intre doua programe ale aceluiasi medic, in ACEEASI zi, in
+ * locatii diferite.
+ *
+ * Sursa (utilizator, 19.12.2026): „medicul trebuie sa poate avea programari in aceeasi zi in 2
+ * locatii daca este un interval de 30 min intre ele”.
+ */
+export const MIXED_LOCATION_MIN_GAP_MINUTES = 30;
+
+/** „HH:MM” → minute de la miezul noptii; null daca lipseste sau nu se poate citi. */
+const minuteOfDay = (value: string | null | undefined): number | null => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const potrivire = /^(\d{1,2}):(\d{2})/.exec(String(value).trim());
+
+  if (potrivire === null) {
+    return null;
+  }
+
+  return Number(potrivire[1]) * 60 + Number(potrivire[2]);
+};
+
+/**
+ * Minutele libere intre doua intervale din aceeasi zi (programul care incepe mai devreme iese
+ * primul). Negativ = intervalele se suprapun; null = lipsesc orele din cel putin un program.
+ */
+export const dailyGapMinutes = (
+  left: ScheduleRecurrenceFields,
+  right: ScheduleRecurrenceFields,
+): number | null => {
+  const startStanga = minuteOfDay(left.start_time);
+  const endStanga = minuteOfDay(left.end_time);
+  const startDreapta = minuteOfDay(right.start_time);
+  const endDreapta = minuteOfDay(right.end_time);
+
+  if (startStanga === null || endStanga === null || startDreapta === null || endDreapta === null) {
+    return null;
+  }
+
+  return startStanga <= startDreapta ? startDreapta - endStanga : startStanga - endDreapta;
+};
+
+/**
+ * true daca cele doua programe pot fi in aceeasi zi, in locatii diferite: intre ele raman cel
+ * putin `minGapMinutes` minute (fara suprapunere).
+ */
+export const locationsSeparatedEnough = (
+  left: ScheduleRecurrenceFields,
+  right: ScheduleRecurrenceFields,
+  minGapMinutes: number = MIXED_LOCATION_MIN_GAP_MINUTES,
+): boolean => {
+  const gap = dailyGapMinutes(left, right);
+
+  return gap !== null && gap >= minGapMinutes;
+};
+
+/**
  * MED-SCHED-REC-002: prima zi calendaristica in care doua programe ale ACELUIASI medic (aceeasi
  * zi a saptamanii, locatii diferite) ar cadea simultan; null daca nu se suprapun.
  *
  * Surse (utilizator, 19.12.2026): „pot sa fie la aceleasi ore dar cu siguranta nu si in aceeasi zi”.
+ *
+ * MED-SCHED-REC-003 (utilizator, 19.12.2026): „medicul trebuie sa poate avea programari in aceeasi
+ * zi in 2 locatii daca este un interval de 30 min intre ele” — daca intre intervale raman cel putin
+ * 30 de minute, cele doua programe nu se considera in conflict.
  *
  * Pentru doua reguli pe saptamani (fara regula lunara) verificarea este exacta, matematica:
  * sirurile se intersecteaza daca diferenta dintre ancore (in saptamani) se imparte la cmmdc(N1, N2).
@@ -164,6 +229,11 @@ export const firstConflictDateIso = (
   }
 
   if (left.is_active === false || right.is_active === false) {
+    return null;
+  }
+
+  // aceeași zi în locații diferite este permisă dacă rămân cel puțin 30 de minute între programe
+  if (locationsSeparatedEnough(left, right)) {
     return null;
   }
 

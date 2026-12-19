@@ -1650,3 +1650,46 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   cu data de start 21.12.2026 la loc. 36 / Tr. Severin) nu a fost setată de mine — se salvează din
   `/doctori/5/program`; rămân și cele două suprapuneri existente (luni Poiana Mare/Drobeta,
   sâmbătă Alexandria/Roșiori) care vor da `409 SCHEDULE_CONFLICT` până se alege altă recurență.
+
+### 78. Program medic: aceeași zi în 2 locații permisă cu ≥ 30 min între programe (`MED-SCHED-REC-003`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „medicul trebuie sa poate avea programari in
+  aceeasi zi in 2 locatii daca este un interval de 30 min intre ele”.
+- **Ce am schimbat (fără migrare de schemă):**
+  - `backend/src/modules/doctor-schedules/doctor-schedules.recurrence.ts`: `ScheduleRecurrenceFields`
+    capătă `start_time` / `end_time`; constantă nouă `MIXED_LOCATION_MIN_GAP_MINUTES = 30` (cu sursa
+    citată); funcții noi `dailyGapMinutes(left, right)` (minute libere între două intervale din
+    aceeași zi; negativ = suprapuse; `null` = lipsesc orele) și
+    `locationsSeparatedEnough(left, right, minGap = 30)`. În `firstConflictDateIso`, după verificarea
+    de zi a săptămânii și de activ, dacă `locationsSeparatedEnough` → **null** (nu e conflict). Fără
+    ore în date, rămâne comportamentul vechi (aceeași zi = conflict).
+  - `backend/src/modules/doctor-schedules/doctor-schedules.service.ts`: mesajul de `409
+    SCHEDULE_CONFLICT` spune acum „…doar cu cel puțin 30 de minute între programe; modifică orele sau
+    recurența, ori șterge mai întâi acea zi.” (folosește constanta).
+  - Teste noi în `backend/tests/doctor-schedules/schedule-recurrence.unit.test.ts` (6 cazuri: exact
+    30 min libere → OK; 29 min → conflict; ordine inversă; suprapunere; fără ore → comportament
+    vechi; lunar vs săptămânal cu 30 min libere → OK).
+- **Fișiere:** `backend/src/modules/doctor-schedules/doctor-schedules.recurrence.ts`,
+  `backend/src/modules/doctor-schedules/doctor-schedules.service.ts`,
+  `backend/tests/doctor-schedules/schedule-recurrence.unit.test.ts`, `docs/SCHIMBARI.md`.
+- **Backup / deploy:** `/root/backups/backend-dist-20261219-100814`; restart `medreminder-app` +
+  `medreminder-sms-worker` → `active / active`.
+- **Verificare (comandă → output):**
+  - `jest --config tmp/jest.unit.config.js --runInBand` → `Test Suites: 3 passed, Tests: 35 passed`;
+    `tsc -p tsconfig.json` → fără erori.
+  - pe producție (fără modificări de business): `PUT /doctor-schedules/5/4` cu exact valorile
+    existente (joi, loc 3, 17:00–20:00) → **200** (rândul 594, doar `updated_at`); `PUT
+    /doctor-schedules/5/6` cu valorile existente (sâmbătă, loc 6, 11:00–14:00) → **409
+    SCHEDULE_CONFLICT** cu mesajul nou: „Medicul are deja program sâmbătă la locația „Smart Medical
+    Clinic” (10:00–16:00, în fiecare săptămână) care se suprapune pe aceeași zi (prima suprapunere:
+    19.12.2026). Un medic poate lucra în două locații în aceeași zi doar cu cel puțin 30 de minute
+    între programe…”.
+  - în DB, dr. 5 (clinic 2) are acum 8 rânduri — **modificate de clinică din UI după fixul #77**
+    (nu de mine): luni loc 36 `weeks=2, anchor=2026-12-21` (id 609) + luni loc 35 `weeks=4,
+    anchor=2026-12-28` (id 612) — parități diferite, deci fără conflict; marți și vineri loc 2
+    `15:00–20:00` (id 599/600). Sâmbăta rămân cele două rânduri suprapuse (loc 5 10:00–16:00 + loc 6
+    11:00–14:00).
+- **Neacoperit:** nu am creat date de test pe producție pentru cazul „30 min libere” (ar fi însemnat
+  scriere în `doctor_schedules`); regula e acoperită de testele unitare și de mesajul 409 verificat
+  live. Verificarea live completă = salvarea din UI a două programe în aceeași zi, în locații
+  diferite, cu ≥ 30 min între ele.

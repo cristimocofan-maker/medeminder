@@ -7,6 +7,7 @@ import type { DoctorScheduleDayResponseDto, DoctorSchedulesResponseDto } from ".
 import {
   describeScheduleRecurrenceRo,
   firstConflictDateIso,
+  MIXED_LOCATION_MIN_GAP_MINUTES,
   weekdayNameRo,
 } from "./doctor-schedules.recurrence";
 import { DoctorSchedulesRepository } from "./doctor-schedules.repository";
@@ -131,7 +132,8 @@ export class DoctorSchedulesService {
       `Medicul are deja program ${weekdayNameRo(weekday)} la locația „${numeLocatie ?? `#${conflict.program.location_id}`}” ` +
       `(${conflict.program.start_time}–${conflict.program.end_time}, ${describeScheduleRecurrenceRo(conflict.program)}) ` +
       `care se suprapune pe aceeași zi (prima suprapunere: ${formatIsoDateRo(conflict.data as string)}). ` +
-      `Un medic nu poate lucra în două locații în aceeași zi; modifică sau șterge mai întâi acea zi, sau alege altă recurență.`;
+      `Un medic poate lucra în două locații în aceeași zi doar cu cel puțin ${MIXED_LOCATION_MIN_GAP_MINUTES} de minute ` +
+      `între programe; modifică orele sau recurența, ori șterge mai întâi acea zi.`;
 
     throw new AppException(409, "SCHEDULE_CONFLICT", mesaj, [
       { field: "weekday", error_code: "SCHEDULE_CONFLICT", message: mesaj },

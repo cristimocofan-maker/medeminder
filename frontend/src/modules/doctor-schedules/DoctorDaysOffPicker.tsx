@@ -159,28 +159,28 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
 
         <div className="flex items-center gap-1.5">
           <button
-            className="rounded-lg border border-[#E3E5DE] bg-white px-1.5 py-1 text-[#5C6A6E] transition hover:bg-[#F4F6F0]"
+            className="grid h-11 w-11 place-items-center rounded-lg border border-[#E3E5DE] bg-white text-[#5C6A6E] transition hover:bg-[#F4F6F0] disabled:opacity-50"
             disabled={index === 0}
             onClick={() => shiftPeriod(-1)}
             title="Perioada anterioară"
             type="button"
           >
-            <ChevronLeft className="h-3.5 w-3.5" />
+            <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="rounded-lg bg-[#F7F8F4] px-2 py-1 text-[14px] font-normal text-[#2B3438]">
+          <span className="rounded-lg bg-[#F7F8F4] px-2 py-2 text-[14px] font-normal text-[#2B3438]">
             {periodLabel}
           </span>
           <button
-            className="rounded-lg border border-[#E3E5DE] bg-white px-1.5 py-1 text-[#5C6A6E] transition hover:bg-[#F4F6F0]"
+            className="grid h-11 w-11 place-items-center rounded-lg border border-[#E3E5DE] bg-white text-[#5C6A6E] transition hover:bg-[#F4F6F0] disabled:opacity-50"
             disabled={index >= maxPeriodIndex}
             onClick={() => shiftPeriod(1)}
             title="Perioada următoare"
             type="button"
           >
-            <ChevronRight className="h-3.5 w-3.5" />
+            <ChevronRight className="h-4 w-4" />
           </button>
           <button
-            className={`ml-1 rounded-lg border px-2 py-1 text-[14px] font-normal transition ${
+            className={`ml-1 min-h-11 rounded-lg border px-3 py-1.5 text-[14px] font-normal transition ${
               viewMode === "month"
                 ? "border-primary bg-primary text-white"
                 : "border-[#E3E5DE] bg-white text-[#5C6A6E] hover:bg-[#F4F6F0]"
@@ -193,7 +193,9 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
         </div>
       </div>
 
-      <div className="mt-2 grid grid-cols-7 gap-1">
+      {/* MED-UX-114: pe telefon zilele libere se derulează orizontal (carousel cu snap), carduri mari
+          (30% din lățime, ~112px) cu țintă de atingere de 104px înălțime; pe desktop rămâne grila de 7. */}
+      <div className="mt-2 flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:grid lg:grid-cols-7 lg:gap-1 lg:overflow-visible lg:pb-0">
         {days.map((day) => {
           const isSelected = selected.has(day.dateValue);
           const isSaved = savedDays.has(day.dateValue);
@@ -212,7 +214,7 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
           return (
             <button
               aria-pressed={isSelected}
-              className={`rounded-lg border px-0.5 py-1 text-center transition ${
+              className={`min-h-[104px] w-[30%] shrink-0 snap-start rounded-xl border px-2 py-2 text-center transition lg:min-h-0 lg:w-auto lg:shrink lg:snap-align-none lg:rounded-lg lg:px-0.5 lg:py-1 ${
                 isSelected
                   ? "border-primary bg-primary text-white"
                   : isSaved
@@ -292,7 +294,7 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
           Motiv
           <input
             aria-label="Motivul zilelor libere"
-            className="w-[120px] rounded-lg border border-[#E3E5DE] bg-white px-2 py-1 text-[14px] text-[#2B3438]"
+            className="min-h-11 w-[120px] rounded-lg border border-[#E3E5DE] bg-white px-2 py-1 text-[14px] text-[#2B3438]"
             onChange={(event) => setMotiv(event.target.value)}
             placeholder="Concediu"
             type="text"
@@ -302,7 +304,7 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
 
         {hasChanges ? (
           <button
-            className="rounded-lg border border-[#E3E5DE] bg-white px-2 py-1 text-[14px] font-normal text-[#5C6A6E] transition hover:bg-[#F4F6F0]"
+            className="min-h-11 rounded-lg border border-[#E3E5DE] bg-white px-3 py-1 text-[14px] font-normal text-[#5C6A6E] transition hover:bg-[#F4F6F0]"
             disabled={saveMutation.isPending}
             onClick={() => setSelected(new Set(savedDays))}
             type="button"
@@ -312,7 +314,7 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
         ) : null}
 
         <button
-          className="rounded-lg bg-vteal-800 px-2.5 py-1 text-[14px] font-normal text-white transition disabled:opacity-50"
+          className="min-h-11 rounded-lg bg-vteal-800 px-3 py-1 text-[14px] font-normal text-white transition disabled:opacity-50"
           disabled={!hasChanges || saveMutation.isPending}
           onClick={() => saveMutation.mutate()}
           type="button"

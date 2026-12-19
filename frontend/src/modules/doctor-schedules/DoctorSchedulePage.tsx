@@ -342,6 +342,30 @@ export const DoctorSchedulePage = (): JSX.Element => {
     [esteEcranIngust],
   );
 
+  /**
+   * MED-UX-115: bara de salvare se lipisește direct pe marginea de sus a barei de navigare de jos
+   * (cererea utilizatorului: „bara de salvare este in aer. deasupra bottom bar”). Înălțimea barei de
+   * navigare se citește din DOM: etichetele se pot rupe pe două rânduri, deci nu e o constantă sigură.
+   */
+  const [mobileNavHeight, setMobileNavHeight] = useState(64);
+
+  useEffect(() => {
+    const nav = document.querySelector<HTMLElement>('nav[aria-label="Navigare principală mobil"]');
+
+    if (nav === null) {
+      return;
+    }
+
+    // bara de navigare stă la 8px de marginea de jos (bottom-2)
+    const update = (): void => setMobileNavHeight(Math.ceil(nav.getBoundingClientRect().height) + 8);
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+
+    return () => observer.disconnect();
+  }, []);
+
   // durata curenta poate fi si o valoare veche (ex. 12 min), ca sa nu dispara din lista
   const durationOptions = useMemo(() => {
     const valori = new Set(DURATION_MINUTES_OPTIONS);
@@ -726,16 +750,19 @@ export const DoctorSchedulePage = (): JSX.Element => {
   }
 
   return (
-    <section className="space-y-4">
-      <div className="sticky top-3 z-10 rounded-2xl border border-slate-200 bg-white px-3 py-2.5">
+    <section className="space-y-4 pb-24 lg:pb-0">
+      {/* MED-UX-115: pe telefon bara stă lipită de marginea de sus (până la notch, cu fundal alb pe
+          toată lățimea), ca să nu se mai vadă conținutul care se derulează pe deasupra; pe desktop
+          rămâne cardul de dinainte. */}
+      <div className="sticky top-0 z-10 -mx-2 -mt-2 border-b border-slate-200 bg-white px-3 pb-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] md:-mx-3 md:-mt-3 lg:top-3 lg:mx-0 lg:mt-0 lg:rounded-2xl lg:border lg:pt-2.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Link
             aria-label={backLabel}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-accent/50 hover:text-primary"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-accent/50 hover:text-primary"
             title={backLabel}
             to={backTo}
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-5 w-5" />
           </Link>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-lg font-medium text-ink">{pageTitle}</h2>
@@ -750,7 +777,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
           <label className="flex w-full min-w-0 items-center gap-2 text-sm font-medium text-slate-600 lg:ml-auto lg:w-auto">
             Locație
             <Select
-              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 lg:flex-none"
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 lg:min-h-0 lg:flex-none"
               onChange={(next) => setLocationId(Number(next))}
               options={(locationsQuery.data ?? []).map((locatie) => ({
                 value: String(locatie.location_id),
@@ -768,7 +795,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
           <label className="flex items-center gap-2 text-sm text-slate-600">
             Durată consultație
             <Select
-              className="input-base w-auto min-w-[104px] rounded-xl px-3 py-1.5 text-sm"
+              className="input-base min-h-[44px] w-auto min-w-[104px] rounded-xl px-3 py-1.5 text-sm lg:min-h-0"
               id="global-duration-minutes"
               onChange={(next) => handleGlobalDurationChange(next)}
               options={durationOptions.map((durationOption) => ({
@@ -786,7 +813,8 @@ export const DoctorSchedulePage = (): JSX.Element => {
           <span>Recurență</span>
         </div>
 
-        <div className="divide-y divide-slate-100">
+        {/* MED-UX-114: pe telefon fiecare zi e un card (nu doar un rând cu linie sub el); pe desktop rămâne lista cu linii. */}
+        <div className="mt-2 space-y-1.5 lg:mt-0 lg:space-y-0 lg:divide-y lg:divide-slate-100">
           {weekdayLabels.map((weekday) => {
             const dayState = formStateByWeekday[weekday.value] ?? buildDayState(undefined);
             const mod = recurrenceModeOf(dayState);
@@ -795,18 +823,20 @@ export const DoctorSchedulePage = (): JSX.Element => {
 
             return (
               <div
-                /* MED-UX-113: pe telefon „Ziua”, orele și recurența stau pe ACELAȘI rând („Luni 09:00 – 17:00 Săpt.”); pe desktop rămâne grila cu 3 coloane. */
-                className="flex flex-wrap items-center gap-x-1 gap-y-1 py-1.5 lg:grid lg:grid-cols-[88px_minmax(0,auto)_minmax(0,1fr)] lg:gap-x-2 lg:gap-y-1.5 lg:py-2"
+                /* MED-UX-113 + MED-UX-114: pe telefon ziua, orele și recurența stau pe ACELAȘI rând („Luni 09:00 – 17:00 Săpt.”),
+                   iar cardul ia toată lățimea; câmpurile au 44px înălțime (țintă de atingere) și se întind cât locul rămas.
+                   Pe desktop rămâne grila cu 3 coloane, neschimbată. */
+                className="flex flex-wrap items-center gap-x-0.5 gap-y-1 rounded-xl border border-slate-200 bg-white px-2 py-2 lg:grid lg:grid-cols-[88px_minmax(0,auto)_minmax(0,1fr)] lg:gap-x-2 lg:gap-y-1.5 lg:rounded-none lg:border-0 lg:px-0 lg:py-2"
                 key={weekday.value}
               >
-                <p className="w-[64px] shrink-0 whitespace-nowrap text-[14px] font-medium leading-tight text-ink lg:w-auto lg:text-sm">
+                <p className="w-[62px] shrink-0 whitespace-nowrap text-[14px] font-medium leading-tight text-ink lg:w-auto lg:text-sm">
                   {weekday.label}
                 </p>
 
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex min-w-0 flex-1 items-center gap-0.5 lg:flex-none lg:gap-1">
                   <Select
                     ariaLabel={`Ora de început ${weekday.label}`}
-                    className="input-base w-[76px] !gap-1 rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:w-[104px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
+                    className="input-base min-h-[44px] min-w-0 flex-1 !gap-1 rounded-xl px-1 py-2 text-[14px] leading-tight lg:min-h-0 lg:w-[104px] lg:flex-none lg:!gap-2 lg:px-2.5 lg:py-1.5"
                     onChange={(next) => handleFieldChange(weekday.value, { start_time: next })}
                     options={[
                       { value: "", label: "Liber" },
@@ -820,7 +850,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
                   <span className="text-slate-400">–</span>
                   <Select
                     ariaLabel={`Ora de sfârșit ${weekday.label}`}
-                    className="input-base w-[76px] !gap-1 rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:w-[104px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
+                    className="input-base min-h-[44px] min-w-0 flex-1 !gap-1 rounded-xl px-1 py-2 text-[14px] leading-tight lg:min-h-0 lg:w-[104px] lg:flex-none lg:!gap-2 lg:px-2.5 lg:py-1.5"
                     onChange={(next) => handleFieldChange(weekday.value, { end_time: next })}
                     options={[
                       { value: "", label: "Liber" },
@@ -834,10 +864,14 @@ export const DoctorSchedulePage = (): JSX.Element => {
                 </div>
 
                 {/* MED-SCHED-REC-001: recurența stă pe același rând cu orarul. */}
-                <div className="flex min-w-0 flex-wrap items-center gap-1 lg:gap-1.5">
+                <div
+                  className={`flex min-w-0 flex-wrap items-center gap-0.5 lg:gap-1.5 ${
+                    mod === "1" ? "" : "basis-full"
+                  }`}
+                >
                   <Select
                     ariaLabel={`Recurența pentru ${weekday.label}`}
-                    className="input-base w-auto min-w-[72px] !gap-1 rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:min-w-[150px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
+                    className="input-base min-h-[44px] w-[82px] shrink-0 !gap-1 rounded-xl px-1 py-2 text-[14px] leading-tight lg:min-h-0 lg:w-auto lg:min-w-[150px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
                     onChange={(next) => {
                       if (next === "lunar") {
                         handleFieldChange(weekday.value, {
@@ -861,7 +895,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
                   {mod === "lunar" ? (
                     <Select
                       ariaLabel={`A câta ${zi} din lună`}
-                      className="input-base w-auto min-w-[112px] !gap-1 rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:min-w-[132px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
+                      className="input-base min-h-[44px] w-auto min-w-[112px] !gap-1 rounded-xl px-1 py-2 text-[14px] leading-tight lg:min-h-0 lg:min-w-[132px] lg:!gap-2 lg:px-2.5 lg:py-1.5"
                       onChange={(next) => handleFieldChange(weekday.value, { recurrence_month_week: next })}
                       options={
                         esteEcranIngust
@@ -887,7 +921,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
                   {mod !== "1" && mod !== "lunar" ? (
                     <input
                       aria-label={`Prima apariție (o zi de ${zi})`}
-                      className="input-base w-auto rounded-xl px-1.5 py-1 text-[14px] leading-tight lg:px-2.5 lg:py-1.5"
+                      className="input-base min-h-[44px] w-auto rounded-xl px-1 py-2 text-[14px] leading-tight lg:min-h-0 lg:px-2.5 lg:py-1.5"
                       onChange={(event) =>
                         handleFieldChange(weekday.value, { recurrence_anchor_date: event.target.value })
                       }
@@ -1080,18 +1114,25 @@ export const DoctorSchedulePage = (): JSX.Element => {
         </div>
       </div>
 
-      {/* MED-UX-078: salveaza jos, la indemana degetului mare; pe mobil sta deasupra barei de navigare. */}
-      <div className="sticky bottom-20 z-20 rounded-2xl border border-slate-200 bg-white p-2 lg:bottom-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <p className="text-[13px] font-normal text-slate-500">
+      {/* MED-UX-078 + MED-UX-115: salvează jos, la îndemâna degetului mare; pe telefon bara e
+          lipită direct deasupra barei de navigare (nu mai plutește în aer) și ia toată lățimea
+          ecranului; pe desktop rămâne cardul sticky de dinainte. */}
+      <div
+        className="fixed inset-x-0 z-30 border-t border-slate-200 bg-white px-3 py-2.5 shadow-[0_-8px_20px_-18px_rgba(15,23,42,0.45)] lg:sticky lg:bottom-3 lg:inset-x-auto lg:rounded-2xl lg:border lg:px-2 lg:py-2 lg:shadow-none"
+        style={
+          esteEcranIngust ? { bottom: `calc(${mobileNavHeight}px + env(safe-area-inset-bottom))` } : undefined
+        }
+      >
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 text-[14px] font-normal leading-tight text-slate-500">
             {hasDirtyWeekdays
               ? hasInvalidDirtyWeekday
                 ? "Completează zilele modificate înainte de salvare."
                 : `${dirtyWeekdays.length} zile modificate.`
-              : "Fără modificări."}
+              : "Nicio modificare."}
           </p>
           <button
-            className="button-primary min-h-10 w-full gap-2 px-4 text-sm sm:ml-auto sm:w-auto"
+            className="button-primary min-h-11 shrink-0 gap-2 px-4 text-sm"
             disabled={!hasDirtyWeekdays || hasInvalidDirtyWeekday || mutation.isPending || locationId === null}
             onClick={() => mutation.mutate()}
             type="button"

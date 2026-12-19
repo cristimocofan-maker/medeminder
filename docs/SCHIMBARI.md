@@ -2017,3 +2017,55 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   Pe ecranele foarte înguste (320px) rândul se poate rupe în două (necesar ~312px); la 360px+ stă pe un
   singur rând.
 
+
+
+### 87. Programul medicului pe telefon: carduri mai înalte și pe toată lățimea, carousel la zilele libere, bara de salvare lipită de bara de navigare, antet până în marginea de sus (`MED-UX-114`, `MED-UX-115`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026: „Apeland cele mai bune practici de usabiliti,
+  fa cardurile de program putin mai mari, mai inalte, astfel incat sa ocupe toata latimea ecranului
+  telefonului, acum avem spatiu liber in dreapta si ele sunt mici si greu de atuins cu un deget mai
+  mare”; „aplica practica si la zilele libere, eventual un carousel,. bara de salvare este in aer.
+  deasupra bottom bar”; „iar sectiunea de program pr dr catalin dudu ...ramane fixa la scrol, nu se
+  duce sticky sus”; „langa noch. si fundal pana sus sa nu se mai vada ce se deruleaz”.
+- **Ce s-a schimbat (`DoctorSchedulePage.tsx`):**
+  - rândurile din „Program pe zile” sunt carduri pe telefon (`rounded-xl border bg-white px-2 py-2`,
+    ~62px înălțime); câmpurile (ora start, ora sfârșit, recurența) au `min-h-[44px]` (țintă de atingere)
+    și se întind pe toată lățimea rândului: `Luni` 62px + orele `flex-1` (~86px fiecare la 390px, ~70px
+    la 360px) + recurența 82px → nu mai rămâne spațiu liber în dreapta (ultimul câmp se termină la 361
+    din 362 la 390px). Pe desktop grila rămâne neschimbată (88px / auto / 1fr; 104, 104, min 150).
+  - recurența „extinsă” (lunar / din N în N săptămâni) trece pe al doilea rând (`basis-full`), ca să
+    nu strângă orele.
+  - antetul „Program pentru Dr. …”: pe telefon stă lipit de marginea de sus (`sticky top-0`,
+    `-mx-2 -mt-2`, `pt-[calc(0.625rem+env(safe-area-inset-top))]`), cu fundal alb pe toată lățimea, până
+    la notch — nu mai apar dungi cu conținutul care se derulează pe deasupra; pe desktop rămâne cardul
+    `sticky top-3`.
+  - bara de salvare: pe telefon e `fixed` pe toată lățimea, lipită direct deasupra barei de navigare
+    (înălțimea barei de navigare se citește din DOM cu `ResizeObserver`, pentru că etichetele se pot
+    rupe pe două rânduri); text + buton pe un singur rând, butonul „Salvează” `min-h-11`; secțiunea
+    are `pb-24` ca ultimul card să nu stea sub bară. Pe desktop rămâne cardul `sticky bottom-3`.
+  - back-link 44×44 (`h-11 w-11`), selectorul de locație și cel de durată `min-h-[44px]` pe telefon.
+- **Ce s-a schimbat (`DoctorDaysOffPicker.tsx`):**
+  - pe telefon zilele libere sunt un carousel orizontal cu snap (`flex snap-x snap-mandatory
+    overflow-x-auto`, scrollbar ascunsă): carduri `w-[30%]` (~105px la 390px) × `min-h-[104px]` —
+    3 vizibile + o parte din al 4-lea, ca indiciu de derulare; textul „lucrătoare”/„weekend” nu se mai
+    taie; pe desktop rămâne grila de 7 (130px × 82px, neschimbată).
+  - butoanele de perioadă și comutatorul Săptămână/Lună: 44×44 (`h-11 w-11` / `min-h-11`); inputul
+    „Motiv”, „Renunță” și „Salvează” din selector `min-h-11`.
+- **Fișiere:** `frontend/src/modules/doctor-schedules/DoctorSchedulePage.tsx`,
+  `frontend/src/modules/doctor-schedules/DoctorDaysOffPicker.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** local `tmp/src-backup-med-ux-114-20261219-133901.tar.gz` (DoctorSchedulePage + SCHIMBARI);
+  versiunea de dinainte a `DoctorDaysOffPicker.tsx` este în git HEAD `8093582`; pe server frontend
+  anterior `dist-next-20261219-113306` (și `dist-next-20261219-110920`); `dist` → `dist-next-20261219-114345`.
+- **Verificare (comandă → output):** `tsc --noEmit` → exit 0; `npm run build` → `built in 5.73s`;
+  public `index-CEP6C5pp.js`, `DoctorSchedulePage-Dk76q7uh.js`. Mobil pe prod (sesiune mockuită,
+  iframe 390×844, scrollbar ascunsă, ruta `/doctori/5/program`): rând `Luni` h=62, butoane `09:00`
+  86×44, `17:00` 86×44, `Săpt.` 82×44, ultima margine 361 (rând 21..370, `px-2` → 362) — umple rândul;
+  la 360px: 70×44 / 70×44 / 82×44, margine 330 < 339; antet `x=0, y=0, w=390, sticky, bg alb`; bara de
+  salvare `fixed` 694–759, bara de navigare 759–836 → lipite (gol 0); carousel: `scrollWidth 780 >
+  clientWidth 349`, carduri 105×104 cu `scroll-snap-align: start`; `scrollWidth 390 = clientWidth 390`
+  (fără overflow orizontal). Desktop (iframe 1280): rând `display: grid`, coloane `88px 223.85px
+  610.55px`, butoane 104/104/150 ×31; zile libere `display: grid`, 7 coloane 130px, card 131×82; bara
+  de salvare `sticky, bottom 12px`; antet `sticky, top 12px`.
+- **Neacoperit:** `env(safe-area-inset-top)` nu se poate măsura în browserul de test (desktop, env=0);
+  pe telefonul cu notch spațiul de sus rămâne `0.625rem + safe-area`.
+

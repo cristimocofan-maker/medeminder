@@ -397,7 +397,15 @@ export class AppointmentsService {
       user_id: authContext.user_id,
       doctor_id: requestDto.doctor_id,
       patient_id: requestDto.patient_id ?? null,
-      new_patient: requestDto.new_patient ?? null,
+      new_patient:
+        requestDto.new_patient === undefined || requestDto.new_patient === null
+          ? null
+          : {
+              cnp: requestDto.new_patient.cnp ?? "",
+              city: requestDto.new_patient.city,
+              patient_display_name: requestDto.new_patient.patient_display_name,
+              phone_number: requestDto.new_patient.phone_number,
+            },
       start_date_time: requestDto.start_date_time,
       end_date_time: requestDto.end_date_time,
       appointment_notes: requestDto.appointment_notes ?? null,

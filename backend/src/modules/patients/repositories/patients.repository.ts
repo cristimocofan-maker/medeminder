@@ -40,10 +40,10 @@ const buildPatientSearchParams = (
 };
 
 interface PersistedPatientDemographics {
-  birth_date: string;
-  cnp: string;
-  city: string;
-  sex: PatientSex;
+  birth_date: string | null;
+  cnp: string | null;
+  city: string | null;
+  sex: PatientSex | null;
 }
 
 /**

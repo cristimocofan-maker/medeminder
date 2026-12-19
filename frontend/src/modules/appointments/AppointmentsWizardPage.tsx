@@ -1376,6 +1376,11 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   }, [isConfirmVisible]);
 
   const canContinueFromSchedule = selectedSlot !== null;
+  // MED-UX-WIZ-018: CNP-ul nu e obligatoriu la programare (se poate completa la recepție,
+  // când pacientul ajunge în clinică); dacă totuși e scris, trebuie sa fie valid.
+  const cnpDraftValid =
+    newPatientDraft.cnp.trim() === "" ||
+    (derivedNewPatientDemographics !== null && !hasInvalidNewPatientCnp);
   const canSubmit =
     selectedDoctorId !== null &&
     selectedSlot !== null &&
@@ -1383,10 +1388,9 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     ((patientMode === "existing" && selectedPatientId !== null) ||
       (patientMode === "new" &&
         newPatientDraft.patient_display_name.trim() !== "" &&
-        newPatientDraft.cnp.trim() !== "" &&
         newPatientDraft.city.trim() !== "" &&
         newPatientDraft.phone_number.trim() !== "" &&
-        derivedNewPatientDemographics !== null &&
+        cnpDraftValid &&
         newPatientDuplicates.length === 0));
 
   /**
@@ -1414,14 +1418,6 @@ export const AppointmentsWizardPage = (): JSX.Element => {
       return "Scrie numele pacientului.";
     }
 
-    if (newPatientDraft.cnp.trim() === "") {
-      return "Scrie CNP-ul (13 cifre) — e câmpul obligatoriu care lipsește.";
-    }
-
-    if (derivedNewPatientDemographics === null) {
-      return "CNP-ul nu este valid (13 cifre, prima cifră 1-9).";
-    }
-
     if (newPatientDraft.phone_number.trim() === "") {
       return "Scrie telefonul pacientului.";
     }
@@ -1430,8 +1426,14 @@ export const AppointmentsWizardPage = (): JSX.Element => {
       return "Scrie orașul.";
     }
 
+    if (newPatientDraft.cnp.trim() !== "" && derivedNewPatientDemographics === null) {
+      return "CNP-ul nu este valid (13 cifre, prima cifră 1-9).";
+    }
+
     if (newPatientDuplicates.length > 0) {
-      return "Există deja un pacient cu acest CNP — folosește-l pe cel existent.";
+      return `Există deja un pacient cu ${
+        newPatientDuplicates[0].reason === "CNP" ? "acest CNP" : "acest număr de telefon"
+      } — folosește-l pe cel existent.`;
     }
 
     return null;
@@ -2054,7 +2056,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
 
                       <FloatField
                         error={hasInvalidNewPatientCnp ? "CNP invalid." : null}
-                        hint="13 cifre"
+                        hint="opțional · 13 cifre"
                         id="wizard-new-patient-cnp"
                         inputMode="numeric"
                         label="CNP"

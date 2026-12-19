@@ -151,8 +151,18 @@ export class AppointmentsValidator {
       );
     }
 
-    if (typeof draft.cnp !== "string" || !/^\d{13}$/.test(draft.cnp.trim())) {
-      throw new ValidationException("CNP-ul pacientului nou trebuie sa aiba 13 cifre.", "new_patient.cnp");
+    // MED-UX-WIZ-018: CNP-ul nu e obligatoriu la programare (se completeaza la recepție).
+    // Daca e trimis și nu e gol, trebuie sa aiba exact 13 cifre.
+    if (draft.cnp !== undefined && draft.cnp !== null) {
+      if (typeof draft.cnp !== "string") {
+        throw new ValidationException("CNP-ul pacientului nou trebuie sa aiba 13 cifre.", "new_patient.cnp");
+      }
+
+      const cnpTrim = draft.cnp.trim();
+
+      if (cnpTrim !== "" && !/^\d{13}$/.test(cnpTrim)) {
+        throw new ValidationException("CNP-ul pacientului nou trebuie sa aiba 13 cifre.", "new_patient.cnp");
+      }
     }
 
     if (typeof draft.city !== "string" || draft.city.trim() === "") {

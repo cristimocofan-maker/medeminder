@@ -3050,3 +3050,49 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   „Scrie CNP-ul (13 cifre)…” și butonul „Finalizează programarea”; după completarea CNP-ului
   butonul devine activ și deschide confirmarea.
 
+
+### 115. CNP-ul nu mai e obligatoriu la programare — doar la recepție (`MED-UX-WIZ-018`)
+
+- **Cererea utilizatorului (19.12.2026):** „cnp nu trebuie sa fii obligatoriu la programare, ci doar
+  cand ajunge la receptie”.
+- **Ce s-a schimbat — frontend (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - `canSubmit` nu mai cere `cnp !== ""` și datele derivate din CNP; cere doar ca CNP-ul **să fie
+    valid dacă e completat** (`cnpDraftValid`: gol → acceptat; completat → 13 cifre, dată și sex
+    valide); rămân obligatorii numele, telefonul și orașul;
+  - `missingForSubmit` nu mai cere CNP-ul; mesajul de duplicat spune motivul real (CNP sau număr de
+    telefon);
+  - câmpul CNP are acum indiciul „opțional · 13 cifre”.
+- **Ce s-a schimbat — backend:**
+  - `appointments/dto/appointments-create.request.dto.ts`: `AppointmentsNewPatientDto.cnp` devine
+    opțional (`cnp?: string | null`);
+  - `appointments/validators/appointments.validator.ts` (`validateNewPatientDraft`): CNP-ul gol sau
+    lipsă e acceptat; dacă e trimis și nu e gol, trebuie să aibă exact 13 cifre (aceeași regulă,
+    doar condiționată);
+  - `appointments/services/appointments.service.ts`: normalizează `new_patient.cnp ?? ""` la
+    payload-ul de booking;
+  - `appointments/services/appointment-booking.service.ts`: CNP gol → fără demografie derivată
+    (`sex`, `birth_date`, `cnp` = `null`), dar păstrează `city` și telefonul; CNP completat dar
+    invalid → aceeași eroare `new_patient.cnp`;
+  - `patients/repositories/patients.repository.ts`: `PersistedPatientDemographics` acceptă valori
+    `null` (aceeași cale ca pacientul creat din fluxul vocal, care oricum nu are CNP).
+- **Fișiere:** cele 5 fișiere de mai sus + `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`,
+  `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-018.tar.gz` (versiunile din git HEAD `fb806af`:
+  `tmp/AppointmentsWizardPage.pre-018.tsx`, `tmp/appointments.validator.pre-018.ts`,
+  `tmp/appointment-booking.service.pre-018.ts`); pe server, deploy-urile fac backup automat
+  (`/root/backups/backend-dist-*`).
+- **Verificare (comandă → output):**
+  - frontend: `tsc --noEmit -p tsconfig.json` → `FE TSC OK`; `npm run build` → „built in 5.43s”;
+  - backend: `tsc --noEmit -p tsconfig.json` → `BE TSC OK`; `tsc -p tsconfig.json` → `BE BUILD OK`;
+  - deploy: `frontend/dist -> dist-next-20261219-152131` (`index-joqNa5Da.js`),
+    `backend/dist -> TS=20261219-152132`;
+  - pe server: `modules/appointments/validators/appointments.validator.js` linia 128
+    `if (cnpTrim !== "" && !/^\d{13}$/.test(cnpTrim))`; `appointment-booking.service.js` linia 160
+    `const demographics = cnpTrim === "" ? null : derivePatientDemographicsFromCnp(cnpTrim)`;
+    `systemctl is-active medreminder-app` → `active`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/cereri` → „Programează” → pasul „Pacient” → fără CNP butonul „Finalizează programarea”
+  este activ → confirmare → programarea se creează cu pacient fără CNP (CNP-ul se poate completa
+  ulterior din fișa pacientului); cu CNP greșit (ex. 5 cifre) butonul rămâne inactiv cu mesajul
+  „CNP-ul nu este valid (13 cifre, prima cifră 1-9).”
+

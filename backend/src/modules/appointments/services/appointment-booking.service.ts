@@ -275,9 +275,11 @@ export class AppointmentBookingService {
       throw new ValidationException("Este necesar patient_id sau new_patient.", "patient_id");
     }
 
-    const demographics = derivePatientDemographicsFromCnp(input.new_patient.cnp);
+    // MED-UX-WIZ-018: CNP-ul este opțional la programare; dacă e completat, trebuie sa fie valid.
+    const cnpTrim = input.new_patient.cnp.trim();
+    const demographics = cnpTrim === "" ? null : derivePatientDemographicsFromCnp(cnpTrim);
 
-    if (demographics === null) {
+    if (cnpTrim !== "" && demographics === null) {
       throw new ValidationException("CNP-ul pacientului nou nu este valid.", "new_patient.cnp");
     }
 
@@ -285,12 +287,17 @@ export class AppointmentBookingService {
       input.clinic_id,
       {
         patient_display_name: input.new_patient.patient_display_name,
-        cnp: input.new_patient.cnp,
+        cnp: cnpTrim === "" ? null : cnpTrim,
         city: input.new_patient.city,
         phone_number: input.new_patient.phone_number,
         is_active: true,
       },
-      { ...demographics, city: input.new_patient.city.trim() },
+      {
+        birth_date: demographics?.birth_date ?? null,
+        cnp: demographics?.cnp ?? null,
+        city: input.new_patient.city.trim(),
+        sex: demographics?.sex ?? null,
+      },
     )) as PatientRepositoryRecord;
 
     return { patient_id: created.patient_id };

@@ -2,16 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines,
   BadgeCheck,
-  CalendarOff,
   CheckCircle2,
   Clock3,
   FileText,
   Headset,
   LoaderCircle,
-  Plus,
   RefreshCw,
   Stethoscope,
-  Trash2,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -19,8 +16,8 @@ import { useToast } from "../../shared/ui/toast-provider";
 import { useAuth } from "../../auth/auth-context";
 // MED-SLOT-011: intervalele ocupate din MedSoft, afisate ca randuri in agenda medicului.
 import { useMedsoftBusy } from "../appointments/use-medsoft-busy";
-// MED-SCHED-OFF-001: zilele libere / de concediu alese de medic (nu se fac programari).
-import { addDoctorDayOff, deleteDoctorDayOff, getDoctorDaysOff } from "../doctor-schedules/doctor-days-off.api";
+// MED-SCHED-OFF-002: zilele libere / de concediu — picker cu bifare multiplă (ca la reprogramare).
+import { DoctorDaysOffPicker } from "../doctor-schedules/DoctorDaysOffPicker";
 import { Avatar, FitText, GradientHeader } from "../../shared/ui/mobile-kit";
 import { PeriodNav, periodWindow, startOfDay } from "../../shared/ui/period-nav";
 import type { PeriodMode } from "../../shared/ui/period-nav";
@@ -135,57 +132,6 @@ export const DoctorWorkspacePage = (): JSX.Element => {
     void queryClient.invalidateQueries({ queryKey: ["reception-appointments"] });
     void queryClient.invalidateQueries({ queryKey: ["appointments"] });
   };
-
-  // MED-SCHED-OFF-001: medicul isi alege singur zilele libere / de concediu.
-  const todayLocalIso = useMemo(() => {
-    const now = new Date();
-
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  }, []);
-  const horizonEndIso = useMemo(() => {
-    const [an, luna, zi] = todayLocalIso.split("-").map(Number);
-    const end = new Date(an, luna - 1, zi);
-
-    end.setDate(end.getDate() + 180);
-
-    return `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
-  }, [todayLocalIso]);
-  const [dayOffDate, setDayOffDate] = useState("");
-  const [dayOffName, setDayOffName] = useState("Concediu");
-
-  const daysOffQuery = useQuery({
-    queryKey: ["doctor-days-off", doctorId, todayLocalIso, horizonEndIso],
-    queryFn: async () => getDoctorDaysOff(doctorId as number, todayLocalIso, horizonEndIso),
-    enabled: doctorId !== null,
-  });
-
-  const addDayOffMutation = useMutation({
-    mutationFn: async () =>
-      addDoctorDayOff({
-        doctor_id: doctorId as number,
-        day_date: dayOffDate,
-        name: dayOffName.trim() === "" ? "Concediu" : dayOffName.trim(),
-      }),
-    onSuccess: async () => {
-      setDayOffDate("");
-      await queryClient.invalidateQueries({ queryKey: ["doctor-days-off", doctorId] });
-      showToast({
-        variant: "success",
-        title: "Zi liberă adăugată",
-        description: "În ziua aceea nu se mai fac programări (nici la agentul vocal).",
-      });
-    },
-    onError: () => showToast({ variant: "error", title: "Nu am putut adăuga ziua liberă" }),
-  });
-
-  const deleteDayOffMutation = useMutation({
-    mutationFn: async (dayDate: string) => deleteDoctorDayOff(doctorId as number, dayDate),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["doctor-days-off", doctorId] });
-      showToast({ variant: "success", title: "Zi liberă ștearsă" });
-    },
-    onError: () => showToast({ variant: "error", title: "Nu am putut șterge ziua liberă" }),
-  });
 
   const checkInMutation = useMutation({
     mutationFn: async (appointmentId: number) => checkInAppointment(appointmentId),
@@ -665,76 +611,8 @@ export const DoctorWorkspacePage = (): JSX.Element => {
       </div>
 
       {doctorId === null ? null : (
-        <div className="mx-4 mt-4 rounded-[20px] border border-cloud/70 bg-white p-3 lg:mx-6">
-          <div className="flex items-center gap-2">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-vteal-100 text-vteal-700">
-              <CalendarOff className="h-4 w-4" strokeWidth={2} />
-            </span>
-            <div>
-              <p className="text-[15px] font-medium text-ink">Zile libere / concediu</p>
-              <p className="text-[14px] font-normal text-subdued">
-                Zilele alese nu mai apar la programări (nici la agentul vocal).
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-2.5 flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-[14px] font-normal text-subdued">
-              Data
-              <input
-                className="input-base w-auto rounded-2xl px-3 py-1.5"
-                onChange={(event) => setDayOffDate(event.target.value)}
-                type="date"
-                value={dayOffDate}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[14px] font-normal text-subdued">
-              Motiv
-              <input
-                className="input-base w-auto min-w-[130px] rounded-2xl px-3 py-1.5"
-                onChange={(event) => setDayOffName(event.target.value)}
-                placeholder="Concediu"
-                type="text"
-                value={dayOffName}
-              />
-            </label>
-            <button
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-vteal-800 px-3.5 py-1.5 text-[14px] font-normal text-white disabled:opacity-60"
-              disabled={dayOffDate === "" || addDayOffMutation.isPending}
-              onClick={() => addDayOffMutation.mutate()}
-              type="button"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
-              {addDayOffMutation.isPending ? "Se adaugă..." : "Adaugă"}
-            </button>
-          </div>
-
-          {(daysOffQuery.data?.days.length ?? 0) === 0 ? (
-            <p className="mt-2.5 text-[14px] font-normal text-subdued">
-              Nu există zile libere în următoarele 180 de zile.
-            </p>
-          ) : (
-            <ul className="mt-2.5 flex flex-wrap gap-1.5">
-              {(daysOffQuery.data?.days ?? []).map((zi) => (
-                <li
-                  className="inline-flex items-center gap-1.5 rounded-full border border-cloud bg-app px-2.5 py-1 text-[14px] font-normal text-vteal-900"
-                  key={zi.day_date}
-                >
-                  <span className="font-medium tabular-nums">{zi.day_date.split("-").reverse().join(".")}</span>
-                  <span className="text-subdued">· {zi.name}</span>
-                  <button
-                    aria-label={`Șterge ziua liberă ${zi.day_date}`}
-                    className="grid h-6 w-6 place-items-center rounded-full text-subdued transition hover:bg-white hover:text-danger"
-                    disabled={deleteDayOffMutation.isPending}
-                    onClick={() => deleteDayOffMutation.mutate(zi.day_date)}
-                    type="button"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+        <div className="mx-4 mt-4 lg:mx-6">
+          <DoctorDaysOffPicker doctorId={doctorId} />
         </div>
       )}
 

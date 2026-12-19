@@ -1527,3 +1527,31 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** comportamentul de scroll în listă nu a fost testat automat în browser (necesită
   sesiune); verificat prin citirea codului: `inchideLaDerulare` ignoră evenimentele al căror target
   este în `listRef`.
+
+### 74. Zile libere / concediu: picker cu bifare multiplă, în stilul grilei de reprogramare (`MED-SCHED-OFF-002`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026 — „LA SELECTORUL DE CONCEDIU NU TREBUIE SA
+  ALEG CATE O ZI VREAU UN PICKER UNDE SA POT BIFA MAI MULTE ZILE O DATA”, „SA ARATA CA CEL DE LA
+  REPROGRAMARE PACIENT”.
+- **Ce am schimbat:**
+  - component nou `frontend/src/modules/doctor-schedules/DoctorDaysOffPicker.tsx` — grilă de 7
+    coloane ca `patients/components/ScheduleGrid.tsx` (aceleași stiluri: `border-[#E3E5DE]`, ziua
+    selectată `border-primary bg-primary text-white`), navigare pe perioadă (‹ ›), comutator
+    Săptămână / Lună; celulele arată `liber` / `concediu` / `se scoate` / `închisă` (sărbătoare
+    legală sau zi închisă de clinică, din `/non-working-days`); se pot bifa mai multe zile (set
+    local), iar „Salvează” trimite diferența: `POST /doctor-days-off` pentru zilele adăugate +
+    `DELETE /doctor-days-off/:doctorId/:day_date` pentru cele scoase; „Renunță” revine la selecția
+    salvată; câmp „Motiv” (implicit „Concediu”).
+  - folosit în două locuri: `DoctorSchedulePage` (`/doctori/:id/program`) și `DoctorWorkspacePage`
+    (`/zona-medicului`); vechiul câmp de dată unică + lista de chip-uri au fost scoase.
+- **Fișiere:** `frontend/src/modules/doctor-schedules/DoctorDaysOffPicker.tsx` (nou),
+  `frontend/src/modules/doctor-schedules/DoctorSchedulePage.tsx`,
+  `frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** frontend vechi pe disc: `frontend/dist-next-20261219-091311`;
+  `dist` → `dist-next-20261219-092111`.
+- **Verificare (comandă → output):** `tsc --noEmit` fără erori; `npm run build` → `built in 5.49s`;
+  public `https://med.agentok.ro/` → `assets/index-BYiVIGLr.js`; chunk nou
+  `DoctorDaysOffPicker-BuNOqLGq.js` → 200, conține „Bifează zilele”, „concediu”, „se scoate”,
+  „închisă”, „Săptămână”, „Lună”, „Renunță”, „Salvează”.
+- **Neacoperit:** salvarea efectivă din picker nu a fost apăsată pe producție (ar scrie în
+  `doctor_days_off`); fluxul folosește aceleași endpoint-uri deja verificate pentru validare.

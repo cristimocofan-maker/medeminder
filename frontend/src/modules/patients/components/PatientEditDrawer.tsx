@@ -118,6 +118,7 @@ export const PatientEditDrawer = ({
             error={errors.patient_display_name?.message ?? null}
             id="patient_display_name"
             label="Nume pacient"
+            required
             {...registerPatientDisplayName}
           />
           <FloatInput
@@ -127,12 +128,14 @@ export const PatientEditDrawer = ({
             inputMode="numeric"
             label="CNP"
             maxLength={13}
+            required
             {...registerCnp}
           />
           <FloatInput
             error={errors.phone_number?.message ?? null}
             id="phone_number"
             label="Telefon"
+            required
             {...registerPhoneNumber}
           />
           <FloatInput
@@ -146,6 +149,7 @@ export const PatientEditDrawer = ({
             error={errors.city?.message ?? null}
             id="city"
             label="Oraș"
+            required
             {...registerCity}
           />
           <FieldShell error={errors.is_active?.message} htmlFor="is_active" label="Status pacient" required>

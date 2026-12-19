@@ -3398,3 +3398,23 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/cereri` → „Programează” pe o cerere cu `+40…` → pasul „Pacient” arată telefonul
   `07xxxxxxxx` în formular și caută pacienții după numărul local.
 
+
+### 127. Cîmpurile obligatorii au asterisc roșu în etichetă (`MED-UX-060`)
+
+- **Cererea utilizatorului (19.12.2026):** „în ecranul ăsta nu știi că orașul e obligatoriu”.
+- **Ce s-a schimbat:**
+  - `frontend/src/shared/ui/float-field.tsx`: prop nou **`required`** pe `FloatField`, `FloatInput`,
+    `FloatTextarea` — după eticheta de pe bordura de sus apare un `*` roșu (`text-rose-600`);
+  - `AppointmentsWizardPage.tsx`: „Nume pacient *”, „Telefon *”, „Oraș *” marcate obligatorii;
+    „CNP” rămîne fără asterisc (are indiciul „opțional · 13 cifre”);
+  - `PatientEditDrawer.tsx`: marcate ca înainte — „Nume pacient *”, „CNP *”, „Telefon *”, „Oraș *”
+    („Email” opțional).
+- **Fișiere:** `frontend/src/shared/ui/float-field.tsx`,
+  `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`,
+  `frontend/src/modules/patients/components/PatientEditDrawer.tsx`, `docs/SCHIMBARI.md`.
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.73s”; deploy `frontend/dist -> dist-next-20261219-155041` (`index-Cu6OXIz7.js`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: pasul „Pacient” — „Oraș *”, „Nume pacient *”, „Telefon *” cu asterisc roșu; „CNP” fără
+  asterisc.
+

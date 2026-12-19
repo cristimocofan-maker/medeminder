@@ -1995,6 +1995,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                         className="sm:col-span-2"
                         id="wizard-new-patient-name"
                         label="Nume pacient"
+                        required
                         onChange={(value) =>
                           setNewPatientDraft((currentValue) => ({ ...currentValue, patient_display_name: value }))
                         }
@@ -2023,6 +2024,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                         id="wizard-new-patient-phone"
                         inputMode="tel"
                         label="Telefon"
+                        required
                         onChange={(value) =>
                           setNewPatientDraft((currentValue) => ({ ...currentValue, phone_number: value }))
                         }
@@ -2034,6 +2036,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                         className="sm:col-span-2"
                         id="wizard-new-patient-city"
                         label="Oraș"
+                        required
                         onChange={(value) => setNewPatientDraft((currentValue) => ({ ...currentValue, city: value }))}
                         value={newPatientDraft.city}
                       />

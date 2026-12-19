@@ -27,6 +27,8 @@ export interface FloatFieldProps {
   name?: string;
   onFocus?: () => void;
   onBlur?: () => void;
+  /** MED-UX-060: asterisc roșu după etichetă — cîmp obligatoriu. */
+  required?: boolean;
   type?: string;
   className?: string;
 }
@@ -68,6 +70,7 @@ export const FloatField = ({
   onFocus,
   onBlur,
   type = "text",
+  required = false,
   className = "",
 }: FloatFieldProps): JSX.Element => {
   const [focused, setFocused] = useState(false);
@@ -77,6 +80,7 @@ export const FloatField = ({
       <div className={`${baseFieldClass} ${stateClass(error !== null, focused)} ${disabled ? "opacity-60" : ""}`}>
         <label className={labelOnBorderClass} htmlFor={id}>
           {label}
+          {required ? <span className="text-rose-600"> *</span> : null}
         </label>
 
         {hint === undefined ? null : <span className={hintOnBorderClass}>{hint}</span>}
@@ -127,6 +131,8 @@ export interface FloatInputProps extends Omit<
   inputClassName?: string;
   /** Element în dreapta cîmpului (ex. butonul „ochi” de la parolă). */
   rightSlot?: ReactNode;
+  /** MED-UX-060: asterisc roșu după etichetă — cîmp obligatoriu. */
+  required?: boolean;
 }
 
 /**
@@ -144,6 +150,7 @@ export const FloatInput = forwardRef<HTMLInputElement, FloatInputProps>(
       wrapperClassName = "",
       inputClassName = "",
       rightSlot,
+      required = false,
       onChange,
       onFocus,
       onBlur,
@@ -163,6 +170,7 @@ export const FloatInput = forwardRef<HTMLInputElement, FloatInputProps>(
         >
           <label className={labelOnBorderClass} htmlFor={id}>
             {label}
+            {required ? <span className="text-rose-600"> *</span> : null}
           </label>
 
           {hint === undefined ? null : <span className={hintOnBorderClass}>{hint}</span>}
@@ -210,6 +218,8 @@ export interface FloatTextareaProps extends Omit<
   id: string;
   label: string;
   error?: string | null;
+  /** MED-UX-060: asterisc roșu după etichetă — cîmp obligatoriu. */
+  required?: boolean;
   wrapperClassName?: string;
   textareaClassName?: string;
 }
@@ -224,6 +234,7 @@ export const FloatTextarea = forwardRef<HTMLTextAreaElement, FloatTextareaProps>
       id,
       label,
       error = null,
+      required = false,
       wrapperClassName = "",
       textareaClassName = "",
       onChange,
@@ -245,6 +256,7 @@ export const FloatTextarea = forwardRef<HTMLTextAreaElement, FloatTextareaProps>
         >
           <label className={labelOnBorderClass} htmlFor={id}>
             {label}
+            {required ? <span className="text-rose-600"> *</span> : null}
           </label>
 
           <textarea

@@ -6,6 +6,8 @@ import { useNavigate } from "react-router-dom";
 import { AxiosError } from "axios";
 import { getVoiceRequestById, listVoiceRequests, updateVoiceRequestStatus } from "./voice-requests.api";
 import type { VoiceRequestDetails, VoiceRequestListItem, VoiceRequestTargetStatus } from "./voice-requests.types";
+// MED-UX-WIZ-016: pre-completarea cererii se pastreaza si in sesiune, nu doar in URL.
+import { saveWizardPrefill } from "../appointments/wizard-prefill";
 
 const pageSize = 20;
 
@@ -711,6 +713,19 @@ export const VoiceRequestsPanel = ({
     if (item.caller_name.trim() !== "") {
       params.set("name", item.caller_name.trim());
     }
+
+    // MED-UX-WIZ-016: aceleasi date se salveaza si in sesiune — daca pagina se reincarca
+    // (ex. reincarcarea automata dupa un deploy) si URL-ul rămîne fara parametri,
+    // wizardul pre-completeaza pacientul din cerere de aici.
+    saveWizardPrefill({
+      doctorId: item.requested_doctor_id ?? null,
+      end: item.preferred_to ?? "",
+      locationId: item.location_id ?? null,
+      name: item.caller_name.trim(),
+      patientId: null,
+      phone: item.caller_phone.trim(),
+      start: item.preferred_from ?? "",
+    });
 
     const interogare = params.toString();
 

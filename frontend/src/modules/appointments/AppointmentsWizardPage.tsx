@@ -17,6 +17,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient } from "../../api/client";
+// MED-UX-WIZ-016: pre-completarea cererii pastrata in sesiune (rezerva cand URL-ul nu are parametri).
+import { clearWizardPrefill, readWizardPrefill, type WizardPrefill } from "./wizard-prefill";
 import { FloatField } from "../../shared/ui/float-field";
 import { useToast } from "../../shared/ui/toast-provider";
 import type { ApiSuccessResponse, PaginatedResponse } from "../../shared/types/api";
@@ -491,15 +493,45 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   const [isSuccessStateVisible, setIsSuccessStateVisible] = useState(false);
   const [isConfirmVisible, setIsConfirmVisible] = useState(false);
   const toastIdRef = useRef<string | null>(null);
-  const prefillDoctorId = parseNumericParam(searchParams.get("doctor_id"));
-  const prefillPatientId = parseNumericParam(searchParams.get("patient_id"));
+  const wizardQuery = searchParams.toString();
+  const prefillDinUrl = useMemo(() => {
+    const params = new URLSearchParams(wizardQuery);
+
+    return {
+      doctorId: parseNumericParam(params.get("doctor_id")),
+      patientId: parseNumericParam(params.get("patient_id")),
+      locationId: parseNumericParam(params.get("location_id")),
+      start: params.get("start")?.trim() ?? "",
+      end: params.get("end")?.trim() ?? "",
+      phone: params.get("phone")?.trim() ?? "",
+      name: params.get("name")?.trim() ?? "",
+    };
+  }, [wizardQuery]);
+  const urlArePrefill =
+    prefillDinUrl.doctorId !== null ||
+    prefillDinUrl.patientId !== null ||
+    prefillDinUrl.locationId !== null ||
+    prefillDinUrl.start !== "" ||
+    prefillDinUrl.end !== "" ||
+    prefillDinUrl.phone !== "" ||
+    prefillDinUrl.name !== "";
+  // MED-UX-WIZ-016: daca URL-ul a ajuns fara parametri (pagina s-a reincarcat / a fost
+  // redeschisa, ex. reincarcarea automata dupa deploy), pre-completarea cererii se ia din
+  // sesiune (a fost salvata la apasarea „Programează” din /cereri).
+  const [prefillStocat] = useState<WizardPrefill | null>(() => readWizardPrefill());
+  const prefill = urlArePrefill || prefillStocat === null ? prefillDinUrl : prefillStocat;
+  useEffect(() => {
+    clearWizardPrefill();
+  }, []);
+  const prefillDoctorId = prefill.doctorId;
+  const prefillPatientId = prefill.patientId;
   // MED-UX-WIZ-002: orasul/locatia identificata in cerere — wizardul pornește filtrat pe ea.
-  const prefillLocationId = parseNumericParam(searchParams.get("location_id"));
-  const prefillStart = searchParams.get("start")?.trim() ?? "";
-  const prefillEnd = searchParams.get("end")?.trim() ?? "";
+  const prefillLocationId = prefill.locationId;
+  const prefillStart = prefill.start;
+  const prefillEnd = prefill.end;
   // MED-UX-WIZ-001: din /cereri vin și numele și telefonul pacientului, ca sa nu fie tastate.
-  const prefillPhone = searchParams.get("phone")?.trim() ?? "";
-  const prefillName = searchParams.get("name")?.trim() ?? "";
+  const prefillPhone = prefill.phone;
+  const prefillName = prefill.name;
   // MED-UX-WIZ-015: venind din /cereri, aproape sigur este un pacient nou — formularul lui merge primul.
   const sosesteDinCerere = prefillPhone !== "" || prefillName !== "";
   const today = getStartOfDay(new Date());
@@ -1815,7 +1847,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                 <BackButton label="Înapoi la oră" onClick={() => setCurrentStep("schedule")} />
                 <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
                   <div
-                    className={`${sosesteDinCerere && patientMode === "new" ? "order-1 lg:order-2" : "order-1 lg:order-2"} min-w-0 rounded-2xl p-3 lg:order-2 ${patientMode === "existing" ? "bg-[#F2F7F6]" : ""}`}
+                    className={`${sosesteDinCerere && patientMode === "new" ? "order-2" : "order-1"} min-w-0 rounded-2xl p-3 lg:order-2 ${patientMode === "existing" ? "bg-[#F2F7F6]" : ""}`}
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <p className="text-[14px] font-normal uppercase tracking-[0.18em] text-slate-600">

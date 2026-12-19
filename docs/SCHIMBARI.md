@@ -2972,3 +2972,49 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/cereri` → „Programează” → pasul „Pacient” → formularul „Pacient nou” primul, cu nume,
   telefon și oraș completate; butonul „+ Adaugă pacient” în dreapta sus a listei.
 
+
+### 113. Wizardul ajungea la pasul „Pacient” fără datele cererii (`MED-UX-WIZ-016`)
+
+- **Ce s-a constatat (19.12.2026, 15:05–15:06):** utilizatorul (iPhone Safari) a ajuns pe
+  `/programari/nou_1` cu formularul „Pacient nou” **gol** (captură: „Nume pacient”, „Telefon”,
+  „Oraș” goale).
+- **Sursa constatării (read-only):**
+  - `voice_requests` (PostgreSQL, `SELECT voice_request_id, caller_name, caller_phone … ORDER BY
+    voice_request_id DESC LIMIT 8`) → cererile recente **au** datele: `256 | Militaru Mihai |
+    +40771567803`, `255 | Militaru Mihai | +40744750998`, `254 | Marius Ciuciu | +40765336227`;
+  - `/var/log/nginx/access.log` (format implicit, `$request` include query-ul): toate cererile de
+    document pentru wizard sunt `"GET /programari/nou_1 HTTP/1.1"` — **fără parametri**
+    (ex. `15:05:47` și `15:06:41`, referer `/zona-medicului`), iar refererul apelurilor API din
+    pagină este `https://med.agentok.ro/programari/nou_1` (tot fără query). Deci pre-completarea
+    nu ajungea în URL, nu era o problemă de citire a parametrilor (bundle-ul live
+    `AppointmentsWizardPage-BgfHK2Y0.js` conținea `get("phone")`/`get("name")` și efectul de
+    completare).
+- **Ce s-a schimbat:**
+  - fișier nou `frontend/src/modules/appointments/wizard-prefill.ts`:
+    `saveWizardPrefill` / `readWizardPrefill` / `clearWizardPrefill` pe
+    `sessionStorage["medreminder.wizard-prefill"]`, cu valabilitate 30 min;
+  - `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx` — `scheduleRequest` salvează
+    aceleași date (medic, locație, interval, telefon, nume) în sesiune **înainte** de navigare;
+  - `frontend/src/modules/appointments/AppointmentsWizardPage.tsx` — wizardul citește parametrii
+    din URL (comportamentul de dinainte); **dacă URL-ul nu are niciun parametru de pre-completare**,
+    folosește datele din sesiune, apoi șterge cheia (o singură folosire — „Programare nouă” pornită
+    ulterior nu moștenește o cerere veche);
+  - corectată ordinea pe mobil: când se vine din cerere și modul este „Pacient nou”, panoul
+    „Pacient existent” are `order-2` (era `order-1` în ambele cazuri, deci lista de pacienți
+    apărea prima pe telefon).
+- **Fișiere:** `frontend/src/modules/appointments/wizard-prefill.ts` (nou),
+  `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`,
+  `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-016.tar.gz` (`tmp/AppointmentsWizardPage.pre-016.tsx` și
+  `tmp/VoiceRequestsPanel.pre-016.tsx` din git HEAD `eff62f6`); frontend anterior pe server:
+  `frontend/dist-next-20261219-150420`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.66s”;
+  - deploy: `frontend/dist -> dist-next-20261219-151410`;
+  - pe server: `ls | grep -E 'wizard-prefill|AppointmentsWizardPage|VoiceRequestsPage'` →
+    `AppointmentsWizardPage-CQ5OhKYl.js`, `VoiceRequestsPage-B1PVO5dk.js`,
+    `wizard-prefill-KyvZkM-Q.js` (cheia `medreminder.wizard-prefill` prezentă în toate trei).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/cereri` → „Programează” → pasul „Pacient” → nume, telefon și oraș completate, chiar
+  și după o reîncărcare a paginii (sau după ce wizardul se deschide fără parametri în URL).
+

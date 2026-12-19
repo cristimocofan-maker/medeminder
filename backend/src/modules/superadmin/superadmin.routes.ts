@@ -46,6 +46,15 @@ export const createSuperadminRouter = (
     SUPERADMIN_ROUTE_PATHS.messagingSmsTest,
     superadminController.testPlatformSms.bind(superadminController),
   );
+  // MED-SAAS-009: setarile tehnice ale clinicii, editate doar din platforma.
+  router.get(
+    SUPERADMIN_ROUTE_PATHS.clinicTechnicalSettings,
+    superadminController.getClinicTechnicalSettings.bind(superadminController),
+  );
+  router.patch(
+    SUPERADMIN_ROUTE_PATHS.clinicTechnicalSettings,
+    superadminController.updateClinicTechnicalSettings.bind(superadminController),
+  );
   router.get(
     SUPERADMIN_ROUTE_PATHS.clinicSmsGateway,
     superadminController.getClinicSmsGateway.bind(superadminController),

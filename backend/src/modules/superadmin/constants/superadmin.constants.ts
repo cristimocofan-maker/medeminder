@@ -5,6 +5,8 @@ export const SUPERADMIN_ROUTE_PATHS = {
   clinics: "/clinics",
   clinicById: "/clinics/:clinicId",
   clinicVoiceAgent: "/clinics/:clinicId/voice-agent",
+  /** MED-SAAS-009: setarile tehnice ale clinicii (fus orar, canal implicit, memento, revenire). */
+  clinicTechnicalSettings: "/clinics/:clinicId/settings",
   /** MED-SAAS-003: gateway-ul SMS al clinicii (credentiale + test de trimitere). */
   clinicSmsGateway: "/clinics/:clinicId/sms-gateway",
   clinicSmsGatewayTest: "/clinics/:clinicId/sms-gateway/test",

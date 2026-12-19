@@ -1895,3 +1895,61 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** nu am anulat o programare activă din UI (ar fi trimis SMS real pacientului); de
   confirmat cu o programare de test. Anularea unei vizite deja încasate/finalizate rămâne refuzată de
   backend (`409 APPOINTMENT_ALREADY_FINALIZED`), iar butonul nu apare în acest caz.
+
+### 85. Fără informații tehnice în aplicația clinicii: `/setari/clinica` doar cu date de clinică; setările tehnice se fac din Platformă (`MED-SAAS-009`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026: „nici pe mod medic nici pe mod manager nu
+  trebuie sa aiba acces la nici o informatie tehnica orice informatie tehnica este afisata doar in
+  https://med.agentok.ro/platforma/ daca e cazul pt clinica respectiva”, „exemplu aici nu trebuie sa
+  aiba decat date clinica https://med.agentok.ro/setari/clinica”, „orice setare tehnica se face din
+  Platforma pe clinica respectiva”.
+- **Ce am scos din aplicația clinicii (frontend):**
+  - `ClinicSettingsPage.tsx` (`/setari/clinica`): rămân doar `ClinicProfileCard` (Date clinică: nume,
+    denumire legală, CUI, adresă, telefon, email, website, regim TVA) și `ClinicLogoCard`. Au fost
+    scoase formularul tehnic (`timezone`, `default_channel_type`, `appointment_reminder_hours_before`,
+    `follow_up_delay_days`), panoul „Detalii încărcate din API” (created_at/updated_at, nota `clinic_id`)
+    și textele despre „endpointul real / câmpurile expuse de backend”.
+  - `MessageDetailsPage.tsx`, `MessagesPage.tsx`: scos panoul „Detalii tehnice”, coloana „Mesaj tehnic”
+    (`error_details` al furnizorului) și coloana `appointment_id`; rămân conținutul mesajului și
+    statusul.
+  - `FollowUpDetailsPage.tsx`: scos panoul „Detalii tehnice” (ID-uri, `created_at/updated_at`,
+    `follow_up_notes` duplicat), eticheta `follow_up_status` → „Statusul revenirii”, scos textul
+    despre „enumul real al backend-ului”.
+  - `ResponseDetailsPage.tsx`: scos panoul „Detalii tehnice” și textul despre `response_id`/`message_id`;
+    titlul devine „Răspunsul pacientului”.
+  - `AppointmentsFormPage.tsx`, `PatientsFormPage.tsx`: toasturile SMS nu mai afișează
+    `provider_response` (răspunsul brut al furnizorului) — mesaje în limbaj simplu (trimis / eșuat /
+    în așteptare).
+- **Ce am adăugat pe Platformă (backend + frontend), pe clinica respectivă:**
+  - backend: `GET /superadmin/clinics/:clinicId/settings` și `PATCH .../settings` (superadmin) —
+    citesc/salvează cele patru coloane din `clinic_settings`; validare ca în
+    `clinic-settings.validator.ts` (timezone 1..100 caractere, canal WhatsApp/SMS/Email, memento 1..168
+    ore, revenire 0..365 zile); `UPSERT` pe `clinic_id`; normalizare canal pentru valorile vechi
+    (`sms` → `SMS`, văzut la clinica 4).
+  - frontend platformă: `ClinicTechnicalSettingsCard.tsx` („8. Setări tehnice ale clinicii”) în tabul
+    *Setări clinica* din `/platforma/clinici/:id`, cu `sa-panel` / `sa-input` / `Select`.
+- **Fișiere:** `frontend/src/modules/clinic-settings/ClinicSettingsPage.tsx`,
+  `frontend/src/modules/messages/{MessageDetailsPage.tsx,MessagesPage.tsx}`,
+  `frontend/src/modules/follow-ups/FollowUpDetailsPage.tsx`,
+  `frontend/src/modules/responses/ResponseDetailsPage.tsx`,
+  `frontend/src/modules/appointments/AppointmentsFormPage.tsx`,
+  `frontend/src/modules/patients/PatientsFormPage.tsx`,
+  `frontend/src/modules/superadmin/{ClinicTechnicalSettingsCard.tsx (nou),SuperAdminClinicPage.tsx,superadmin.api.ts,superadmin.types.ts}`,
+  `backend/src/modules/superadmin/{constants/superadmin.constants.ts,repositories/superadmin.queries.ts,repositories/superadmin.repository.ts,services/superadmin.service.ts,controllers/superadmin.controller.ts,superadmin.routes.ts,types/superadmin.types.ts}`,
+  `docs/SCHIMBARI.md`.
+- **Backup / deploy:** backend: `/root/backups/backend-dist-20261219-110920`; frontend anterior:
+  `frontend/dist-next-20261219-105711`; `dist` → `dist-next-20261219-110920`; servicii `active/active`.
+- **Verificare (comandă → output):** `tsc --noEmit` (frontend) fără erori; `tsc -p tsconfig.json`
+  (backend) fără erori; `npm run build` → `built in 5.54s`; public `index-BcbmY1gE.js`;
+  `ClinicSettingsPage-D25TY94n.js` (200): „Detalii tehnice” 0, `timezone` 0, „Date clinică” 1;
+  `MessageDetailsPage-CoCKeeL0.js`, `MessagesPage-CIImkXi2.js`, `FollowUpDetailsPage-BauRiA9N.js`,
+  `ResponseDetailsPage-CBSHhmDP.js` (200): „Detalii tehnice” 0, „Mesaj tehnic” 0;
+  `SuperAdminClinicPage-tWG_WsVB.js` (200): „Setări tehnice” 1, `timezone` 1.
+  Live (token superadmin, clinic 2): `GET /superadmin/clinics/2/settings` → 200 `{timezone:
+  "Europe/Bucharest", default_channel_type: "SMS", appointment_reminder_hours_before: 24,
+  follow_up_delay_days: 7}`; `PATCH` cu exact aceleași valori → 200 (se schimbă doar `updated_at`:
+  `2026-12-19T11:09:37.629Z`); `PATCH` cu `default_channel_type: "Telegram"` → 400 `VALIDATION_ERROR`.
+- **Rând atins:** `clinic_settings.clinic_id = 2` — doar `updated_at` (PATCH no-op, valori identice).
+- **Neacoperit:** nu am verificat vizual paginile într-o sesiune logată; mai rămân texte tehnice în
+  alte ecrane vechi (ex. „Verifică conexiunea cu backend-ul”, mesaje despre `/endpointuri` în listele
+  vechi) — de curățat într-o trecere separată dacă se dorește.

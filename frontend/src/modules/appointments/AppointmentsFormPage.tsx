@@ -3618,7 +3618,12 @@ export const AppointmentsFormPage = (): JSX.Element => {
                       : historyItem.status === "failed"
                         ? "SMS pacient eșuat"
                         : "SMS pacient în așteptare",
-                  description: historyItem.provider_response ?? "Mesajul a fost trimis prin gateway-ul configurat.",
+                  description:
+                    historyItem.status === "sent"
+                      ? "Mesajul a fost trimis pacientului."
+                      : historyItem.status === "failed"
+                        ? "Mesajul nu a putut fi trimis. Verifică numărul pacientului."
+                        : "Mesajul este în așteptare.",
                 });
 
                 return historyItem;

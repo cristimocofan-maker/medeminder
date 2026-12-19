@@ -11,6 +11,8 @@ import type {
   ClinicSmsGateway,
   ClinicSmsGatewayInput,
   ClinicSmsTestResult,
+  ClinicTechnicalSettings,
+  ClinicTechnicalSettingsInput,
   ClinicUser,
   ClinicVoiceAgentInput,
   PlatformSmsMessaging,
@@ -249,6 +251,30 @@ export const updateClinicVoiceAgent = async (
 ): Promise<SuperadminClinic> => {
   const response = await apiClient.put<ApiSuccessResponse<SuperadminClinic>>(
     `/superadmin/clinics/${clinicId}/voice-agent`,
+    payload,
+  );
+
+  return unwrap(response);
+};
+
+/**
+ * MED-SAAS-009: setarile tehnice ale clinicii (fus orar, canal implicit, memento, revenire).
+ * Se citesc si se salveaza exclusiv din platforma, pe clinica respectiva.
+ */
+export const getClinicTechnicalSettings = async (clinicId: number): Promise<ClinicTechnicalSettings> => {
+  const response = await apiClient.get<ApiSuccessResponse<ClinicTechnicalSettings>>(
+    `/superadmin/clinics/${clinicId}/settings`,
+  );
+
+  return unwrap(response);
+};
+
+export const updateClinicTechnicalSettings = async (
+  clinicId: number,
+  payload: ClinicTechnicalSettingsInput,
+): Promise<ClinicTechnicalSettings> => {
+  const response = await apiClient.patch<ApiSuccessResponse<ClinicTechnicalSettings>>(
+    `/superadmin/clinics/${clinicId}/settings`,
     payload,
   );
 

@@ -7,13 +7,6 @@ import { useToast } from "../../shared/ui/toast-provider";
 import type { ApiErrorResponse } from "../../shared/types/api";
 import { getMessageById, retryMessage } from "./messages.api";
 
-const formatDate = (value: string): string => {
-  return new Intl.DateTimeFormat("ro-RO", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-};
-
 export const MessageDetailsPage = (): JSX.Element => {
   const queryClient = useQueryClient();
   const { showToast, updateToast } = useToast();
@@ -85,7 +78,7 @@ export const MessageDetailsPage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <div className="flex items-center gap-3 text-primary">
           <LoaderCircle className="h-5 w-5 animate-spin" />
-          <span className="font-semibold">Încărcăm detaliile mesajului</span>
+          <span className="font-medium">Încărcăm detaliile mesajului</span>
         </div>
         <p className="mt-3">Preluăm datele reale din API.</p>
       </section>
@@ -100,7 +93,9 @@ export const MessageDetailsPage = (): JSX.Element => {
           <div>
             <span className="badge-soft">Mesaje</span>
             <h2 className="mt-4">Nu am putut deschide mesajul</h2>
-            <p className="mt-3">Mesajul poate lipsi din clinică sau nu mai este disponibil. Folosește lista pentru a continua.</p>
+            <p className="mt-3">
+              Mesajul poate lipsi din clinică sau nu mai este disponibil. Folosește lista pentru a continua.
+            </p>
           </div>
         </div>
 
@@ -126,17 +121,22 @@ export const MessageDetailsPage = (): JSX.Element => {
         <div>
           <span className="badge-soft">Detaliu mesaj</span>
           <h2 className="mt-4">Mesajul #{message.message_id}</h2>
-          <p className="mt-3">Relațiile sunt afișate exclusiv prin ID numeric intern. `appointment_id` rămâne numeric, fără lookup textual.</p>
+          <p className="mt-3 text-sm text-slate-500">Status: {message.message_status}</p>
         </div>
 
         <div className="flex flex-col gap-3 md:flex-row">
-          <button className="button-primary gap-2" disabled={retryMutation.isPending} onClick={() => {
-            if (!confirmMessageRetry()) {
-              return;
-            }
+          <button
+            className="button-primary gap-2"
+            disabled={retryMutation.isPending}
+            onClick={() => {
+              if (!confirmMessageRetry()) {
+                return;
+              }
 
-            retryMutation.mutate();
-          }} type="button">
+              retryMutation.mutate();
+            }}
+            type="button"
+          >
             <Send className="h-5 w-5" />
             {retryMutation.isPending ? "Retrimitem..." : "Retrimite mesajul"}
           </button>
@@ -152,10 +152,11 @@ export const MessageDetailsPage = (): JSX.Element => {
           <div className="flex items-start gap-3">
             <AlertCircle className="mt-0.5 h-5 w-5 flex-none" />
             <div>
-              <p className="font-semibold">Nu am putut retrimite mesajul</p>
+              <p className="font-medium">Nu am putut retrimite mesajul</p>
               <p className="mt-1 text-sm text-danger/90">
                 {retryMutation.error instanceof AxiosError
-                  ? ((retryMutation.error.response?.data as ApiErrorResponse | undefined)?.message ?? "Încearcă din nou.")
+                  ? ((retryMutation.error.response?.data as ApiErrorResponse | undefined)?.message ??
+                    "Încearcă din nou.")
                   : "Încearcă din nou."}
               </p>
             </div>
@@ -163,58 +164,22 @@ export const MessageDetailsPage = (): JSX.Element => {
         </div>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(300px,0.7fr)]">
+      <div className="grid grid-cols-1 gap-4">
         <article className="panel p-6 md:p-8">
-          <h3 className="text-xl font-semibold text-ink">Conținut</h3>
+          <h3 className="text-xl font-medium text-ink">Conținut</h3>
           <div className="mt-6 space-y-5">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.14em] text-slate-400">Subiect</p>
+              <p className="text-sm font-medium uppercase tracking-[0.14em] text-slate-400">Subiect</p>
               <p className="mt-2 text-base text-ink">{message.message_subject}</p>
             </div>
             <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.14em] text-slate-400">Mesaj</p>
+              <p className="text-sm font-medium uppercase tracking-[0.14em] text-slate-400">Mesaj</p>
               <div className="mt-2 rounded-3xl border border-slate-100 bg-slate-50 px-4 py-4 text-base leading-7 text-ink whitespace-pre-wrap">
                 {message.message_body}
               </div>
             </div>
           </div>
         </article>
-
-        <aside className="panel-subtle p-6 md:p-8">
-          <h3 className="text-xl font-semibold text-ink">Detalii tehnice</h3>
-          <dl className="mt-6 space-y-4 text-sm text-slate-600">
-            <div>
-              <dt className="font-semibold text-slate-500">message_id</dt>
-              <dd className="mt-1 text-base text-ink">{message.message_id}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">appointment_id</dt>
-              <dd className="mt-1 text-base text-ink">{message.appointment_id}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">Canal</dt>
-              <dd className="mt-1 text-base text-ink">{message.channel_type}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">Status</dt>
-              <dd className="mt-1 text-base text-ink">{message.message_status}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">Creat la</dt>
-              <dd className="mt-1 text-base text-ink">{formatDate(message.created_at)}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">Ultima actualizare</dt>
-              <dd className="mt-1 text-base text-ink">{formatDate(message.updated_at)}</dd>
-            </div>
-            {typeof message.error_details === "string" && message.error_details.trim() !== "" ? (
-              <div>
-                <dt className="font-semibold text-slate-500">Mesaj tehnic</dt>
-                <dd className="mt-1 text-base text-danger">{message.error_details}</dd>
-              </div>
-            ) : null}
-          </dl>
-        </aside>
       </div>
     </section>
   );

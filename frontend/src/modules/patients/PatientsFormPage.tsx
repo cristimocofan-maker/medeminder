@@ -654,7 +654,12 @@ export const PatientsFormPage = (): JSX.Element => {
           : historyItem.status === "failed"
             ? "SMS pacient eșuat"
             : "SMS pacient în așteptare",
-      description: historyItem.provider_response ?? "Mesajul a fost trimis prin gateway-ul configurat.",
+      description:
+        historyItem.status === "sent"
+          ? "Mesajul a fost trimis pacientului."
+          : historyItem.status === "failed"
+            ? "Mesajul nu a putut fi trimis. Verifică numărul pacientului."
+            : "Mesajul este în așteptare.",
     });
 
     return historyItem;
@@ -685,7 +690,12 @@ export const PatientsFormPage = (): JSX.Element => {
           : result.status === "failed"
             ? "Retrimiterea a eșuat"
             : "SMS retrimis și rămas în așteptare",
-      description: result.provider_response ?? "Mesajul a fost trimis din nou prin gateway-ul configurat.",
+      description:
+        result.status === "sent"
+          ? "Mesajul a fost trimis din nou pacientului."
+          : result.status === "failed"
+            ? "Mesajul nu a putut fi trimis. Verifică numărul pacientului."
+            : "Mesajul este în așteptare.",
     });
   };
 

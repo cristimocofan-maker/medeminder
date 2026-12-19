@@ -1,9 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Select } from "../../shared/ui/select";
 import { AxiosError } from "axios";
 import { AlertCircle, ArrowLeft, CheckCircle2, LoaderCircle, RefreshCw, Save } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { FOLLOW_UP_STATUS_VALUES, type FollowUpStatus } from "../../../../backend/src/shared/enums/follow-up-status.enum";
+import {
+  FOLLOW_UP_STATUS_VALUES,
+  type FollowUpStatus,
+} from "../../../../backend/src/shared/enums/follow-up-status.enum";
 import { confirmFollowUpStatusChange } from "../../shared/utils/confirm-actions";
 import { useToast } from "../../shared/ui/toast-provider";
 import type { ApiErrorResponse } from "../../shared/types/api";
@@ -11,8 +15,11 @@ import { getFollowUpById, updateFollowUpStatus } from "./follow-ups.api";
 
 const formatDate = (value: string): string => {
   return new Intl.DateTimeFormat("ro-RO", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   }).format(new Date(value));
 };
 
@@ -98,7 +105,7 @@ export const FollowUpDetailsPage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <div className="flex items-center gap-3 text-primary">
           <LoaderCircle className="h-5 w-5 animate-spin" />
-          <span className="font-semibold">Încărcăm detaliile revenirii</span>
+          <span className="font-medium">Încărcăm detaliile revenirii</span>
         </div>
         <p className="mt-3">Preluăm datele reale din API.</p>
       </section>
@@ -153,10 +160,11 @@ export const FollowUpDetailsPage = (): JSX.Element => {
           <div className="flex items-start gap-3">
             <AlertCircle className="mt-0.5 h-5 w-5 flex-none" />
             <div>
-              <p className="font-semibold">Nu am putut actualiza statusul</p>
+              <p className="font-medium">Nu am putut actualiza statusul</p>
               <p className="mt-1 text-sm text-danger/90">
                 {statusMutation.error instanceof AxiosError
-                  ? ((statusMutation.error.response?.data as ApiErrorResponse | undefined)?.message ?? "Încearcă din nou.")
+                  ? ((statusMutation.error.response?.data as ApiErrorResponse | undefined)?.message ??
+                    "Încearcă din nou.")
                   : "Încearcă din nou."}
               </p>
             </div>
@@ -164,75 +172,40 @@ export const FollowUpDetailsPage = (): JSX.Element => {
         </div>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(320px,0.7fr)]">
+      <div className="grid grid-cols-1 gap-4">
         <article className="panel p-6 md:p-8">
-          <h3 className="text-xl font-semibold text-ink">Actualizare status</h3>
+          <h3 className="text-xl font-medium text-ink">Actualizare status</h3>
           <div className="mt-6 space-y-5">
             <div>
-              <label className="mb-2 block text-base font-semibold text-ink" htmlFor="follow_up_status">
-                follow_up_status
+              <label className="mb-2 block text-base font-medium text-ink" htmlFor="follow_up_status">
+                Statusul revenirii
               </label>
-              <select
+              <Select
                 className="input-base"
                 id="follow_up_status"
-                onChange={(event) => setSelectedStatus(event.target.value as FollowUpStatus)}
+                onChange={(next) => setSelectedStatus(next as FollowUpStatus)}
+                options={FOLLOW_UP_STATUS_VALUES.map((status) => ({ value: status, label: status }))}
                 value={selectedStatus}
-              >
-                {FOLLOW_UP_STATUS_VALUES.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-2 text-sm text-slate-500">Valorile sunt preluate din enumul real al backend-ului și trimise către endpointul real de update status.</p>
+              />
             </div>
 
-            <button className="button-primary gap-2" disabled={statusMutation.isPending || selectedStatus === followUp.follow_up_status} onClick={() => {
-              if (!confirmFollowUpStatusChange()) {
-                return;
-              }
+            <button
+              className="button-primary gap-2"
+              disabled={statusMutation.isPending || selectedStatus === followUp.follow_up_status}
+              onClick={() => {
+                if (!confirmFollowUpStatusChange()) {
+                  return;
+                }
 
-              statusMutation.mutate();
-            }} type="button">
+                statusMutation.mutate();
+              }}
+              type="button"
+            >
               <Save className="h-5 w-5" />
               {statusMutation.isPending ? "Actualizăm..." : "Salvează statusul"}
             </button>
           </div>
         </article>
-
-        <aside className="panel-subtle p-6 md:p-8">
-          <h3 className="text-xl font-semibold text-ink">Detalii tehnice</h3>
-          <dl className="mt-6 space-y-4 text-sm text-slate-600">
-            <div>
-              <dt className="font-semibold text-slate-500">follow_up_id</dt>
-              <dd className="mt-1 text-base text-ink">{followUp.follow_up_id}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">appointment_id</dt>
-              <dd className="mt-1 text-base text-ink">{followUp.appointment_id}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">follow_up_status</dt>
-              <dd className="mt-1 text-base text-ink">{followUp.follow_up_status}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">scheduled_for</dt>
-              <dd className="mt-1 text-base text-ink">{formatDate(followUp.scheduled_for)}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">created_at</dt>
-              <dd className="mt-1 text-base text-ink">{formatDate(followUp.created_at)}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">updated_at</dt>
-              <dd className="mt-1 text-base text-ink">{formatDate(followUp.updated_at)}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">follow_up_notes</dt>
-              <dd className="mt-1 text-base text-ink whitespace-pre-wrap">{followUp.follow_up_notes?.trim() ? followUp.follow_up_notes : "-"}</dd>
-            </div>
-          </dl>
-        </aside>
       </div>
     </section>
   );

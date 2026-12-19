@@ -3378,3 +3378,23 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: pasul „Ora” — fără butonul „Continuă la pacient” și fără textul explicativ; un clic pe
   o oră sau pe „Alege primul slot liber” duce direct la „Pacient”.
 
+
+### 126. Telefonul din cerere ajunge în wizard în format local `07xxxxxxxx` (`MED-UX-WIZ-027`)
+
+- **Cererea utilizatorului (19.12.2026):** „la crearea programării după cerere, nu căuta în listă
+  după telefon cu +4, caută direct 07xxxxxxxx”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - funcție nouă `toLocalRoPhone`: `+40744750998` → `0744750998` (și `0040744750998` →
+    `0744750998`); alte formate rămîn neschimbate;
+  - pre-completarea din cerere folosește numărul local atît în căutarea pacienților, cît și în
+    formularul „Pacient nou” (deci pacientul creat se salvează cu `07xxxxxxxx`);
+  - potrivirea după telefon rămîne pe ultimele 9 cifre (`phoneMatchKey`), deci găsește pacientul
+    indiferent dacă în clinică e scris cu `+40` sau cu `0`.
+- **Backup:** `tmp/backup-med-ux-wiz-027.tar.gz` (`tmp/AppointmentsWizardPage.pre-027.tsx` din git
+  HEAD `a0790e7`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.66s”; deploy `frontend/dist -> dist-next-20261219-154921`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/cereri` → „Programează” pe o cerere cu `+40…` → pasul „Pacient” arată telefonul
+  `07xxxxxxxx` în formular și caută pacienții după numărul local.
+

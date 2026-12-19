@@ -336,6 +336,24 @@ const normalizePhone = (value: string): string => {
  */
 const phoneMatchKey = (value: string): string => normalizePhone(value).slice(-9);
 
+/**
+ * MED-UX-WIZ-027: telefonul din cerere vine ca „+407xxxxxxxx”; în clinică se scrie „07xxxxxxxx”.
+ * Conversia se face la pre-completarea din cerere, ca formularul să arate numărul local.
+ */
+const toLocalRoPhone = (value: string): string => {
+  const cifre = normalizePhone(value);
+
+  if (cifre.length === 11 && cifre.startsWith("40")) {
+    return `0${cifre.slice(2)}`;
+  }
+
+  if (cifre.length === 12 && cifre.startsWith("0040")) {
+    return `0${cifre.slice(4)}`;
+  }
+
+  return value.trim();
+};
+
 /** Initialele din numele pacientului, pentru randul de 1 pacient / rand. */
 const getPatientInitials = (value: string): string => {
   const parts = value
@@ -843,6 +861,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
 
   // MED-UX-WIZ-001: telefonul și numele din cerere se pun în căutare și în formularul de pacient
   // nou (daca nu exista deja în clinică), ca operatorul sa nu scrie nimic din tastatură.
+  // MED-UX-WIZ-027: telefonul se scrie în format local („07xxxxxxxx”), nu „+407xxxxxxxx”.
   useEffect(() => {
     if (prefillPhone === "" && prefillName === "") {
       return;
@@ -852,13 +871,15 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     // se caută automat după telefon. Lista rămîne la un clic („Caută în pacienții existenți”).
     setPatientListHidden(true);
 
-    if (prefillPhone !== "") {
-      setPatientSearchValue((curent) => (curent === "" ? prefillPhone : curent));
+    const telefonLocal = toLocalRoPhone(prefillPhone);
+
+    if (telefonLocal !== "") {
+      setPatientSearchValue((curent) => (curent === "" ? telefonLocal : curent));
     }
 
     setNewPatientDraft((draft) => ({
       ...draft,
-      phone_number: draft.phone_number === "" ? prefillPhone : draft.phone_number,
+      phone_number: draft.phone_number === "" ? telefonLocal : draft.phone_number,
       patient_display_name: draft.patient_display_name === "" ? prefillName : draft.patient_display_name,
     }));
   }, [prefillName, prefillPhone]);

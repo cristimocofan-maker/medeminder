@@ -2744,3 +2744,28 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
   telefon: `/programari/nou_1` → „Renunță” deasupra celor 3 taburi; specializările câte 4 pe rând.
 
+
+### 105. Wizard, lista de medici: buton „Alege” pe fiecare rând + text care spune ce se apasă (`MED-UX-WIZ-008`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „la medici ai putea sa pui niste butoane sa
+  fie mai sugestiv pe ce sa apese”. Rândul de medic era clickabil, dar singurul indiciu vizual era
+  o bifă discretă după selectare — nu se vedea ce trebuie apăsat.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - fiecare rând de medic are acum în dreapta un **buton-pastilă vizibil**: „Alege ›” (contur
+    primary, alb) pentru neselectat și „✓ Ales” (primary plin, alb) pentru cel selectat; coloana
+    din dreapta a crescut de la 68px la 92px;
+  - deasupra listei, o linie de ajutor: „Apasă «Alege» pe medicul dorit — se deschide programul
+    lui.”;
+  - comportamentul rămâne cel de la #99: apăsarea rândului alege medicul și deschide zona „Ora”.
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-008.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-008.tsx`
+  — versiunea din git HEAD `7f40749`); frontend anterior pe server:
+  `frontend/dist-next-20261219-144203`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.60s”;
+  - deploy: `frontend/dist -> dist-next-20261219-144408`; pe producție
+    `grep -rl 'se deschide programul lui' frontend/dist/assets/AppointmentsWizardPage-*.js` →
+    `assets/AppointmentsWizardPage-DagIu-e_.js`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/programari/nou_1` → lista de medici → butonul „Alege ›” pe fiecare rând.
+

@@ -1555,11 +1555,15 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                       </div>
                     ) : (
                       <>
-                        <div className="mt-4 grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_68px] items-center gap-2 px-4 pb-1 text-[14px] font-normal uppercase tracking-[0.1em] text-[#6E8189]">
+                        <div className="mt-4 grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_92px] items-center gap-2 px-4 pb-1 text-[14px] font-normal uppercase tracking-[0.1em] text-[#6E8189]">
                           <span>Medic</span>
                           <span>Specializare</span>
                           <span />
                         </div>
+                        {/* MED-UX-WIZ-008: butoanele „Alege” spun exact ce trebuie apăsat. */}
+                        <p className="px-4 pb-2 text-[13px] font-normal text-slate-500">
+                          Apasă „Alege” pe medicul dorit — se deschide programul lui.
+                        </p>
                         <div className="max-h-[360px] overflow-y-auto overflow-x-hidden rounded-3xl border border-slate-100">
                           {filteredDoctors.map((doctor) => {
                             const isSelected = selectedDoctorId === doctor.doctor_id;
@@ -1567,7 +1571,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                             return (
                               <button
                                 aria-pressed={isSelected}
-                                className={`grid w-full grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_68px] items-center gap-2 px-4 py-2.5 text-left transition ${isSelected ? "bg-primary/5 text-ink" : "text-slate-600 hover:bg-slate-50 hover:text-ink"}`}
+                                className={`grid w-full grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_92px] items-center gap-2 px-4 py-2.5 text-left transition ${isSelected ? "bg-primary/5 text-ink" : "text-slate-600 hover:bg-slate-50 hover:text-ink"}`}
                                 key={doctor.doctor_id}
                                 onClick={() => {
                                   if (isSelected) {
@@ -1604,15 +1608,16 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                                 </p>
                                 <span className="flex min-w-0 justify-end">
                                   {isSelected ? (
-                                    <>
-                                      <span className="hidden rounded-full bg-primary px-2.5 py-0.5 text-[14px] font-normal text-white sm:inline">
-                                        Selectat
-                                      </span>
-                                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white sm:hidden">
-                                        <Check aria-hidden="true" className="h-3.5 w-3.5" />
-                                      </span>
-                                    </>
-                                  ) : null}
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[13px] font-medium text-white">
+                                      <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                                      Ales
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-0.5 rounded-full border border-primary/30 bg-white px-2.5 py-1 text-[13px] font-medium text-primary">
+                                      Alege
+                                      <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+                                    </span>
+                                  )}
                                 </span>
                               </button>
                             );

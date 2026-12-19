@@ -198,13 +198,16 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
           const isSelected = selected.has(day.dateValue);
           const isSaved = savedDays.has(day.dateValue);
           const ziInchisaInClinica = nonWorkingCalendar.isClosed(day.dateValue, null);
+          const esteWeekend = day.date.getDay() === 0 || day.date.getDay() === 6;
           const textStare = isSelected
             ? "concediu"
             : isSaved
               ? "se scoate"
               : ziInchisaInClinica
                 ? "închisă"
-                : "liber";
+                : esteWeekend
+                  ? "weekend"
+                  : "lucrătoare";
 
           return (
             <button
@@ -216,7 +219,9 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
                     ? "border-[#B42318]/40 bg-[#FBE9EC] text-[#9B3B48]"
                     : ziInchisaInClinica
                       ? "border-[#C2410C]/60 bg-[#FFE8D2] text-[#7A3410]"
-                      : "border-[#E3E5DE] bg-white text-[#2B3438] hover:bg-[#F4F6F0]"
+                      : esteWeekend
+                        ? "border-[#E3E5DE] bg-[#F1F3ED] text-[#54666B] hover:bg-[#E9ECE5]"
+                        : "border-[#E3E5DE] bg-white text-[#2B3438] hover:bg-[#F4F6F0]"
               }`}
               key={day.dateValue}
               onClick={() => toggleDay(day.dateValue)}
@@ -257,14 +262,16 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
                 {day.monthLabel}
               </span>
               <span
-                className={`mt-0.5 block text-[11px] leading-3 ${
+                className={`mt-0.5 block truncate text-[11px] leading-3 ${
                   isSelected
                     ? "text-white/85"
                     : isSaved
                       ? "text-[#9B3B48]"
                       : ziInchisaInClinica
                         ? "font-medium text-[#7A3410]"
-                        : "text-[#0F4C5C]"
+                        : esteWeekend
+                          ? "text-[#54666B]"
+                          : "text-[#0F4C5C]"
                 }`}
               >
                 {textStare}

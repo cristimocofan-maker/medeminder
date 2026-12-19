@@ -1577,3 +1577,38 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   CSS `index-Dp9q4V8e.css` → 200, conține `FFE8D2`, `7A3410`, `C2410C`, `leading-3`, `px-0.5`.
 - **Neacoperit:** aspectul nu a fost privit într-o sesiune reală (fără login în browser);
   verificat prin clasele prezente în bundle-ul public și în CSS.
+
+### 76. Picker zile libere: „lucrătoare” în loc de „liber”, weekend evidențiat separat + calendarul 2027 verificat (`MED-UX-110`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026: „in cele lucratoare scrie lucratoare nu
+  liber” și „si verifica si calendarul pt 2027 sa aiba corect zilele lucraotare”.
+- **Ce am schimbat (doar UI, în `DoctorDaysOffPicker.tsx`):**
+  - textul stării pentru o zi normală: „liber” → „lucrătoare” (cu `truncate`, ca să nu iasă din
+    cardul mic);
+  - sâmbăta și duminica nu mai sunt etichetate „lucrătoare”, ci „weekend” (fundal `#F1F3ED`, text
+    `#54666B`, hover `#E9ECE5`) — weekendul nu e zi lucrătoare de drept; o zi de weekend rămâne
+    totuși bifabilă ca zi liberă/concediu;
+  - ordinea stărilor: `concediu` (bifată) → `se scoate` (salvată, debifată) → `închisă` (sărbătoare
+    legală / zi închisă de clinică) → `weekend` → `lucrătoare`.
+- **Verificare calendar 2027 (modulul de pe producție, `backend/dist/.../ro-legal-holidays.js`):**
+  17 sărbători legale — `2027-01-01 vin Anul Nou | 2027-01-02 sâm Anul Nou | 2027-01-06 mie
+  Boboteaza | 2027-01-07 joi Sfântul Ioan Botezătorul | 2027-01-24 dum Ziua Unirii Principatelor
+  Române | 2027-04-30 vin Vinerea Mare | 2027-05-01 sâm Ziua Muncii | 2027-05-02 dum Paștele ortodox |
+  2027-05-03 lun A doua zi de Paște | 2027-06-01 mar Ziua Copilului | 2027-06-20 dum Rusaliile |
+  2027-06-21 lun A doua zi de Rusalii | 2027-08-15 dum Adormirea Maicii Domnului | 2027-11-30 mar
+  Sfântul Andrei | 2027-12-01 mie Ziua Națională a României | 2027-12-25 sâm Crăciunul |
+  2027-12-26 dum Crăciunul`. Comparat cu lista națională 2027 de pe timeanddate.com
+  (`/holidays/romania/2027`) — **identică** (17/17; Paște ortodox 2 mai, Vinerea Mare 30 aprilie,
+  Rusaliile 20–21 iunie). Zile lucrătoare 2027: L–V = 261, din care 9 cad în sărbători legale
+  (1 ian, 6 ian, 7 ian, 30 apr, 3 mai, 1 iun, 21 iun, 30 nov, 1 dec) → **252 zile lucrătoare**,
+  104 zile de weekend.
+- **Fișiere:** `frontend/src/modules/doctor-schedules/DoctorDaysOffPicker.tsx`, `docs/SCHIMBARI.md`.
+- **Backup / deploy:** `dist` → `dist-next-20261219-092903` (anterior: `dist-next-20261219-092750`,
+  `dist-next-20261219-092512`).
+- **Verificare build/public:** `tsc --noEmit` fără erori; `npm run build` → `built in 5.73s`;
+  `https://med.agentok.ro/` → `assets/index-BeLcCXEY.js`; chunk `DoctorDaysOffPicker-C6KrvJEx.js`
+  → 200, conține `"weekend"`, „lucrătoare”, `F1F3ED`, `54666B`, `FFE8D2`, `7A3410`, „se scoate”,
+  „închisă”; CSS `index-C81i6cLv.css` → 200, conține `F1F3ED`, `54666B`, `E9ECE5`, `FFE8D2`.
+- **Neacoperit:** aspectul nu a fost privit într-o sesiune reală (fără login în browser);
+  intervalele din picker se opresc la azi + 365 zile (19.12.2027), deci 25–26.12.2027 nu sunt
+  vizibile în picker (sunt însă corecte în calculul de mai sus).

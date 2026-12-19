@@ -2769,3 +2769,36 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
   telefon: `/programari/nou_1` → lista de medici → butonul „Alege ›” pe fiecare rând.
 
+
+### 106. Zona „Ora” din wizard folosește exact date picker-ul de la reprogramare (`ScheduleGrid`, carduri pe zile) (`MED-UX-WIZ-009`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „date pickerul vreau sa fie exact ala care
+  apare la reprogramare. cu carduri”.
+- **Sursa componentei:** `frontend/src/modules/patients/components/ScheduleGrid.tsx` — folosită de
+  fila „Reprogramări” din fișa pacientului (`TabsSection.tsx:149`, `PatientReferralCard.tsx`): carduri
+  pe 7 coloane (zi scurtă, număr, lună, „N libere”/„ocupat”), navigare perioadă (‹ ›, Lună/Săptămână),
+  orele zilei alese (cele ocupate tăiate) și butonul „Alege primul slot liber”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - `<ScheduleGrid>` este randat acum în zona „Ora” cu datele wizardului
+    (`scheduleGridDays`: fiecare zi din `visibleAvailabilityDays` → `{dateValue, dateLabel, slots[]}`
+    cu `state: available | unavailable`);
+  - au fost scoase butoanele proprii „Săptămână/Lună”, „Anterior/Următor” și lista de zile cu
+    orele libere din #103 (componenta are propriile controale);
+  - „Alege primul slot liber” = prima zi cu locuri → `handleSelectSlot` (creează HOLD și trece la
+    pasul „Pacient”, ca orice alegere de oră);
+  - `selectedSlot` se dă la `ScheduleGrid` ca `{ start, end }` din `start_date_time`/`end_date_time`;
+  - `zileCuIntervale` (memoria din #103) a fost scoasă — nu mai era folosită.
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-009.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-009.tsx`
+  — versiunea din git HEAD `609abd9`); frontend anterior pe server:
+  `frontend/dist-next-20261219-144408`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.48s”;
+  - deploy: `frontend/dist -> dist-next-20261219-144732`;
+  - pe producție: componenta e în chunk-ul partajat `assets/ScheduleGrid-U7G8rNsF.js`
+    (`grep -rl 'Alege primul slot liber' assets/*.js`), iar
+    `grep -l 'ScheduleGrid' assets/AppointmentsWizardPage-*.js` → `AppointmentsWizardPage-QMyVKLY1.js`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`, deci nu am văzut
+  cardurile în DOM; de confirmat pe telefon: `/programari/nou_1` → zona „Ora” → aceleași carduri de
+  zile ca la Reprogramări (7 pe rând, „N libere”, orele zilei alese, „Alege primul slot liber”).
+

@@ -49,6 +49,8 @@ import {
 } from "./appointments.api";
 import type { AppointmentHold } from "./appointments.types";
 import { AppointmentServicesSelector } from "./components/AppointmentServicesSelector";
+// MED-UX-WIZ-009: acelasi date picker cu carduri ca la reprogramare.
+import { ScheduleGrid } from "../patients/components/ScheduleGrid";
 import type { AppointmentListItem } from "./appointments.types";
 
 const APPOINTMENT_FLOW_FONT_FAMILY =
@@ -1016,9 +1018,29 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     [availabilityDays],
   );
 
-  /** MED-UX-WIZ-006: doar zilele care AU intervale libere — restul nu se mai afiseaza. */
-  const zileCuIntervale = useMemo(
-    () => visibleAvailabilityDays.filter((day) => day.availableSlots.length > 0),
+  /**
+   * MED-UX-WIZ-009: zilele pentru `ScheduleGrid` (exact componenta din reprogramare):
+   * carduri pe 7 coloane cu numarul de locuri libere + orele zilei alese.
+   */
+  const scheduleGridDays = useMemo(
+    () =>
+      visibleAvailabilityDays.map((day) => {
+        const monthLabel = day.display.startsWith(day.dayNumber)
+          ? day.display.slice(day.dayNumber.length).trim()
+          : day.display;
+        const libere = new Set(day.availableSlots.map((slot) => slot.start));
+
+        return {
+          dateValue: day.value,
+          dateLabel: `${day.title} ${day.dayNumber} ${monthLabel}`.trim(),
+          slots: day.allSlots.map((slot) => ({
+            start: slot.start,
+            end: slot.end,
+            label: slot.label,
+            state: (libere.has(slot.start) ? "available" : "unavailable") as "available" | "unavailable",
+          })),
+        };
+      }),
     [visibleAvailabilityDays],
   );
 
@@ -1702,113 +1724,44 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                             </div>
                           </div>
                         ) : null}
-                        <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
-                          <div className="inline-flex w-full rounded-2xl bg-white p-1 sm:w-auto">
-                            <button
-                              className={`min-h-11 flex-1 rounded-2xl px-4 py-2 text-sm font-medium transition sm:flex-none ${availabilityViewMode === "week" ? "bg-primary text-white" : "text-slate-600 hover:bg-slate-50"}`}
-                              onClick={() => {
-                                setAvailabilityViewMode("week");
-                                setAvailabilityPeriodIndex(0);
-                              }}
-                              type="button"
-                            >
-                              Săptămână
-                            </button>
-                            <button
-                              className={`min-h-11 flex-1 rounded-2xl px-4 py-2 text-sm font-medium transition sm:flex-none ${availabilityViewMode === "month" ? "bg-primary text-white" : "text-slate-600 hover:bg-slate-50"}`}
-                              onClick={() => {
-                                setAvailabilityViewMode("month");
-                                setAvailabilityPeriodIndex(0);
-                              }}
-                              type="button"
-                            >
-                              Lună
-                            </button>
-                          </div>
+                        {/* MED-UX-WIZ-009: exact date picker-ul de la reprogramare (carduri pe zile). */}
+                        <ScheduleGrid
+                          days={scheduleGridDays}
+                          onPickFirstAvailable={() => {
+                            for (const day of visibleAvailabilityDays) {
+                              const slot = day.availableSlots[0];
 
-                          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between 2xl:justify-end">
-                            <span className="rounded-full bg-white px-3 py-1.5 text-center text-sm font-medium text-slate-700 sm:text-left">
-                              {availabilityPeriodLabel}
-                            </span>
-                            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-                              <button
-                                className="button-secondary min-h-11 justify-center gap-2 px-4 py-2"
-                                onClick={() => setAvailabilityPeriodIndex((currentValue) => currentValue - 1)}
-                                type="button"
-                              >
-                                <ChevronLeft className="h-4 w-4" />
-                                Anterior
-                              </button>
-                              <button
-                                className="button-primary min-h-11 justify-center gap-2 px-4 py-2"
-                                onClick={() => setAvailabilityPeriodIndex((currentValue) => currentValue + 1)}
-                                type="button"
-                              >
-                                Următor
-                                <ChevronRight className="h-4 w-4" />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
+                              if (slot !== undefined) {
+                                void handleSelectSlot(day.value, slot, day.schedule?.location_id ?? null);
+                                return;
+                              }
+                            }
+                          }}
+                          onSelectSlot={(slot) => {
+                            const day = visibleAvailabilityDays.find((zi) =>
+                              zi.availableSlots.some((liber) => liber.start === slot.start && liber.end === slot.end),
+                            );
+                            const ales = day?.availableSlots.find(
+                              (liber) => liber.start === slot.start && liber.end === slot.end,
+                            );
 
-                        {visibleAvailabilityDays.length === 0 ? (
-                          <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-4 py-10 text-sm text-slate-500">
-                            Medicul nu are program activ în perioada selectată.
-                          </div>
-                        ) : zileCuIntervale.length === 0 ? (
-                          <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-4 py-10 text-sm text-slate-500">
-                            Nu sunt intervale libere în perioada selectată.
-                          </div>
-                        ) : (
-                          <div className="min-w-0 space-y-1.5 rounded-[24px] border border-[#d7ebe8] bg-[linear-gradient(180deg,#ffffff_0%,#f5fbfa_100%)] p-2">
-                            {/* MED-UX-WIZ-006: se afiseaza DOAR intervalele libere, grupate pe zile.
-                                Celulele ocupate (MedSoft, Google, programari, hold-uri) nu se mai
-                                afiseaza deloc — nu conteaza cine le ocupa. */}
-                            {zileCuIntervale.map((day) => {
-                              const monthLabel = day.display.startsWith(day.dayNumber)
-                                ? day.display.slice(day.dayNumber.length).trim()
-                                : day.display;
-
-                              return (
-                                <div
-                                  className="rounded-[18px] border border-white/80 bg-white/95 p-2"
-                                  key={`wizard-row-${day.value}`}
-                                >
-                                  <p className="text-sm font-medium text-slate-700">
-                                    {day.title}
-                                    <span className="ml-1.5 font-normal text-slate-500">
-                                      {day.dayNumber} {monthLabel}
-                                    </span>
-                                  </p>
-                                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                    {day.availableSlots.map((slot) => {
-                                      const isSelectedSlot =
-                                        selectedSlot?.start_date_time === slot.start &&
-                                        selectedSlot.end_date_time === slot.end;
-
-                                      return (
-                                        <button
-                                          className={`min-h-[44px] min-w-[64px] rounded-[14px] border px-2 text-sm font-medium transition ${isSelectedSlot ? "border-[#2e7e8f] bg-[#2e7e8f] text-white" : "border-[#d6dede] bg-[#eef2f2] text-slate-700 hover:border-[#bcc9c9] hover:bg-[#e4ebeb]"}`}
-                                          key={`${day.value}-${slot.start}`}
-                                          onClick={() => {
-                                            void handleSelectSlot(
-                                              day.value,
-                                              slot,
-                                              day.schedule?.location_id ?? null,
-                                            );
-                                          }}
-                                          type="button"
-                                        >
-                                          {slot.label}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                            if (day !== undefined && ales !== undefined) {
+                              void handleSelectSlot(day.value, ales, day.schedule?.location_id ?? null);
+                            }
+                          }}
+                          onShiftPeriod={(delta) => setAvailabilityPeriodIndex((curent) => curent + delta)}
+                          onToggleViewMode={() => {
+                            setAvailabilityViewMode((mod) => (mod === "week" ? "month" : "week"));
+                            setAvailabilityPeriodIndex(0);
+                          }}
+                          periodLabel={availabilityPeriodLabel}
+                          selectedSlot={
+                            selectedSlot === null
+                              ? null
+                              : { end: selectedSlot.end_date_time, start: selectedSlot.start_date_time }
+                          }
+                          viewMode={availabilityViewMode}
+                        />
                       </div>
                     )}
                   </div>

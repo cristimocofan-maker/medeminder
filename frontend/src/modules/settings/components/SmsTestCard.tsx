@@ -1,5 +1,6 @@
 import { SendHorizonal } from "lucide-react";
 import { Select } from "../../../shared/ui/select";
+import { FloatInput } from "../../../shared/ui/float-field";
 import { useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_SMS_TEMPLATES,
@@ -64,19 +65,15 @@ export const SmsTestCard = ({
         </p>
       </div>
 
-      <div className="mt-6 space-y-4">
-        <div>
-          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-test-phone-number">
-            Număr telefon
-          </label>
-          <input
-            className="input-base"
-            id="sms-test-phone-number"
-            onChange={(event) => setPhoneNumber(event.target.value)}
-            placeholder="07xxxxxxxx"
-            value={phoneNumber}
-          />
-        </div>
+      <div className="mt-6 space-y-3">
+        <FloatInput
+          hint="07xxxxxxxx"
+          id="sms-test-phone-number"
+          inputMode="tel"
+          label="Număr telefon"
+          onChange={(event) => setPhoneNumber(event.target.value)}
+          value={phoneNumber}
+        />
 
         <div>
           <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-test-template">

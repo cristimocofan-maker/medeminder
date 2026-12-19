@@ -1,34 +1,77 @@
-@import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500&display=swap");
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ==========================================================================
+   Tema "bone + teal": fundal greige, carduri albe, accent teal inchis si
+   accent secundar amber. Tipografie: Inter (text), Instrument Serif (titluri
+   mari), JetBrains Mono (etichete mici, uppercase).
+   ========================================================================== */
 :root {
-  color: #102033;
-  background:
-    radial-gradient(circle at top left, rgba(15, 118, 110, 0.14), transparent 34%),
-    radial-gradient(circle at top right, rgba(20, 93, 160, 0.12), transparent 28%),
-    linear-gradient(180deg, #f7fafc 0%, #eef4fb 100%);
+  --paper: #ffffff;
+  --bone: #f3f4ef;
+  --ink: #0f1a1d;
+  --ink-2: #2b3438;
+  --ink-3: #5c6a6e;
+  --line: #e3e5de;
+  --teal-900: #0b3a48;
+  --teal-700: #0f4c5c;
+  --teal-500: #2e7e8f;
+  --teal-300: #5dcbd1;
+  --teal-100: #dbf2f1;
+  --amber-300: #ffc65a;
+  --amber-700: #8a5a00;
+
+  color: var(--ink);
+  background: radial-gradient(circle at 10% -12%, rgba(93, 203, 209, 0.18), transparent 44%),
+    radial-gradient(circle at 94% -4%, rgba(15, 76, 92, 0.1), transparent 40%),
+    linear-gradient(180deg, #f8f9f4 0%, var(--bone) 45%, #ebeee7 100%);
+  background-attachment: fixed;
 }
 
 html {
   min-height: 100%;
+  /* MED-UX-020: iOS Safari umflă singur fonturile la rotirea ecranului / când sistemul are
+     text mărit, iar conținutul devine mai lat decât display-ul. Forțăm mărimile din layout. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  max-width: 100%;
 }
 
 body {
   min-height: 100vh;
-  font-family: "Segoe UI Variable Text", "Instrument Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  letter-spacing: 0.008em;
+  max-width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI",
+    system-ui, sans-serif;
+  letter-spacing: -0.01em;
   text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  color: #102033;
+  color: var(--ink);
   background: transparent;
+}
+
+/* MED-UI-010: pe ecrane HiDPI (telefon, retina) folosim antialiasing "smooth".
+   Pe Windows la 1x, subpixel rendering-ul (ClearType) este mult mai clar la
+   fonturi mici; cu -webkit-font-smoothing: antialiased global, textul pare blurat. */
+@media (min-resolution: 1.5dppx) {
+  body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 }
 
 #root {
   min-height: 100vh;
+  /* `clip` taie doar depășirea pe orizontală (nu rupe `sticky` ca `hidden`). */
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* index.html pune clasa bg-mist pe body; o facem transparenta, ca sa se vada
+   fundalul cu lumini reci din :root (altfel ramane un bej plat). */
+body.bg-mist {
+  background-color: transparent;
 }
 
 button,
@@ -39,46 +82,92 @@ textarea {
 }
 
 @layer base {
-  h1 {
-    @apply text-3xl font-semibold leading-[1.08] text-ink md:text-4xl;
+  /* MED-UA-068: greutatile de font sînt limitate la 400 (text curent) si 500 (evidentiere/titluri).
+     Valorile mai grele (600-800) ingrosau glifele si dadeau impresia de text „înecat"/blurat. */
+  body {
+    @apply font-normal;
   }
 
-  h2 {
-    @apply text-2xl font-semibold leading-[1.12] text-ink;
+  h1 {
+    @apply font-serif text-3xl font-normal leading-[1.05] tracking-[-0.01em] text-ink md:text-4xl;
+  }
+
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply text-2xl font-medium leading-[1.15] tracking-[-0.015em] text-ink;
+  }
+
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply text-xl;
+  }
+
+  b,
+  strong,
+  th {
+    @apply font-medium;
   }
 
   p {
-    @apply text-base leading-7 text-slate-600;
+    @apply text-base leading-7 text-[#3c4a4e];
   }
 
   *:focus-visible {
-    @apply outline-none ring-4 ring-primary/20 ring-offset-2 ring-offset-transparent;
+    @apply outline-none ring-4 ring-accent/25 ring-offset-2 ring-offset-transparent;
   }
 }
 
 @layer components {
+  /* Eticheta mica, uppercase, cu o linie in fata - elementul de limbaj din site. */
+  .eyebrow {
+    @apply inline-flex items-center gap-2 font-mono text-[14px] font-normal uppercase text-accent;
+    letter-spacing: 0.14em;
+  }
+
+  .eyebrow::before {
+    content: "";
+    width: 22px;
+    height: 1px;
+    background: currentColor;
+    display: inline-block;
+  }
+
   .panel {
-    @apply rounded-shell border border-white/80 bg-white/95 shadow-[0_10px_32px_rgba(15,23,42,0.05)] backdrop-blur;
+    @apply rounded-shell border border-line/80 bg-white;
   }
 
   .panel-subtle {
-    @apply rounded-3xl border border-line/80 bg-white/85 shadow-[0_6px_20px_rgba(15,23,42,0.04)];
+    @apply rounded-3xl border border-line/70 bg-white;
   }
 
   .input-base {
-    @apply block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-base text-ink placeholder:text-slate-400 transition focus:border-primary;
+    @apply block w-full rounded-[14px] border border-[#dfe2db] bg-white px-4 py-3 text-base text-ink placeholder:text-[#6e8189] transition focus:border-accent;
+  }
+
+  /* Campuri compacte: aceeasi informatie, fara inaltimi exagerate. */
+  .field-compact label {
+    @apply mb-1 block text-[14px] font-normal text-[#46585f];
+  }
+
+  .field-compact .input-base {
+    @apply min-h-0 rounded-xl px-3 py-2 text-[14px];
   }
 
   .button-primary {
-    @apply inline-flex min-h-12 items-center justify-center rounded-2xl bg-primary px-5 py-3 text-base font-semibold text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-6 py-3 text-base font-medium text-white transition hover:bg-[#0b3a48] disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .button-secondary {
-    @apply inline-flex min-h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white/95 px-5 py-3 text-base font-semibold text-ink transition hover:border-primary/30 hover:bg-primary/5;
+    @apply inline-flex min-h-12 items-center justify-center rounded-full border border-[#d6dad2] bg-white px-6 py-3 text-base font-medium text-ink transition hover:border-accent/50 hover:bg-primarySoft/60;
   }
 
   .badge-soft {
-    @apply inline-flex items-center rounded-full bg-primarySoft px-3 py-1 text-sm font-semibold text-primary;
+    @apply inline-flex items-center rounded-full bg-primarySoft px-3 py-1 text-sm font-medium text-primary;
   }
 }
 
@@ -108,4 +197,105 @@ textarea {
       transform: translateY(0);
     }
   }
+}
+
+/* ==========================================================================
+   Override-uri pentru utilitarele reci (slate) + prag minim de text.
+   Culorile sunt reci-verzui, in ton cu fundalul bone si accentul teal, cu
+   contrast peste 4.5:1 pe fundalul aplicatiei.
+   ========================================================================== */
+
+.text-slate-300 {
+  color: #6e8189;
+}
+
+.text-slate-400 {
+  color: #647579;
+}
+
+.text-slate-500 {
+  color: #586a71;
+}
+
+.text-slate-600 {
+  color: #46585f;
+}
+
+.text-slate-700 {
+  color: #33454c;
+}
+
+.border-slate-100 {
+  border-color: #ebede6;
+}
+
+.border-slate-200 {
+  border-color: #e3e5de;
+}
+
+.border-slate-300 {
+  border-color: #d2d7cd;
+}
+
+.bg-slate-50 {
+  background-color: #f7f8f4;
+}
+
+.bg-slate-100 {
+  background-color: #eff1ec;
+}
+
+.bg-slate-200 {
+  background-color: #e6e9e2;
+}
+
+.bg-slate-100\/70 {
+  background-color: rgba(239, 241, 236, 0.78);
+}
+
+.hover\:bg-slate-50:hover {
+  background-color: #f1f3ed;
+}
+
+.hover\:bg-slate-100:hover {
+  background-color: #e9ece5;
+}
+
+/* Prag minim de lizibilitate: nimic sub 12px in aplicatia clinicii. */
+.text-\[10px\] {
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.text-\[10\.5px\] {
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.text-\[11px\] {
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.text-\[11\.5px\] {
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.text-xs {
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* Accente pentru stari, in aceeasi paleta (teal pentru info, amber pentru atentie). */
+.text-emerald-700 {
+  color: #136c4a;
+}
+
+.text-indigo-700 {
+  color: #8a5a00;
+}
+
+.bg-indigo-50 {
+  background-color: #fff6e5;
 }

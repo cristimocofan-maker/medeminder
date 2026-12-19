@@ -1,19 +1,17 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { FloatInput } from "../../shared/ui/float-field";
+import { Select } from "../../shared/ui/select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { AlertCircle, ArrowLeft, FileStack, LoaderCircle, Save } from "lucide-react";
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CHANNEL_TYPE_VALUES } from "../../../../backend/src/shared/enums/channel-type.enum";
 import { confirmFormSave } from "../../shared/utils/confirm-actions";
 import { useToast } from "../../shared/ui/toast-provider";
 import type { ApiErrorResponse } from "../../shared/types/api";
-import {
-  createMessageTemplate,
-  getMessageTemplateById,
-  updateMessageTemplate,
-} from "./message-templates.api";
+import { createMessageTemplate, getMessageTemplateById, updateMessageTemplate } from "./message-templates.api";
 import { messageTemplateFormSchema, type MessageTemplateFormValues } from "./message-templates.schema";
 
 const defaultValues: MessageTemplateFormValues = {
@@ -55,6 +53,7 @@ export const MessageTemplatesFormPage = (): JSX.Element => {
   const {
     formState: { errors, isSubmitting },
     handleSubmit,
+    control,
     register,
     reset,
     setError,
@@ -115,7 +114,9 @@ export const MessageTemplatesFormPage = (): JSX.Element => {
         updateToast(context.toastId, {
           variant: "error",
           title: "Nu am putut salva template-ul",
-          description: (error.response?.data as ApiErrorResponse | undefined)?.message ?? "Verifică datele introduse și încearcă din nou.",
+          description:
+            (error.response?.data as ApiErrorResponse | undefined)?.message ??
+            "Verifică datele introduse și încearcă din nou.",
         });
       }
       mapApiErrorToForm(error, setError);
@@ -127,7 +128,9 @@ export const MessageTemplatesFormPage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <span className="badge-soft">Template-uri</span>
         <h2 className="mt-4">ID-ul template-ului nu este valid</h2>
-        <p className="mt-3">Deschide din nou lista de template-uri și selectează un template cu `template_id` numeric valid.</p>
+        <p className="mt-3">
+          Deschide din nou lista de template-uri și selectează un template cu `template_id` numeric valid.
+        </p>
         <Link className="button-secondary mt-6 w-full md:w-auto" to="/template-uri">
           Înapoi la listă
         </Link>
@@ -140,7 +143,7 @@ export const MessageTemplatesFormPage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <div className="flex items-center gap-3 text-primary">
           <LoaderCircle className="h-5 w-5 animate-spin" />
-          <span className="font-semibold">Încărcăm datele template-ului</span>
+          <span className="font-medium">Încărcăm datele template-ului</span>
         </div>
         <p className="mt-3">Pregătim formularul cu datele reale din API.</p>
       </section>
@@ -175,7 +178,9 @@ export const MessageTemplatesFormPage = (): JSX.Element => {
         <div>
           <span className="badge-soft">{isEditMode ? "Editare template" : "Template nou"}</span>
           <h2 className="mt-4">{isEditMode ? "Actualizează template-ul" : "Adaugă un template nou"}</h2>
-          <p className="mt-3 max-w-3xl">Canalul este selectat exclusiv din enumul real folosit în backend: WhatsApp, SMS, Email.</p>
+          <p className="mt-3 max-w-3xl">
+            Canalul este selectat exclusiv din enumul real folosit în backend: WhatsApp, SMS, Email.
+          </p>
         </div>
 
         <Link className="button-secondary gap-2" to="/template-uri">
@@ -184,62 +189,70 @@ export const MessageTemplatesFormPage = (): JSX.Element => {
         </Link>
       </div>
 
-      <form className="mt-8 space-y-6" noValidate onSubmit={handleSubmit((values) => {
-        if (!confirmFormSave("template", isEditMode)) {
-          return;
-        }
+      <form
+        className="mt-8 space-y-6"
+        noValidate
+        onSubmit={handleSubmit((values) => {
+          if (!confirmFormSave("template", isEditMode)) {
+            return;
+          }
 
-        mutation.mutate(values);
-      })}>
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div>
-            <label className="mb-2 block text-base font-semibold text-ink" htmlFor="template_name">
-              Nume template
-            </label>
-            <input
-              aria-invalid={errors.template_name !== undefined}
-              className="input-base"
-              id="template_name"
-              placeholder="Exemplu: Confirmare programare"
-              {...register("template_name")}
-            />
-            <p className="mt-2 text-sm text-slate-500">Identificarea rămâne exclusiv prin `template_id` numeric, nu prin nume.</p>
-            {errors.template_name !== undefined ? <p className="mt-2 text-sm font-medium text-danger">{errors.template_name.message}</p> : null}
-          </div>
+          mutation.mutate(values);
+        })}
+      >
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <FloatInput
+            error={errors.template_name?.message ?? null}
+            hint="ex. Confirmare programare"
+            id="template_name"
+            label="Nume template"
+            {...register("template_name")}
+          />
+          <p className="mt-2 text-sm text-slate-500">
+            Identificarea rămâne exclusiv prin `template_id` numeric, nu prin nume.
+          </p>
 
           <div>
-            <label className="mb-2 block text-base font-semibold text-ink" htmlFor="channel_type">
+            <label className="mb-2 block text-base font-medium text-ink" htmlFor="channel_type">
               Canal
             </label>
-            <select aria-invalid={errors.channel_type !== undefined} className="input-base" id="channel_type" {...register("channel_type")}>
-              {CHANNEL_TYPE_VALUES.map((channelType: (typeof CHANNEL_TYPE_VALUES)[number]) => (
-                <option key={channelType} value={channelType}>
-                  {channelType}
-                </option>
-              ))}
-            </select>
-            <p className="mt-2 text-sm text-slate-500">Valorile trimise sunt exclusiv cele acceptate de backend: WhatsApp, SMS, Email.</p>
-            {errors.channel_type !== undefined ? <p className="mt-2 text-sm font-medium text-danger">{errors.channel_type.message}</p> : null}
+            <Controller
+              control={control}
+              name="channel_type"
+              render={({ field }) => (
+                <Select
+                  ariaLabel="Canal"
+                  className="input-base"
+                  id="channel_type"
+                  onChange={(next) => field.onChange(next)}
+                  options={CHANNEL_TYPE_VALUES.map((channelType: (typeof CHANNEL_TYPE_VALUES)[number]) => ({
+                    value: channelType,
+                    label: channelType,
+                  }))}
+                  value={String(field.value ?? "")}
+                />
+              )}
+            />
+            <p className="mt-2 text-sm text-slate-500">
+              Valorile trimise sunt exclusiv cele acceptate de backend: WhatsApp, SMS, Email.
+            </p>
+            {errors.channel_type !== undefined ? (
+              <p className="mt-2 text-sm font-medium text-danger">{errors.channel_type.message}</p>
+            ) : null}
           </div>
         </div>
 
-        <div>
-          <label className="mb-2 block text-base font-semibold text-ink" htmlFor="message_subject">
-            Subiect mesaj
-          </label>
-          <input
-            aria-invalid={errors.message_subject !== undefined}
-            className="input-base"
-            id="message_subject"
-            placeholder="Exemplu: Confirmarea vizitei"
-            {...register("message_subject")}
-          />
-          <p className="mt-2 text-sm text-slate-500">Câmp obligatoriu conform contractului real al backend-ului.</p>
-          {errors.message_subject !== undefined ? <p className="mt-2 text-sm font-medium text-danger">{errors.message_subject.message}</p> : null}
-        </div>
+        <FloatInput
+          error={errors.message_subject?.message ?? null}
+          hint="ex. Confirmarea vizitei"
+          id="message_subject"
+          label="Subiect mesaj"
+          {...register("message_subject")}
+        />
+        <p className="text-sm text-slate-500">Câmp obligatoriu conform contractului real al backend-ului.</p>
 
         <div>
-          <label className="mb-2 block text-base font-semibold text-ink" htmlFor="message_body">
+          <label className="mb-2 block text-base font-medium text-ink" htmlFor="message_body">
             Conținut template
           </label>
           <textarea
@@ -249,8 +262,13 @@ export const MessageTemplatesFormPage = (): JSX.Element => {
             placeholder="Scrie conținutul complet al template-ului"
             {...register("message_body")}
           />
-          <p className="mt-2 text-sm text-slate-500">Backend-ul nu expune un status activ/inactiv pentru template-uri, deci formularul nu inventează un astfel de câmp.</p>
-          {errors.message_body !== undefined ? <p className="mt-2 text-sm font-medium text-danger">{errors.message_body.message}</p> : null}
+          <p className="mt-2 text-sm text-slate-500">
+            Backend-ul nu expune un status activ/inactiv pentru template-uri, deci formularul nu inventează un astfel de
+            câmp.
+          </p>
+          {errors.message_body !== undefined ? (
+            <p className="mt-2 text-sm font-medium text-danger">{errors.message_body.message}</p>
+          ) : null}
         </div>
 
         {mutation.isError ? (
@@ -258,10 +276,11 @@ export const MessageTemplatesFormPage = (): JSX.Element => {
             <div className="flex items-start gap-3">
               <AlertCircle className="mt-0.5 h-5 w-5 flex-none" />
               <div>
-                <p className="font-semibold">Nu am putut salva datele</p>
+                <p className="font-medium">Nu am putut salva datele</p>
                 <p className="mt-1 text-sm text-danger/90">
                   {mutation.error instanceof AxiosError
-                    ? ((mutation.error.response?.data as ApiErrorResponse | undefined)?.message ?? "Verifică datele introduse și încearcă din nou.")
+                    ? ((mutation.error.response?.data as ApiErrorResponse | undefined)?.message ??
+                      "Verifică datele introduse și încearcă din nou.")
                     : "A apărut o problemă temporară. Încearcă din nou."}
                 </p>
               </div>

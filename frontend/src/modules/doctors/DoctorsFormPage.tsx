@@ -1,14 +1,17 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Select } from "../../shared/ui/select";
+import { FloatInput } from "../../shared/ui/float-field";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { AlertCircle, ArrowLeft, Check, LoaderCircle, Save, Stethoscope } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useToast } from "../../shared/ui/toast-provider";
 import type { ApiErrorResponse } from "../../shared/types/api";
 import { DoctorServicesOverrides } from "./components/DoctorServicesOverrides";
+import { DoctorGoogleCalendarPanel } from "./components/DoctorGoogleCalendarPanel";
 import { createDoctor, getDoctorById, listSpecializationOptions, updateDoctor } from "./doctors.api";
 import { doctorFormSchema, type DoctorFormValues } from "./doctors.schema";
 
@@ -16,6 +19,7 @@ const defaultValues: DoctorFormValues = {
   doctor_display_name: "",
   specialization_id: 0,
   is_active: true,
+  accepts_cas: false,
 };
 
 const mapApiErrorToForm = (
@@ -25,7 +29,11 @@ const mapApiErrorToForm = (
   const fieldErrors = error.response?.data.field_errors ?? [];
 
   fieldErrors.forEach((fieldError) => {
-    if (fieldError.field === "doctor_display_name" || fieldError.field === "specialization_id" || fieldError.field === "is_active") {
+    if (
+      fieldError.field === "doctor_display_name" ||
+      fieldError.field === "specialization_id" ||
+      fieldError.field === "is_active"
+    ) {
       setError(fieldError.field, {
         type: "server",
         message: fieldError.message,
@@ -50,6 +58,7 @@ export const DoctorsFormPage = (): JSX.Element => {
   const {
     formState: { errors, isSubmitting },
     handleSubmit,
+    control,
     register,
     reset,
     setError,
@@ -62,6 +71,7 @@ export const DoctorsFormPage = (): JSX.Element => {
 
   const selectedSpecializationId = watch("specialization_id");
   const watchedIsActive = watch("is_active");
+  const watchedAcceptsCas = watch("accepts_cas");
 
   const doctorQuery = useQuery({
     queryKey: ["doctor", doctorId],
@@ -80,6 +90,7 @@ export const DoctorsFormPage = (): JSX.Element => {
         doctor_display_name: doctorQuery.data.doctor_display_name,
         specialization_id: doctorQuery.data.specialization_id,
         is_active: doctorQuery.data.is_active,
+        accepts_cas: doctorQuery.data.accepts_cas ?? false,
       });
     }
   }, [doctorQuery.data, reset]);
@@ -150,7 +161,11 @@ export const DoctorsFormPage = (): JSX.Element => {
   const specializations = specializationsQuery.data ?? [];
   const hasSpecializations = specializations.length > 0;
   const canSave = hasSpecializations && !mutation.isPending && !isSubmitting;
-  const selectedSpecializationName = specializations.find((specialization) => specialization.specialization_id === selectedSpecializationId)?.specialization_display_name ?? doctorQuery.data?.specialization_display_name ?? "";
+  const selectedSpecializationName =
+    specializations.find((specialization) => specialization.specialization_id === selectedSpecializationId)
+      ?.specialization_display_name ??
+    doctorQuery.data?.specialization_display_name ??
+    "";
   const shouldRenderServicesSection = isEditMode && doctorQuery.data !== undefined && selectedSpecializationId > 0;
 
   const submitAfterConfirmation = (): void => {
@@ -180,7 +195,7 @@ export const DoctorsFormPage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <div className="flex items-center gap-3 text-primary">
           <LoaderCircle className="h-5 w-5 animate-spin" />
-          <span className="font-semibold">Încărcăm datele doctorului</span>
+          <span className="font-medium">Încărcăm datele doctorului</span>
         </div>
         <p className="mt-3">Pregătim formularul cu datele reale din API.</p>
       </section>
@@ -214,7 +229,7 @@ export const DoctorsFormPage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <div className="flex items-center gap-3 text-primary">
           <LoaderCircle className="h-5 w-5 animate-spin" />
-          <span className="font-semibold">Încărcăm specializările disponibile</span>
+          <span className="font-medium">Încărcăm specializările disponibile</span>
         </div>
         <p className="mt-3">Select-ul este populat exclusiv din endpointul real `/specializations`.</p>
       </section>
@@ -248,169 +263,223 @@ export const DoctorsFormPage = (): JSX.Element => {
   return (
     <section>
       <div className="panel p-5 md:p-6">
-      {showConfirmOverlay && overlayRoot !== null ? createPortal(
-        <div className="fixed inset-0 z-[115] flex items-center justify-center bg-slate-950/48 px-4 backdrop-blur-[8px]">
-          <div className={`w-full max-w-md rounded-[32px] border border-emerald-200 bg-white/96 px-7 py-8 text-center shadow-2xl shadow-slate-900/30 ring-1 ring-slate-200/90 transition-all duration-300 ${isConfirmOverlayVisible ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-95 opacity-0"}`}>
-            <div className="mx-auto flex h-24 w-24 items-center justify-center">
-              <div className={`relative flex h-24 w-24 items-center justify-center rounded-full bg-emerald-100/90 transition-all duration-500 ${isConfirmOverlayVisible ? "scale-100 opacity-100" : "scale-90 opacity-0"}`}>
-                <div className={`absolute inset-0 rounded-full border-8 border-emerald-300/40 ${isConfirmOverlayVisible ? "animate-ping" : ""}`} />
-                <div className={`relative flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 transition-all duration-700 ${isConfirmOverlayVisible ? "scale-100 rotate-0" : "scale-75 -rotate-12"}`}>
-                  <Check className={`h-9 w-9 transition-all duration-700 ${isConfirmOverlayVisible ? "scale-100 opacity-100" : "scale-50 opacity-0"}`} />
+        {showConfirmOverlay && overlayRoot !== null
+          ? createPortal(
+              <div className="fixed inset-0 z-[115] flex items-center justify-center bg-slate-950/48 px-4 ">
+                <div
+                  className={`w-full max-w-md rounded-[32px] border border-emerald-200 bg-white/96 px-7 py-8 text-center shadow-slate-900/30 ring-1 ring-slate-200/90 transition-all duration-300 ${isConfirmOverlayVisible ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-95 opacity-0"}`}
+                >
+                  <div className="mx-auto flex h-24 w-24 items-center justify-center">
+                    <div
+                      className={`relative flex h-24 w-24 items-center justify-center rounded-full bg-emerald-100/90 transition-all duration-500 ${isConfirmOverlayVisible ? "scale-100 opacity-100" : "scale-90 opacity-0"}`}
+                    >
+                      <div
+                        className={`absolute inset-0 rounded-full border-8 border-emerald-300/40 ${isConfirmOverlayVisible ? "animate-ping" : ""}`}
+                      />
+                      <div
+                        className={`relative flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-white shadow-emerald-500/30 transition-all duration-700 ${isConfirmOverlayVisible ? "scale-100 rotate-0" : "scale-75 -rotate-12"}`}
+                      >
+                        <Check
+                          className={`h-9 w-9 transition-all duration-700 ${isConfirmOverlayVisible ? "scale-100 opacity-100" : "scale-50 opacity-0"}`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <h3 className="mt-5 text-2xl font-medium text-ink">Confirmi salvarea?</h3>
+                  <p className="mt-3 text-sm leading-6 text-slate-600">
+                    {isEditMode
+                      ? "Modificările vor fi salvate în datele medicului."
+                      : "Medicul va fi salvat în sistemul clinicii."}
+                  </p>
+
+                  <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+                    <button
+                      className="button-primary min-w-[150px] gap-2"
+                      onClick={() => {
+                        setShowConfirmOverlay(false);
+                        submitAfterConfirmation();
+                      }}
+                      type="button"
+                    >
+                      <Check className="h-5 w-5" />
+                      Confirmă
+                    </button>
+                    <button
+                      className="button-secondary min-w-[150px]"
+                      onClick={() => {
+                        setPendingValues(null);
+                        setShowConfirmOverlay(false);
+                      }}
+                      type="button"
+                    >
+                      Renunță
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </div>,
+              overlayRoot,
+            )
+          : null}
 
-            <h3 className="mt-5 text-2xl font-semibold text-ink">Confirmi salvarea?</h3>
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              {isEditMode ? "Modificările vor fi salvate în datele medicului." : "Medicul va fi salvat în sistemul clinicii."}
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div>
+            <span className="badge-soft">{isEditMode ? "Editare medic" : "Medic nou"}</span>
+            <h2 className="mt-3">{isEditMode ? "Actualizează datele medicului" : "Adaugă un medic nou"}</h2>
+          </div>
+
+          <Link className="button-secondary shrink-0 whitespace-nowrap gap-2" to="/doctori">
+            <ArrowLeft className="h-5 w-5" />
+            Înapoi la listă
+          </Link>
+        </div>
+
+        {!hasSpecializations ? (
+          <div className="mt-6 rounded-3xl border border-amber-200 bg-amber-50 px-5 py-5 text-amber-900">
+            <p className="font-medium">Formularul nu poate fi salvat încă</p>
+            <p className="mt-2 text-sm leading-6">
+              Nu există specializări în DB. Pentru a crea un medic real, este necesară cel puțin o specializare
+              existentă.
             </p>
-
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-              <button
-                className="button-primary min-w-[150px] gap-2"
-                onClick={() => {
-                  setShowConfirmOverlay(false);
-                  submitAfterConfirmation();
-                }}
-                type="button"
-              >
-                <Check className="h-5 w-5" />
-                Confirmă
+            <div className="mt-4">
+              <button className="button-secondary cursor-not-allowed opacity-60" disabled type="button">
+                Adaugă prima specializare
               </button>
-              <button
-                className="button-secondary min-w-[150px]"
-                onClick={() => {
-                  setPendingValues(null);
-                  setShowConfirmOverlay(false);
-                }}
-                type="button"
-              >
-                Renunță
-              </button>
-            </div>
-          </div>
-        </div>,
-        overlayRoot,
-      ) : null}
-
-      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div>
-          <span className="badge-soft">{isEditMode ? "Editare medic" : "Medic nou"}</span>
-          <h2 className="mt-3">{isEditMode ? "Actualizează datele medicului" : "Adaugă un medic nou"}</h2>
-        </div>
-
-        <Link className="button-secondary shrink-0 whitespace-nowrap gap-2" to="/doctori">
-          <ArrowLeft className="h-5 w-5" />
-          Înapoi la listă
-        </Link>
-      </div>
-
-      {!hasSpecializations ? (
-        <div className="mt-6 rounded-3xl border border-amber-200 bg-amber-50 px-5 py-5 text-amber-900">
-          <p className="font-semibold">Formularul nu poate fi salvat încă</p>
-          <p className="mt-2 text-sm leading-6">Nu există specializări în DB. Pentru a crea un medic real, este necesară cel puțin o specializare existentă.</p>
-          <div className="mt-4">
-            <button className="button-secondary cursor-not-allowed opacity-60" disabled type="button">
-              Adaugă prima specializare
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <form className="mt-6 space-y-5" id={doctorFormId} noValidate onSubmit={handleSubmit((values) => {
-        setPendingValues(values);
-        setShowConfirmOverlay(true);
-      })}>
-        <div className="grid gap-5 lg:grid-cols-2">
-          <div>
-            <label className="mb-2 block text-base font-semibold text-ink" htmlFor="doctor_display_name">
-              Nume medic
-            </label>
-            <input
-              aria-invalid={errors.doctor_display_name !== undefined}
-              className="input-base"
-              id="doctor_display_name"
-              placeholder="Exemplu: Dr. Ionescu Andrei"
-              {...register("doctor_display_name")}
-            />
-            {errors.doctor_display_name !== undefined ? (
-              <p className="mt-2 text-sm font-medium text-danger">{errors.doctor_display_name.message}</p>
-            ) : null}
-          </div>
-
-          <div>
-            <label className="mb-2 block text-base font-semibold text-ink" htmlFor="specialization_id">
-              Specializare
-            </label>
-            <select
-              aria-invalid={errors.specialization_id !== undefined}
-              className="input-base"
-              disabled={!hasSpecializations}
-              id="specialization_id"
-              {...register("specialization_id", { valueAsNumber: true })}
-            >
-              <option value="">Alege specializarea</option>
-              {specializations.map((specialization) => (
-                <option key={specialization.specialization_id} value={specialization.specialization_id}>
-                  {specialization.specialization_display_name}
-                </option>
-              ))}
-            </select>
-            {errors.specialization_id !== undefined ? (
-              <p className="mt-2 text-sm font-medium text-danger">{errors.specialization_id.message}</p>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-          <div>
-            <label className="mb-2 block text-base font-semibold text-ink" htmlFor="is_active">
-              Status medic
-            </label>
-            <select
-              className="input-base max-w-sm"
-              id="is_active"
-              onChange={(event) => {
-                setValue("is_active", event.target.value === "true", {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                });
-              }}
-              value={watchedIsActive ? "true" : "false"}
-            >
-              <option value="true">Activ</option>
-              <option value="false">Inactiv</option>
-            </select>
-            {errors.is_active !== undefined ? <p className="mt-2 text-sm font-medium text-danger">{errors.is_active.message}</p> : null}
-          </div>
-
-          <div className="flex lg:justify-end lg:self-end">
-            {!shouldRenderServicesSection ? (
-            <button className="button-primary gap-2" disabled={!canSave} type="submit">
-              {mutation.isPending ? "Salvăm..." : isEditMode ? "Salvează modificările" : "Adaugă medicul"}
-              <Save className="h-5 w-5" />
-            </button>
-            ) : null}
-          </div>
-        </div>
-
-        {mutation.isError ? (
-          <div className="rounded-3xl border border-danger/20 bg-orange-50 px-4 py-4 text-danger">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="mt-0.5 h-5 w-5 flex-none" />
-              <div>
-                <p className="font-semibold">Nu am putut salva datele</p>
-                <p className="mt-1 text-sm text-danger/90">
-                  {mutation.error instanceof AxiosError
-                    ? (mutation.error.response?.data.message ?? "Verifică datele introduse și încearcă din nou.")
-                    : "A apărut o problemă temporară. Încearcă din nou."}
-                </p>
-              </div>
             </div>
           </div>
         ) : null}
 
-      </form>
+        <form
+          className="mt-6 space-y-5"
+          id={doctorFormId}
+          noValidate
+          onSubmit={handleSubmit((values) => {
+            setPendingValues(values);
+            setShowConfirmOverlay(true);
+          })}
+        >
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <FloatInput
+              error={errors.doctor_display_name?.message ?? null}
+              hint="ex. Dr. Ionescu Andrei"
+              id="doctor_display_name"
+              label="Nume medic"
+              {...register("doctor_display_name")}
+            />
+
+            <div>
+              <label className="mb-1 block text-[14px] font-normal text-ink" htmlFor="specialization_id">
+                Specializare
+              </label>
+              <Controller
+                control={control}
+                name="specialization_id"
+                render={({ field }) => (
+                  <Select
+                    ariaLabel="Specializare"
+                    className="input-base min-h-0 rounded-xl px-3 py-2 text-[14px]"
+                    disabled={!hasSpecializations}
+                    id="specialization_id"
+                    onChange={(next) => field.onChange(next === "" ? undefined : Number(next))}
+                    options={[
+                      { value: "", label: "Alege specializarea" },
+                      ...specializations.map((specialization) => ({
+                        value: String(specialization.specialization_id),
+                        label: specialization.specialization_display_name,
+                      })),
+                    ]}
+                    value={field.value === undefined || field.value === null ? "" : String(field.value)}
+                  />
+                )}
+              />
+              {errors.specialization_id !== undefined ? (
+                <p className="mt-2 text-sm font-medium text-danger">{errors.specialization_id.message}</p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+            <div className="max-w-xs">
+              <label className="mb-1 block text-[14px] font-normal text-ink" htmlFor="is_active">
+                Status medic
+              </label>
+              <Select
+                className="input-base min-h-0 rounded-xl px-3 py-2 text-[14px]"
+                id="is_active"
+                onChange={(next) => {
+                  setValue("is_active", next === "true", {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+                }}
+                options={[
+                  { value: "true", label: "Activ" },
+                  { value: "false", label: "Inactiv" },
+                ]}
+                value={watchedIsActive ? "true" : "false"}
+              />
+              {errors.is_active !== undefined ? (
+                <p className="mt-2 text-sm font-medium text-danger">{errors.is_active.message}</p>
+              ) : null}
+            </div>
+
+            <div className="max-w-xs">
+              <label className="mb-1 block text-[14px] font-normal text-ink" htmlFor="accepts_cas">
+                Casa de Asigurari (CAS)
+              </label>
+              <Select
+                className="input-base min-h-0 rounded-xl px-3 py-2 text-[14px]"
+                id="accepts_cas"
+                onChange={(next) => {
+                  setValue("accepts_cas", next === "true", {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+                }}
+                options={[
+                  { value: "false", label: "Nu lucreaza cu CAS" },
+                  { value: "true", label: "Lucreaza cu CAS" },
+                ]}
+                value={watchedAcceptsCas ? "true" : "false"}
+              />
+              <p className="mt-1 text-[14px] leading-snug text-slate-500">
+                Agentul vocal raspunde despre CAS pe fiecare medic, din aceasta setare.
+              </p>
+            </div>
+
+            <div className="flex lg:justify-end lg:self-end">
+              {!shouldRenderServicesSection ? (
+                <button className="button-primary gap-2" disabled={!canSave} type="submit">
+                  {mutation.isPending ? "Salvăm..." : isEditMode ? "Salvează modificările" : "Adaugă medicul"}
+                  <Save className="h-5 w-5" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {mutation.isError ? (
+            <div className="rounded-3xl border border-danger/20 bg-orange-50 px-4 py-4 text-danger">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="mt-0.5 h-5 w-5 flex-none" />
+                <div>
+                  <p className="font-medium">Nu am putut salva datele</p>
+                  <p className="mt-1 text-sm text-danger/90">
+                    {mutation.error instanceof AxiosError
+                      ? (mutation.error.response?.data.message ?? "Verifică datele introduse și încearcă din nou.")
+                      : "A apărut o problemă temporară. Încearcă din nou."}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </form>
+
+        {isEditMode ? (
+          <DoctorGoogleCalendarPanel
+            doctorId={doctorId as number}
+            doctorName={doctorQuery.data?.doctor_display_name ?? ""}
+          />
+        ) : null}
       </div>
 
       {shouldRenderServicesSection ? (

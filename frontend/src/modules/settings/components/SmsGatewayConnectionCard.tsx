@@ -1,6 +1,7 @@
 import { CheckCircle2, Radio, Save, Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { SmsGatewayConnectionConfig } from "../sms-gateway.types";
+import { FloatInput } from "../../../shared/ui/float-field";
 import { formatSmsTimestamp } from "../sms-gateway.local";
 
 interface SmsGatewayConnectionCardProps {
@@ -47,116 +48,82 @@ export const SmsGatewayConnectionCard = ({
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <div>
-          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-provider-name">
-            Provider SMS
-          </label>
-          <input
-            className="input-base"
-            id="sms-provider-name"
-            onChange={(event) => setDraft((currentValue) => ({ ...currentValue, provider_name: event.target.value }))}
-            placeholder="Ex. gateway-ul clinicii"
-            value={draft.provider_name}
-          />
-        </div>
+      <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <FloatInput
+          hint="ex. gateway-ul clinicii"
+          id="sms-provider-name"
+          label="Provider SMS"
+          onChange={(event) => setDraft((currentValue) => ({ ...currentValue, provider_name: event.target.value }))}
+          value={draft.provider_name}
+        />
 
-        <div>
-          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-sender-name">
-            Nume expeditor
-          </label>
-          <input
-            className="input-base"
-            id="sms-sender-name"
-            onChange={(event) => setDraft((currentValue) => ({ ...currentValue, sender_name: event.target.value }))}
-            placeholder="Ex. Clinica"
-            value={draft.sender_name}
-          />
-        </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-username">
-            Username
-          </label>
-          <input
-            className="input-base"
-            id="sms-username"
-            onChange={(event) => setDraft((currentValue) => ({ ...currentValue, username: event.target.value }))}
-            placeholder="Username API"
-            value={draft.username ?? ""}
-          />
-        </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-test-number">
-            Număr test
-          </label>
-          <input
-            className="input-base"
-            id="sms-test-number"
-            onChange={(event) => setDraft((currentValue) => ({ ...currentValue, sms_test_number: event.target.value }))}
-            placeholder="Ex: +407xxxxxxxx"
-            value={draft.sms_test_number ?? ""}
-          />
-        </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-token">
-            Token provider
-          </label>
-          <div className="relative">
-            <input
-              className="input-base pr-10"
-              id="sms-token"
-              onChange={(event) => setDraft((currentValue) => ({ ...currentValue, token: event.target.value }))}
-              placeholder="Introdu token-ul SMSsense aici"
-              value={draft.token ?? ""}
-              type={showToken ? "text" : "password"}
-            />
+        <FloatInput
+          hint="ex. Clinica"
+          id="sms-sender-name"
+          label="Nume expeditor"
+          onChange={(event) => setDraft((currentValue) => ({ ...currentValue, sender_name: event.target.value }))}
+          value={draft.sender_name}
+        />
+        <FloatInput
+          hint="Username API"
+          id="sms-username"
+          label="Username"
+          onChange={(event) => setDraft((currentValue) => ({ ...currentValue, username: event.target.value }))}
+          value={draft.username ?? ""}
+        />
+        <FloatInput
+          hint="+407xxxxxxxx"
+          id="sms-test-number"
+          label="Număr test"
+          onChange={(event) => setDraft((currentValue) => ({ ...currentValue, sms_test_number: event.target.value }))}
+          value={draft.sms_test_number ?? ""}
+        />
+        <FloatInput
+          id="sms-token"
+          inputClassName="pr-11"
+          label="Token provider"
+          onChange={(event) => setDraft((currentValue) => ({ ...currentValue, token: event.target.value }))}
+          rightSlot={
             <button
-              type="button"
-              onClick={() => setShowToken((s) => !s)}
               aria-label={showToken ? "Ascunde token" : "Arată token"}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1"
-            >
-              {showToken ? <EyeOff className="h-5 w-5 text-ink/70" /> : <Eye className="h-5 w-5 text-ink/70" />}
-            </button>
-          </div>
-        </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-password">
-            Parolă API
-          </label>
-          <div className="relative">
-            <input
-              className="input-base pr-10"
-              id="sms-password"
-              onChange={(event) => setDraft((currentValue) => ({ ...currentValue, password: event.target.value }))}
-              placeholder="Parola API"
-              value={draft.password ?? ""}
-              type={showToken ? "text" : "password"}
-            />
-            <button
-              type="button"
+              className="p-1"
               onClick={() => setShowToken((s) => !s)}
-              aria-label={showToken ? "Ascunde parola" : "Arată parola"}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1"
+              type="button"
             >
               {showToken ? <EyeOff className="h-5 w-5 text-ink/70" /> : <Eye className="h-5 w-5 text-ink/70" />}
             </button>
-          </div>
-        </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-action-base-path">
-            Cale internă pentru linkurile pacientului
-          </label>
-          <input
-            className="input-base"
-            id="sms-action-base-path"
-            onChange={(event) =>
-              setDraft((currentValue) => ({ ...currentValue, patient_action_base_path: event.target.value }))
-            }
-            placeholder="/pacient/sms"
-            value={draft.patient_action_base_path}
-          />
-        </div>
+          }
+          type={showToken ? "text" : "password"}
+          value={draft.token ?? ""}
+        />
+        <FloatInput
+          id="sms-password"
+          inputClassName="pr-11"
+          label="Parolă API"
+          onChange={(event) => setDraft((currentValue) => ({ ...currentValue, password: event.target.value }))}
+          rightSlot={
+            <button
+              aria-label={showToken ? "Ascunde parola" : "Arată parola"}
+              className="p-1"
+              onClick={() => setShowToken((s) => !s)}
+              type="button"
+            >
+              {showToken ? <EyeOff className="h-5 w-5 text-ink/70" /> : <Eye className="h-5 w-5 text-ink/70" />}
+            </button>
+          }
+          type={showToken ? "text" : "password"}
+          value={draft.password ?? ""}
+        />
+        <FloatInput
+          hint="/pacient/sms"
+          id="sms-action-base-path"
+          label="Cale internă pentru linkurile pacientului"
+          onChange={(event) =>
+            setDraft((currentValue) => ({ ...currentValue, patient_action_base_path: event.target.value }))
+          }
+          value={draft.patient_action_base_path}
+          wrapperClassName="md:col-span-2 xl:col-span-4"
+        />
         <div className="md:col-span-2 xl:col-span-4">
           <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-test-message">
             Mesaj test

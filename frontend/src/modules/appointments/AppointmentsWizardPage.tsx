@@ -329,6 +329,12 @@ const normalizePhone = (value: string): string => {
   return value.replace(/\D/g, "");
 };
 
+/**
+ * MED-UX-WIZ-019: „+40722111222” și „0722111222” sunt același număr — potrivirea pentru
+ * atenționarea de duplicat se face pe ultimele 9 cifre (ca în backend).
+ */
+const phoneMatchKey = (value: string): string => normalizePhone(value).slice(-9);
+
 /** Initialele din numele pacientului, pentru randul de 1 pacient / rand. */
 const getPatientInitials = (value: string): string => {
   const parts = value
@@ -402,35 +408,6 @@ const getStepMeta = (
   ];
 };
 
-/**
- * MED-UX-WIZ-002: zona terminata se strânge într-o linie cu ce s-a ales și un „Schimbă”, ca
- * toată programarea sa încapă pe ecranul principal, iar zona urmatoare se deschide în același loc.
- */
-const CollapsedStep = ({
-  titlu,
-  valoare,
-  onSchimba,
-}: {
-  titlu: string;
-  valoare: string;
-  onSchimba: () => void;
-}): JSX.Element => (
-  <button
-    className="flex w-full items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left transition active:bg-emerald-100/70"
-    onClick={onSchimba}
-    type="button"
-  >
-    <span className="min-w-0">
-      <span className="block text-[12px] font-normal uppercase tracking-[0.14em] text-emerald-800/70">{titlu}</span>
-      <span className="block truncate text-[14px] font-medium text-emerald-900">{valoare}</span>
-    </span>
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-[13px] font-normal text-emerald-800">
-      <ChevronRight className="h-3.5 w-3.5" />
-      Schimbă
-    </span>
-  </button>
-);
-
 /** MED-UX-WIZ-002: butonul „Înapoi” al unei zone deschise (revine la zona anterioara). */
 const BackButton = ({ label, onClick }: { label: string; onClick: () => void }): JSX.Element => (
   <button
@@ -485,6 +462,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   const newPatientPanelRef = useRef<HTMLDivElement | null>(null);
   const stepContentRef = useRef<HTMLDivElement | null>(null);
   const [patientMode, setPatientMode] = useState<PatientMode>("existing");
+  /** MED-UX-WIZ-019: după „Adaugă pacient”, lista de pacienți dispare — rămîne formularul. */
+  const [patientListHidden, setPatientListHidden] = useState(false);
   const [patientSearchValue, setPatientSearchValue] = useState("");
   const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
   const [resolvedNewPatientId, setResolvedNewPatientId] = useState<number | null>(null);
@@ -691,7 +670,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   }, [normalizedPatientSearchValue, patientSearchValue, patients]);
 
   const exactPhoneMatch = useMemo(() => {
-    const normalizedPhone = normalizePhone(newPatientDraft.phone_number);
+    const normalizedPhone = phoneMatchKey(newPatientDraft.phone_number);
 
     if (normalizedPhone === "") {
       return null;
@@ -700,7 +679,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     return (
       patients.find(
         (patient) =>
-          patient.patient_id !== resolvedNewPatientId && normalizePhone(patient.phone_number) === normalizedPhone,
+          patient.patient_id !== resolvedNewPatientId && phoneMatchKey(patient.phone_number) === normalizedPhone,
       ) ?? null
     );
   }, [newPatientDraft.phone_number, patients, resolvedNewPatientId]);
@@ -883,8 +862,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
       return;
     }
 
-    const telefon = normalizePhone(prefillPhone);
-    const potriviti = patients.filter((patient) => normalizePhone(patient.phone_number) === telefon);
+    const telefon = phoneMatchKey(prefillPhone);
+    const potriviti = patients.filter((patient) => phoneMatchKey(patient.phone_number) === telefon);
 
     if (potriviti.length === 1) {
       setSelectedPatientId(potriviti[0].patient_id);
@@ -1644,20 +1623,6 @@ export const AppointmentsWizardPage = (): JSX.Element => {
           </div>
         ) : (
           <>
-            {currentStep !== "doctor" && selectedDoctorId !== null ? (
-              <div className="mb-3">
-                <CollapsedStep
-                  onSchimba={() => setCurrentStep("doctor")}
-                  titlu="Medic ales"
-                  valoare={
-                    selectedDoctor === null
-                      ? `Medic #${selectedDoctorId}`
-                      : `${selectedDoctor.doctor_display_name} · ${selectedDoctor.specialization_display_name}`
-                  }
-                />
-              </div>
-            ) : null}
-
             {currentStep === "doctor" ? (
               <div className="space-y-3">
                   <div className="rounded-2xl bg-[#F7F8F4] p-3">
@@ -1717,9 +1682,6 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                           <span />
                         </div>
                         {/* MED-UX-WIZ-008: butoanele „Alege” spun exact ce trebuie apăsat. */}
-                        <p className="px-4 pb-2 text-[13px] font-normal text-slate-500">
-                          Apasă „Alege” pe medicul dorit — se deschide programul lui.
-                        </p>
                         <div className="max-h-[360px] overflow-y-auto overflow-x-hidden rounded-3xl border border-slate-100">
                           {filteredDoctors.map((doctor) => {
                             const isSelected = selectedDoctorId === doctor.doctor_id;
@@ -1791,20 +1753,6 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                     title="Servicii medicale"
                   />
                 </div>
-              </div>
-            ) : null}
-
-            {currentStep === "patient" && selectedSlot !== null ? (
-              <div className="mb-3">
-                <CollapsedStep
-                  onSchimba={() => setCurrentStep("schedule")}
-                  titlu="Ora aleasă"
-                  valoare={`${selectedSlot.day_value.slice(8, 10)}.${selectedSlot.day_value.slice(5, 7)} · ${selectedSlot.label}${
-                    locationNameOf(selectedSlot.location_id) === null
-                      ? ""
-                      : ` · ${locationNameOf(selectedSlot.location_id)}`
-                  }`}
-                />
               </div>
             ) : null}
 
@@ -1908,6 +1856,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
               <div className="space-y-3">
                 <BackButton label="Înapoi la oră" onClick={() => setCurrentStep("schedule")} />
                 <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
+                  {patientListHidden ? null : (
                   <div
                     className={`${sosesteDinCerere && patientMode === "new" ? "order-2" : "order-1"} min-w-0 rounded-2xl p-3 lg:order-2 ${patientMode === "existing" ? "bg-[#F2F7F6]" : ""}`}
                   >
@@ -1925,6 +1874,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                           data-testid="wizard-adauga-pacient"
                           onClick={() => {
                             setPatientMode("new");
+                            setPatientListHidden(true);
                             window.setTimeout(() => {
                               newPatientPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
                             }, 50);
@@ -2030,17 +1980,29 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                       </>
                     )}
                   </div>
+                  )}
 
                   <div
-                    className={`${sosesteDinCerere && patientMode === "new" ? "order-1" : "order-2"} min-w-0 rounded-2xl p-3 lg:order-1 ${patientMode === "new" ? "bg-[#F2F7F6]" : ""}`}
+                    className={`${sosesteDinCerere && patientMode === "new" ? "order-1" : "order-2"} min-w-0 rounded-2xl p-3 lg:order-1 ${patientListHidden ? "lg:col-span-2" : ""} ${patientMode === "new" ? "bg-[#F2F7F6]" : ""}`}
                     onFocus={() => setPatientMode("new")}
                     ref={newPatientPanelRef}
                   >
-                    <div className="mb-3 flex items-center justify-between gap-2">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[14px] font-normal uppercase tracking-[0.18em] text-slate-600">Pacient nou</p>
-                      <span className="rounded-full bg-[#EDF0E8] px-2 py-0.5 text-[14px] font-normal text-[#5C6A6E]">
-                        se creează la salvare
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {patientListHidden ? (
+                          <button
+                            className="rounded-full border border-[#D6DEDE] bg-white px-2.5 py-1 text-[13px] font-normal text-[#5C6A6E] transition hover:bg-[#F7F8F4]"
+                            onClick={() => setPatientListHidden(false)}
+                            type="button"
+                          >
+                            Caută în pacienții existenți
+                          </button>
+                        ) : null}
+                        <span className="rounded-full bg-[#EDF0E8] px-2 py-0.5 text-[14px] font-normal text-[#5C6A6E]">
+                          se creează la salvare
+                        </span>
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <FloatField
@@ -2137,6 +2099,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                             className="button-secondary gap-2"
                             onClick={() => {
                               setPatientMode("existing");
+                              setPatientListHidden(false);
                               setSelectedPatientId(duplicate.patient.patient_id);
                               setPatientSearchValue(duplicate.patient.patient_display_name);
                             }}

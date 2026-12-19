@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, LoaderCircle, Save } from "lucide-react";
 import { useEffect, useState } from "react";
+import { FloatInput } from "../../shared/ui/float-field";
 import { useToast } from "../../shared/ui/toast-provider";
 import {
   getCurrentClinicProfile,
@@ -111,74 +112,54 @@ export const ClinicProfileCard = (): JSX.Element => {
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-1 gap-2 field-compact md:grid-cols-2 xl:grid-cols-3">
-        <label className="block" htmlFor="clinic-display-name">
-          Nume clinică
-          <input
-            className="input-base"
-            id="clinic-display-name"
-            onChange={(event) => updateField("display_name", event.target.value)}
-            value={form.display_name}
-          />
-        </label>
-        <label className="block" htmlFor="clinic-legal-name">
-          Denumire legală
-          <input
-            className="input-base"
-            id="clinic-legal-name"
-            onChange={(event) => updateField("legal_name", event.target.value)}
-            placeholder="SRL / PFA (opțional)"
-            value={form.legal_name}
-          />
-        </label>
-        <label className="block" htmlFor="clinic-registration-number">
-          CUI / Reg. Com.
-          <input
-            className="input-base"
-            id="clinic-registration-number"
-            onChange={(event) => updateField("registration_number", event.target.value)}
-            placeholder="Opțional"
-            value={form.registration_number}
-          />
-        </label>
-        <label className="block md:col-span-2" htmlFor="clinic-address">
-          Adresă
-          <input
-            className="input-base"
-            id="clinic-address"
-            onChange={(event) => updateField("address", event.target.value)}
-            placeholder="Strada, număr, oraș"
-            value={form.address}
-          />
-        </label>
-        <label className="block" htmlFor="clinic-phone">
-          Telefon
-          <input
-            className="input-base"
-            id="clinic-phone"
-            onChange={(event) => updateField("phone", event.target.value)}
-            value={form.phone}
-          />
-        </label>
-        <label className="block" htmlFor="clinic-email">
-          Email clinică
-          <input
-            className="input-base"
-            id="clinic-email"
-            onChange={(event) => updateField("email", event.target.value)}
-            type="email"
-            value={form.email}
-          />
-        </label>
-        <label className="block" htmlFor="clinic-website">
-          Website
-          <input
-            className="input-base"
-            id="clinic-website"
-            onChange={(event) => updateField("website", event.target.value)}
-            value={form.website}
-          />
-        </label>
+      <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+        <FloatInput
+          id="clinic-display-name"
+          label="Nume clinică"
+          onChange={(event) => updateField("display_name", event.target.value)}
+          value={form.display_name}
+        />
+        <FloatInput
+          hint="SRL / PFA"
+          id="clinic-legal-name"
+          label="Denumire legală"
+          onChange={(event) => updateField("legal_name", event.target.value)}
+          value={form.legal_name}
+        />
+        <FloatInput
+          hint="opțional"
+          id="clinic-registration-number"
+          label="CUI / Reg. Com."
+          onChange={(event) => updateField("registration_number", event.target.value)}
+          value={form.registration_number}
+        />
+        <FloatInput
+          hint="strada, număr, oraș"
+          id="clinic-address"
+          label="Adresă"
+          onChange={(event) => updateField("address", event.target.value)}
+          value={form.address}
+          wrapperClassName="md:col-span-2"
+        />
+        <FloatInput
+          id="clinic-phone"
+          label="Telefon"
+          onChange={(event) => updateField("phone", event.target.value)}
+          value={form.phone}
+        />
+        <FloatInput
+          id="clinic-email"
+          label="Email clinică"
+          onChange={(event) => updateField("email", event.target.value)}
+          type="email"
+          value={form.email}
+        />
+        <FloatInput
+          id="clinic-website"
+          label="Website"
+          onChange={(event) => updateField("website", event.target.value)}
+          value={form.website}
+        />
         <div className="block rounded-xl border border-[#E9ECE5] bg-[#F7F8F4] p-2.5 md:col-span-1">
           <p className="text-[14px] font-normal uppercase tracking-[0.12em] text-[#6E8189]">Regim TVA</p>
           <label className="mt-1.5 flex items-center gap-2 text-[14px] font-normal text-ink" htmlFor="clinic-vat-payer">
@@ -191,16 +172,14 @@ export const ClinicProfileCard = (): JSX.Element => {
             Clinica este plătitoare de TVA
           </label>
           {form.is_vat_payer ? (
-            <label className="mt-2 block text-[14px] font-normal text-[#2B3438]" htmlFor="clinic-vat-rate">
-              Cotă TVA (%)
-              <input
-                className="input-base mt-1 w-[90px]"
-                id="clinic-vat-rate"
-                inputMode="decimal"
-                onChange={(event) => updateField("vat_rate", event.target.value)}
-                value={form.vat_rate}
-              />
-            </label>
+            <FloatInput
+              id="clinic-vat-rate"
+              inputMode="decimal"
+              label="Cotă TVA (%)"
+              onChange={(event) => updateField("vat_rate", event.target.value)}
+              value={form.vat_rate}
+              wrapperClassName="mt-2 w-[130px]"
+            />
           ) : (
             <p className="mt-1.5 text-[14px] text-[#5C6A6E]">
               Bonul fiscal va afișa „neplătitor de TVA” — fără defalcare de taxă.

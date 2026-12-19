@@ -1,5 +1,6 @@
 import { AlertCircle, ArrowLeft, ChevronDown, ChevronRight, Save, X } from "lucide-react";
 import { Select } from "../../../shared/ui/select";
+import { FloatInput } from "../../../shared/ui/float-field";
 import { AxiosError } from "axios";
 import type { ReactNode } from "react";
 import type { ApiErrorResponse } from "../../../shared/types/api";
@@ -111,27 +112,42 @@ export const PatientEditDrawer = ({
           </button>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <FieldShell
-            error={errors.patient_display_name?.message}
-            htmlFor="patient_display_name"
+        <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+          {/* MED-UX-056: float label — eticheta stă în cîmp, fără rînd separat. */}
+          <FloatInput
+            error={errors.patient_display_name?.message ?? null}
+            id="patient_display_name"
             label="Nume pacient"
-            required
-          >
-            <input className="input-base" id="patient_display_name" {...registerPatientDisplayName} />
-          </FieldShell>
-          <FieldShell error={errors.cnp?.message} htmlFor="cnp" label="CNP" required>
-            <input className="input-base" id="cnp" inputMode="numeric" maxLength={13} {...registerCnp} />
-          </FieldShell>
-          <FieldShell error={errors.phone_number?.message} htmlFor="phone_number" label="Telefon" required>
-            <input className="input-base" id="phone_number" {...registerPhoneNumber} />
-          </FieldShell>
-          <FieldShell error={errors.email?.message} htmlFor="email" label="Email">
-            <input className="input-base" id="email" type="email" {...registerEmail} />
-          </FieldShell>
-          <FieldShell error={errors.city?.message} htmlFor="city" label="Oraș" required>
-            <input className="input-base" id="city" {...registerCity} />
-          </FieldShell>
+            {...registerPatientDisplayName}
+          />
+          <FloatInput
+            error={errors.cnp?.message ?? null}
+            hint="13 cifre"
+            id="cnp"
+            inputMode="numeric"
+            label="CNP"
+            maxLength={13}
+            {...registerCnp}
+          />
+          <FloatInput
+            error={errors.phone_number?.message ?? null}
+            id="phone_number"
+            label="Telefon"
+            {...registerPhoneNumber}
+          />
+          <FloatInput
+            error={errors.email?.message ?? null}
+            id="email"
+            label="Email"
+            type="email"
+            {...registerEmail}
+          />
+          <FloatInput
+            error={errors.city?.message ?? null}
+            id="city"
+            label="Oraș"
+            {...registerCity}
+          />
           <FieldShell error={errors.is_active?.message} htmlFor="is_active" label="Status pacient" required>
             <Select
               className="input-base"

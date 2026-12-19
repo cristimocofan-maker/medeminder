@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { confirmFormSave } from "../../shared/utils/confirm-actions";
+import { FloatInput } from "../../shared/ui/float-field";
 import { useToast } from "../../shared/ui/toast-provider";
 import type { ApiErrorResponse } from "../../shared/types/api";
 import {
@@ -135,7 +136,10 @@ export const SpecializationsFormPage = (): JSX.Element => {
       return updateSpecializationService(specializationId, input.serviceId, input.payload);
     },
     onSuccess: async (_data, variables) => {
-      await queryClient.invalidateQueries({ queryKey: ["specialization-services", specializationId], refetchType: "all" });
+      await queryClient.invalidateQueries({
+        queryKey: ["specialization-services", specializationId],
+        refetchType: "all",
+      });
       showToast({
         variant: "success",
         title: variables.serviceId === undefined ? "Serviciu adăugat" : "Serviciu actualizat",
@@ -146,7 +150,8 @@ export const SpecializationsFormPage = (): JSX.Element => {
       showToast({
         variant: "error",
         title: "Nu am putut salva serviciul",
-        description: error instanceof AxiosError ? (error.response?.data.message ?? "Încearcă din nou.") : "Încearcă din nou.",
+        description:
+          error instanceof AxiosError ? (error.response?.data.message ?? "Încearcă din nou.") : "Încearcă din nou.",
       });
     },
   });
@@ -160,7 +165,10 @@ export const SpecializationsFormPage = (): JSX.Element => {
       return deleteSpecializationService(specializationId, serviceId);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["specialization-services", specializationId], refetchType: "all" });
+      await queryClient.invalidateQueries({
+        queryKey: ["specialization-services", specializationId],
+        refetchType: "all",
+      });
       showToast({
         variant: "success",
         title: "Serviciu șters",
@@ -171,7 +179,8 @@ export const SpecializationsFormPage = (): JSX.Element => {
       showToast({
         variant: "error",
         title: "Nu am putut șterge serviciul",
-        description: error instanceof AxiosError ? (error.response?.data.message ?? "Încearcă din nou.") : "Încearcă din nou.",
+        description:
+          error instanceof AxiosError ? (error.response?.data.message ?? "Încearcă din nou.") : "Încearcă din nou.",
       });
     },
   });
@@ -181,7 +190,9 @@ export const SpecializationsFormPage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <span className="badge-soft">Specializări</span>
         <h2 className="mt-4">ID-ul specializării nu este valid</h2>
-        <p className="mt-3">Deschide din nou lista de specializări și selectează o specializare cu `specialization_id` numeric valid.</p>
+        <p className="mt-3">
+          Deschide din nou lista de specializări și selectează o specializare cu `specialization_id` numeric valid.
+        </p>
         <Link className="button-secondary mt-6 w-full md:w-auto" to="/specializari">
           Înapoi la listă
         </Link>
@@ -194,7 +205,7 @@ export const SpecializationsFormPage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <div className="flex items-center gap-3 text-primary">
           <LoaderCircle className="h-5 w-5 animate-spin" />
-          <span className="font-semibold">Încărcăm datele specializării</span>
+          <span className="font-medium">Încărcăm datele specializării</span>
         </div>
         <p className="mt-3">Pregătim formularul cu datele reale din API.</p>
       </section>
@@ -237,35 +248,32 @@ export const SpecializationsFormPage = (): JSX.Element => {
         </Link>
       </div>
 
-      <form className="mt-6 space-y-5" noValidate onSubmit={handleSubmit((values) => {
-        if (!confirmFormSave("specializare", isEditMode)) {
-          return;
-        }
+      <form
+        className="mt-6 space-y-5"
+        noValidate
+        onSubmit={handleSubmit((values) => {
+          if (!confirmFormSave("specializare", isEditMode)) {
+            return;
+          }
 
-        mutation.mutate(values);
-      })}>
-        <div>
-          <label className="mb-2 block text-base font-semibold text-ink" htmlFor="specialization_display_name">
-            Nume specializare
-          </label>
-          <input
-            aria-invalid={errors.specialization_display_name !== undefined}
-            className="input-base max-w-2xl"
-            id="specialization_display_name"
-            placeholder="Exemplu: Cardiologie"
-            {...register("specialization_display_name")}
-          />
-          {errors.specialization_display_name !== undefined ? (
-            <p className="mt-2 text-sm font-medium text-danger">{errors.specialization_display_name.message}</p>
-          ) : null}
-        </div>
+          mutation.mutate(values);
+        })}
+      >
+        <FloatInput
+          error={errors.specialization_display_name?.message ?? null}
+          hint="ex. Cardiologie"
+          id="specialization_display_name"
+          label="Nume specializare"
+          wrapperClassName="max-w-2xl"
+          {...register("specialization_display_name")}
+        />
 
         {mutation.isError ? (
           <div className="rounded-3xl border border-danger/20 bg-orange-50 px-4 py-4 text-danger">
             <div className="flex items-start gap-3">
               <AlertCircle className="mt-0.5 h-5 w-5 flex-none" />
               <div>
-                <p className="font-semibold">Nu am putut salva datele</p>
+                <p className="font-medium">Nu am putut salva datele</p>
                 <p className="mt-1 text-sm text-danger/90">
                   {mutation.error instanceof AxiosError
                     ? (mutation.error.response?.data.message ?? "Verifică datele introduse și încearcă din nou.")
@@ -298,8 +306,8 @@ export const SpecializationsFormPage = (): JSX.Element => {
                 </div>
               ) : null}
               <div className="flex items-center justify-between gap-3">
-                <h3 className="text-lg font-semibold text-ink">Servicii</h3>
-                <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">
+                <h3 className="text-lg font-medium text-ink">Servicii</h3>
+                <div className="rounded-full bg-slate-100 px-3 py-1 text-[14px] font-normal uppercase tracking-[0.16em] text-slate-600">
                   {specializationServicesQuery.data?.length ?? 0} servicii
                 </div>
               </div>

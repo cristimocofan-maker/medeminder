@@ -3096,3 +3096,79 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   ulterior din fișa pacientului); cu CNP greșit (ex. 5 cifre) butonul rămâne inactiv cu mesajul
   „CNP-ul nu este valid (13 cifre, prima cifră 1-9).”
 
+
+### 116. Etichete plutitoare (float label) pe câmpurile de text — lotul 1 (`MED-UX-056`)
+
+- **Cererea utilizatorului (19.12.2026):** „toate campurile de input text sa aiba float label astfel
+  incat sa economisim spatiu pe ecran si sa compactam informatiile”.
+- **Ce s-a schimbat:**
+  - `frontend/src/shared/ui/float-field.tsx`: component nou **`FloatInput`** — același desen ca
+    `FloatField` (eticheta stă în câmp, urcă la focus/valoare, 52px înălțime, `hint` în dreapta,
+    `error` sub câmp), dar acceptă orice `<input>` controlat sau necontrolat (inclusiv
+    `{...register("câmp")}` din react-hook-form), `rightSlot` (butonul „ochi”) și
+    `wrapperClassName`/`inputClassName`;
+  - înlocuite etichetă-deasupra + `<input>` cu `FloatInput` în: `LoginPage` (email + parolă cu
+    „ochi”), `SpecializationsFormPage` (nume), `MessageTemplatesFormPage` (nume template, subiect),
+    `DoctorsFormPage` (nume medic), `ClinicProfileCard` (8 câmpuri, inclusiv cota TVA),
+    `SmsGatewayConnectionCard` (7 câmpuri, token + parolă cu „ochi”), `EmailStatusCard` (email test),
+    `SmsTestCard` (număr telefon), `DoctorGoogleCalendarPanel` (email medic),
+    `PatientEditDrawer` (nume, CNP, telefon, email, oraș), `ClinicLocationsPage` (4 câmpuri la
+    adăugare, 4 la editare, 5 la „Cum ajung pacienții”).
+- **Neconvertit (rămas pentru lotul următor):** `AppointmentsFormPage`, `SuperAdmin*`,
+  `DoctorSchedulePage`/`DoctorWeekProgramPage`, `DoctorServicesOverrides`,
+  `SpecializationServicesEditor`/`LocationServicesEditor`, `PatientVisitResultCard`,
+  `PatientVisitServicesCard`, `VisitResultsWorkspace`, câmpurile de căutare din listări
+  (`FollowUpsPage`, `MessagesPage`, `ResponsesPage`, `MessageTemplatesPage`,
+  `SpecializationsPage`, `MediciPage`), `ClinicIntegrationsCard`, `ClinicTechnicalSettingsCard`,
+  `ClinicLogoCard`, `ManagerDoctorLinkCard`, `WhatsAppStatusCard`, `SmsPatientCard`,
+  `AppointmentPaymentCard`, `DoctorDaysOffPicker`, textarea-urile (rămân cu eticheta deasupra).
+- **Fișiere:** `frontend/src/shared/ui/float-field.tsx`, `.../auth/LoginPage.tsx`,
+  `.../specializations/SpecializationsFormPage.tsx`, `.../message-templates/MessageTemplatesFormPage.tsx`,
+  `.../doctors/DoctorsFormPage.tsx`, `.../clinic-settings/ClinicProfileCard.tsx`,
+  `.../settings/components/SmsGatewayConnectionCard.tsx`, `.../clinic-settings/EmailStatusCard.tsx`,
+  `.../settings/components/SmsTestCard.tsx`, `.../doctors/components/DoctorGoogleCalendarPanel.tsx`,
+  `.../patients/components/PatientEditDrawer.tsx`, `.../clinic-locations/ClinicLocationsPage.tsx`.
+- **Backup:** `tmp/backup-med-ux-019.tar.gz` (wizardul din git HEAD `961d1a8`); restul fișierelor
+  sînt în git (diff față de `961d1a8`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 16.48s”; deploy `frontend/dist -> dist-next-20261219-152722` (`index-Biay1Zqf.js`).
+
+
+### 117. Wizard: fără barele „Medic ales”/„Ora aleasă” și fără indiciul de la medici; „Adaugă pacient” ascunde lista (`MED-UX-WIZ-019`)
+
+- **Cererile utilizatorului (19.12.2026):** „elimina campul de medic ales, se vede pe cardul cu 1,
+  la fel și ziua selectată. fă cele 3 carduri. dacă venim de pe câmpul cu adaugă nu-mi mai afișa
+  lista de pacienți, doar atenționare dacă mai există, și asta ar trebui să caute după telefon” +
+  „elimina «apasa pe alege pe medicul dorit»”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - eliminate cele două bare verzi de sub taburi (`CollapsedStep` „Medic ales” / „Ora aleasă”) —
+    valorile alese se văd deja pe cele 3 carduri (Medic / Ora / Pacient, cu `✓ …`); componenta
+    `CollapsedStep` a fost ștearsă;
+  - eliminat textul „Apasă «Alege» pe medicul dorit — se deschide programul lui.” de la pasul Medic;
+  - butonul „+ Adaugă pacient” setează `patientListHidden` → panoul „Pacient existent” (listă +
+    căutare) **nu mai este afișat**, rămîne doar formularul „Pacient nou” pe toată lățimea; sub
+    titlu apare butonul „Caută în pacienții existenți” pentru întoarcere; 
+  - atenționarea de duplicat pentru pacient nou compară acum **după telefon pe ultimele 9 cifre**
+    (`phoneMatchKey`, ca în backend — „+40722111222” = „0722111222”), plus CNP cînd e completat;
+    butonul „Folosește pacientul existent” readuce lista.
+- **Backup:** `tmp/backup-med-ux-wiz-019.tar.gz` (`tmp/AppointmentsWizardPage.pre-019.tsx`).
+- **Verificare:** `tsc --noEmit -p tsconfig.json` → `TSC OK`; build → „built in 16.48s”; deploy
+  `dist-next-20261219-152722`.
+
+
+### 118. Fonturile nu mai sînt umflate de browser — conținutul nu depășește ecranul (`MED-UX-020`)
+
+- **Cererea utilizatorului (19.12.2026):** „dacă miști de ecran nu trebuia conținutul să fie mai
+  mare decît display-ul, indiferent dacă este fontul dat mai mare, forțează fonturile”.
+- **Ce s-a schimbat (`frontend/src/app/globals.css`):** pe `html` → `-webkit-text-size-adjust: 100%`
+  + `text-size-adjust: 100%` (iOS Safari nu mai mărește singur textul la rotirea ecranului sau cînd
+  sistemul are text mărit) și `max-width: 100%` pe `html`/`body`; pe `#root` →
+  `max-width: 100%; overflow-x: clip;` (taie doar depășirea pe orizontală, fără să strice `sticky`).
+- **Fișiere:** `frontend/src/app/globals.css`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-020.tar.gz` (`tmp/globals.pre-020.css`).
+- **Verificare:** `npm run build` → „built in 5.74s”; deploy `frontend/dist -> dist-next-20261219-152754`
+  (`index-QSGqlDrH.js`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: rotirea ecranului (portret ↔ peisaj) nu mai mărește textul și nu mai apare derulare
+  orizontală.
+

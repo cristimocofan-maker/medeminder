@@ -396,6 +396,47 @@ const getStepMeta = (
   ];
 };
 
+/**
+ * MED-UX-WIZ-002: zona terminata se strânge într-o linie cu ce s-a ales și un „Schimbă”, ca
+ * toată programarea sa încapă pe ecranul principal, iar zona urmatoare se deschide în același loc.
+ */
+const CollapsedStep = ({
+  titlu,
+  valoare,
+  onSchimba,
+}: {
+  titlu: string;
+  valoare: string;
+  onSchimba: () => void;
+}): JSX.Element => (
+  <button
+    className="flex w-full items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left transition active:bg-emerald-100/70"
+    onClick={onSchimba}
+    type="button"
+  >
+    <span className="min-w-0">
+      <span className="block text-[12px] font-normal uppercase tracking-[0.14em] text-emerald-800/70">{titlu}</span>
+      <span className="block truncate text-[14px] font-medium text-emerald-900">{valoare}</span>
+    </span>
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-[13px] font-normal text-emerald-800">
+      <ChevronRight className="h-3.5 w-3.5" />
+      Schimbă
+    </span>
+  </button>
+);
+
+/** MED-UX-WIZ-002: butonul „Înapoi” al unei zone deschise (revine la zona anterioara). */
+const BackButton = ({ label, onClick }: { label: string; onClick: () => void }): JSX.Element => (
+  <button
+    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#E3E5DE] bg-white px-3 py-1.5 text-[14px] font-normal text-[#5C6A6E] transition active:bg-[#F7F8F4]"
+    onClick={onClick}
+    type="button"
+  >
+    <ArrowLeft className="h-4 w-4" />
+    {label}
+  </button>
+);
+
 export const AppointmentsWizardPage = (): JSX.Element => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -1443,6 +1484,20 @@ export const AppointmentsWizardPage = (): JSX.Element => {
           </div>
         ) : (
           <>
+            {currentStep !== "doctor" && selectedDoctorId !== null ? (
+              <div className="mb-3">
+                <CollapsedStep
+                  onSchimba={() => setCurrentStep("doctor")}
+                  titlu="Medic ales"
+                  valoare={
+                    selectedDoctor === null
+                      ? `Medic #${selectedDoctorId}`
+                      : `${selectedDoctor.doctor_display_name} · ${selectedDoctor.specialization_display_name}`
+                  }
+                />
+              </div>
+            ) : null}
+
             {currentStep === "doctor" ? (
               <div className="space-y-3">
                 <div className="rounded-2xl border border-[#E3E5DE] bg-[#F7F8F4] p-3">
@@ -1517,8 +1572,13 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                                     return;
                                   }
 
+                                  // MED-UX-WIZ-002: alt medic = alt interval; hold-ul vechi se elibereaza.
+                                  void releaseActiveHold();
+                                  setSelectedSlot(null);
                                   setSelectedDoctorId(doctor.doctor_id);
                                   setSelectedSpecializationId(doctor.specialization_id);
+                                  // MED-UX-WIZ-002: zona 1 se strânge și se deschide zona „Ora” în același loc.
+                                  setCurrentStep("schedule");
                                 }}
                                 title={
                                   isSelected
@@ -1567,8 +1627,23 @@ export const AppointmentsWizardPage = (): JSX.Element => {
               </div>
             ) : null}
 
+            {currentStep === "patient" && selectedSlot !== null ? (
+              <div className="mb-3">
+                <CollapsedStep
+                  onSchimba={() => setCurrentStep("schedule")}
+                  titlu="Ora aleasă"
+                  valoare={`${selectedSlot.day_value.slice(8, 10)}.${selectedSlot.day_value.slice(5, 7)} · ${selectedSlot.label}${
+                    locationNameOf(selectedSlot.location_id) === null
+                      ? ""
+                      : ` · ${locationNameOf(selectedSlot.location_id)}`
+                  }`}
+                />
+              </div>
+            ) : null}
+
             {currentStep === "schedule" ? (
               <div className="space-y-3">
+                <BackButton label="Înapoi la medic" onClick={() => setCurrentStep("doctor")} />
                 <div className="grid min-w-0 grid-cols-1 gap-3">
                   <div className="min-w-0 rounded-2xl border border-[#E3E5DE] bg-[#F7F8F4] p-3">
                     {selectedDoctorId === null ? (
@@ -1772,6 +1847,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
 
             {currentStep === "patient" ? (
               <div className="space-y-3">
+                <BackButton label="Înapoi la oră" onClick={() => setCurrentStep("schedule")} />
                 <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
                   <div
                     className={`order-1 min-w-0 rounded-[30px] border bg-white p-4 lg:order-2 ${patientMode === "existing" ? "border-primary/40" : "border-slate-200"}`}
@@ -2043,7 +2119,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
               <span className="font-medium text-ink">
                 {selectedSlot === null
                   ? "-"
-                  : `${selectedSlot.day_value} · ${selectedSlot.label}${
+                  : `${selectedSlot.day_value.slice(8, 10)}.${selectedSlot.day_value.slice(5, 7)} · ${selectedSlot.label}${
                       locationNameOf(selectedSlot.location_id) === null
                         ? ""
                         : ` · ${locationNameOf(selectedSlot.location_id)}`
@@ -2063,17 +2139,6 @@ export const AppointmentsWizardPage = (): JSX.Element => {
           </div>
 
           <div className="flex shrink-0 items-center gap-2 self-end lg:self-auto">
-            {currentStep !== "doctor" ? (
-              <button
-                className="button-secondary min-h-0 gap-2 px-3 py-2 text-[14px]"
-                onClick={() => setCurrentStep(currentStep === "patient" ? "schedule" : "doctor")}
-                type="button"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Înapoi
-              </button>
-            ) : null}
-
             {currentStep === "doctor" ? (
               <button
                 className="button-primary min-h-0 gap-2 px-4 py-2 text-[14px]"

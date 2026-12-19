@@ -2580,3 +2580,38 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   (2) Nu am putut verifica pe o programare reală salvarea `location_id` (nu am creat programări în
   producție — regulă: diagnosticul e read-only); de testat într-o clinică de test.
 
+
+### 100. Programare nouă pe mobil: o singură zonă activă pe ecran, zonele terminate se strâng, „Înapoi” în zonă (`MED-UX-WIZ-002`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „intreaga actiune sa se petreaca pe ecranul
+  principal, sa fie decolapsata zona 1, dupa ce am ales se colapseaza automat si se deschide zona 2
+  in acelasi loc (evident cu un buton de back) sa putem reveni, si informatiile de ales sa fie cat
+  mai la indemana, campurile cat mai potrivite cu informatia afisata; cat se poate de compact dar in
+  acelasi timp nu inghesuite”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - componenta `CollapsedStep` (o linie verde: titlu mic + valoarea aleasă + „Schimbă”) —
+    zona terminata se strânge și rămâne vizibila deasupra;
+  - **medicul ales** se strânge automat (`Medic ales — Dr. X · Specialitate`) și se deschide zona
+    „Ora” în același loc (selectarea medicului intra acum direct în pasul „Ora”; înainte cerea
+    apăsarea butonului „Alege data programării”);
+  - **ora aleasă** se strânge la fel (`Ora aleasă — 22.12 · 15:00 · Locația`) când se deschide zona
+    „Pacient”;
+  - componenta `BackButton` — „← Înapoi la medic” în capul zonei „Ora” și „← Înapoi la oră” în capul
+    zonei „Pacient”; butonul „Înapoi” din footer a fost scos (era duplicat);
+  - schimbarea medicului eliberează hold-ul și golește intervalul (alt medic = alt interval);
+  - în footer, intervalul apare ca `zz.ll · HH:MM` (înainte `YYYY-MM-DD · HH:MM`).
+  - Pașii din bara de sus rămân clicabili (sari direct la o zonă terminata).
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-002.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-002.tsx` —
+  versiunea din git HEAD `4b66cda`); frontend anterior pe server:
+  `frontend/dist-next-20261219-142222`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → fără erori; `npm run build` → „built in 5.51s”;
+  - deploy: `frontend/dist -> dist-next-20261219-142658`; pe producție
+    `grep -rl 'Medic ales' frontend/dist/assets/AppointmentsWizardPage-*.js` →
+    `assets/AppointmentsWizardPage-CVmvfjNo.js`.
+- **Neacoperit:** browserul integrat răspunde `connectOverCDP: Timeout 30000ms exceeded`, deci
+  comportamentul de strângere/deschidere nu a fost văzut în DOM; de confirmat pe telefon:
+  `/programari/nou_1` → alegi medicul → zona 1 se strânge, se deschide „Ora” → alegi ora → se
+  strânge și se deschide „Pacient” → „Înapoi la oră” / „Înapoi la medic” revin.
+

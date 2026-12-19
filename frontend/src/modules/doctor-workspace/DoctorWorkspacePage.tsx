@@ -18,7 +18,9 @@ import { useAuth } from "../../auth/auth-context";
 // MED-SLOT-011: intervalele ocupate din MedSoft, afisate ca randuri in agenda medicului.
 import { useMedsoftBusy } from "../appointments/use-medsoft-busy";
 import { Avatar, FitText, GradientHeader } from "../../shared/ui/mobile-kit";
-import { PeriodNav, periodWindow, startOfDay } from "../../shared/ui/period-nav";
+import { PeriodNav, addDays, periodWindow, startOfDay } from "../../shared/ui/period-nav";
+import { listClinicLocations } from "../clinic-locations/clinic-locations.api";
+import { getDoctorSchedules } from "../doctor-schedules/doctor-schedules.api";
 import type { PeriodMode } from "../../shared/ui/period-nav";
 import {
   cancelAppointment,
@@ -108,6 +110,54 @@ export const DoctorWorkspacePage = (): JSX.Element => {
   const [ancora, setAncora] = useState<Date>(() => startOfDay(new Date()));
   const interval = useMemo(() => periodWindow(periodMode, ancora), [periodMode, ancora]);
   const [tab, setTab] = useState<DoctorTab>("toti");
+  const [locatieFiltru, setLocatieFiltru] = useState<number | null>(null);
+  const azi = useMemo(() => startOfDay(new Date()), []);
+  const maine = useMemo(() => addDays(azi, 1), [azi]);
+
+  // MED-UX-065: carduri de filtrare cu locațiile în care lucrează medicul (din programul lui).
+  const locatiiQuery = useQuery({
+    queryKey: ["doctor-workspace-locatii", doctorId],
+    queryFn: async () => {
+      const [locatii, program] = await Promise.all([
+        listClinicLocations(),
+        doctorId === null ? Promise.resolve(null) : getDoctorSchedules(doctorId).catch(() => null),
+      ]);
+      const idsDinProgram = new Set<number>();
+
+      for (const zi of program?.schedules ?? []) {
+        if (zi.is_active) {
+          idsDinProgram.add(zi.location_id);
+        }
+      }
+
+      return doctorId === null || idsDinProgram.size === 0
+        ? locatii
+        : locatii.filter((locatie) => idsDinProgram.has(locatie.location_id));
+    },
+    staleTime: 5 * 60_000,
+  });
+  const locatiiDoctor = locatiiQuery.data ?? [];
+  const esteZiSiAncora = (zi: Date): boolean =>
+    periodMode === "zi" && startOfDay(ancora).getTime() === startOfDay(zi).getTime();
+
+  // MED-UX-064: cardul «Următoarea programare» — prima programare viitoare a medicului.
+  const nextAppointmentQuery = useQuery({
+    queryKey: ["doctor-workspace-next-appointment", doctorId],
+    queryFn: async () => {
+      const response = await listAppointments({
+        page: 1,
+        page_size: 1,
+        ...(doctorId === null ? {} : { doctor_id: doctorId }),
+        sort_by: "start_date_time",
+        sort_direction: "asc",
+        start_date_time_from: new Date().toISOString(),
+      });
+
+      return response.items[0] ?? null;
+    },
+    refetchInterval: 60_000,
+  });
+  const urmatoarea = nextAppointmentQuery.data ?? null;
 
   const appointmentsQuery = useQuery({
     queryKey: ["doctor-workspace-appointments", interval.from.toISOString(), doctorId],
@@ -230,7 +280,9 @@ export const DoctorWorkspacePage = (): JSX.Element => {
     },
   });
 
-  const appointments = appointmentsQuery.data ?? [];
+  const appointments = (appointmentsQuery.data ?? []).filter(
+    (appointment) => locatieFiltru === null || appointment.location_id === locatieFiltru,
+  );
   const byStartTime = (left: AppointmentListItem, right: AppointmentListItem): number =>
     new Date(left.start_date_time).getTime() - new Date(right.start_date_time).getTime();
 
@@ -366,11 +418,18 @@ export const DoctorWorkspacePage = (): JSX.Element => {
                 className="font-normal leading-snug text-gunmetal/65"
                 maxSize={14}
                 minSize={9}
-                text={`Dr. ${appointment.doctor_display_name}${
-                  appointment.location_name === null || appointment.location_name === undefined
-                    ? ""
-                    : ` · ${appointment.location_name}`
-                }`}
+                text={
+                  // MED-UX-064: pe pagina medicului conteaza locatia; „Dr. X” e redundant acolo.
+                  doctorId !== null &&
+                  appointment.location_name !== null &&
+                  appointment.location_name !== undefined
+                    ? appointment.location_name
+                    : `Dr. ${appointment.doctor_display_name}${
+                        appointment.location_name === null || appointment.location_name === undefined
+                          ? ""
+                          : ` · ${appointment.location_name}`
+                      }`
+                }
               />
             </span>
 
@@ -559,6 +618,114 @@ export const DoctorWorkspacePage = (): JSX.Element => {
           onModeChange={setPeriodMode}
           trailing={`${plural(active.length, "programare", "programări")}`}
         />
+        {/* MED-UX-064: carduri rapide — implicit „Azi”; apoi „Mâine”, „Săptămâna asta” și
+            „Următoarea programare” (sare direct la data primei programări viitoare). */}
+        <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          {[
+            {
+              cheie: "azi",
+              eticheta: "Azi",
+              activ: esteZiSiAncora(azi),
+              onClick: () => {
+                setPeriodMode("zi");
+                setAncora(azi);
+              },
+            },
+            {
+              cheie: "maine",
+              eticheta: "Mâine",
+              activ: esteZiSiAncora(maine),
+              onClick: () => {
+                setPeriodMode("zi");
+                setAncora(maine);
+              },
+            },
+            {
+              cheie: "saptamana",
+              eticheta: "Săptămâna asta",
+              activ: periodMode === "saptamana",
+              onClick: () => {
+                setPeriodMode("saptamana");
+                setAncora(azi);
+              },
+            },
+          ].map((card) => (
+            <button
+              aria-pressed={card.activ}
+              className={`rounded-[14px] border px-2.5 py-1.5 text-[14px] font-normal transition ${card.activ ? "border-white bg-white text-vteal-900" : "border-white/25 bg-white/15 text-white active:bg-white/25"}`}
+              data-testid={`doctor-workspace-card-${card.cheie}`}
+              key={card.cheie}
+              onClick={card.onClick}
+              type="button"
+            >
+              {card.eticheta}
+            </button>
+          ))}
+          <button
+            className="rounded-[14px] border border-white/25 bg-white/15 px-2.5 py-1.5 text-left text-white transition active:bg-white/25 disabled:opacity-60"
+            data-testid="doctor-workspace-card-urmatoarea"
+            disabled={urmatoarea === null}
+            onClick={() => {
+              if (urmatoarea === null) {
+                return;
+              }
+
+              setPeriodMode("zi");
+              setAncora(startOfDay(new Date(urmatoarea.start_date_time)));
+              setTab("toti");
+            }}
+            type="button"
+          >
+            <span className="block text-[11px] font-normal uppercase tracking-[0.08em] text-white/75">
+              Următoarea programare
+            </span>
+            <span className="block truncate text-[14px] font-medium">
+              {urmatoarea === null
+                ? "—"
+                : `${new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(urmatoarea.start_date_time))} · ${urmatoarea.patient_display_name}`}
+            </span>
+          </button>
+        </div>
+        {/* MED-UX-065: carduri de filtrare cu locațiile medicului (orizontal, fără bară de scroll). */}
+        {locatiiDoctor.length === 0 ? null : (
+          <div className="mt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <button
+              aria-pressed={locatieFiltru === null}
+              className={`shrink-0 whitespace-nowrap rounded-[12px] border px-2.5 py-1 text-left text-[13px] font-normal leading-tight transition ${locatieFiltru === null ? "border-white bg-white text-vteal-900" : "border-white/25 bg-white/15 text-white active:bg-white/25"}`}
+              data-testid="doctor-workspace-locatie-toate"
+              onClick={() => setLocatieFiltru(null)}
+              type="button"
+            >
+              Toate locațiile
+            </button>
+            {locatiiDoctor.map((locatie) => {
+              const oraș = (locatie.city ?? "").trim();
+              const activa = locatieFiltru === locatie.location_id;
+
+              return (
+                <button
+                  aria-pressed={activa}
+                  className={`min-w-[92px] shrink-0 whitespace-nowrap rounded-[12px] border px-2.5 py-1 text-left transition ${activa ? "border-white bg-white text-vteal-900" : "border-white/25 bg-white/15 text-white active:bg-white/25"}`}
+                  data-testid="doctor-workspace-locatie-card"
+                  key={locatie.location_id}
+                  onClick={() => setLocatieFiltru(activa ? null : locatie.location_id)}
+                  type="button"
+                >
+                  <span className="block max-w-[150px] truncate text-[13px] font-medium leading-tight">
+                    {locatie.name}
+                  </span>
+                  {oraș !== "" && oraș !== locatie.name ? (
+                    <span
+                      className={`block max-w-[150px] truncate text-[11px] font-normal leading-tight ${activa ? "text-vteal-900/70" : "text-white/70"}`}
+                    >
+                      {oraș}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {/* MED-RBAC-004: cererea utilizatorului din 19.12.2026: „ca un medic vede butoanele sa isi poate
             modifica programul de pe mobil”. Butonul duce la programul propriu (editabil pe telefon). */}
         {doctorId === null ? null : (

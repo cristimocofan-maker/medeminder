@@ -3533,3 +3533,31 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   apare la tabul „Confirmate”, iar în baza `voice_requests.status = 'confirmat'` și
   `appointment_id` = programarea creată.
 
+
+### 132. Zona medicului: carduri „Azi” (implicit) / „Mâine” / „Săptămâna asta” / „Următoarea programare” + filtrare pe locații (`MED-UX-064` / `-065`)
+
+- **Cererile utilizatorului (19.12.2026):** „pe zona medicului ar trebui default să aibă programări
+  azi, apoi încă un card cu mâine și unul cu săptămâna asta; ar trebui să apară și locațiile” +
+  „mai corect ar «Următoarea programare»” + „să vadă când are următoarea programare și el să aibă
+  niște carduri de filtrare cu locațiile”.
+- **Ce s-a schimbat (`frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`):**
+  - rînd de carduri rapide în antet: **Azi** (activ implicit — `periodMode = "zi"`, ancora = azi),
+    **Mâine**, **Săptămâna asta** (`periodMode = "saptamana"`, ancora = azi) și **Următoarea
+    programare** — afișează data/ora + numele pacientului primei programări viitoare
+    (`listAppointments` cu `start_date_time_from = acum`, sortare crescătoare, 1 element, refresh la
+    60 s) și sare la ziua aceea (`data-testid="doctor-workspace-card-urmatoarea"`);
+  - **carduri de filtrare cu locațiile** medicului (`doctor-workspace-locatie-card`): locațiile din
+    programul activ al medicului (sau toate ale clinicii cînd contul nu are medic legat), plus
+    „Toate locațiile”; un clic filtrează lista pe `location_id` (se aplică și pe contoarele/taburile
+    de flux), încă un clic scoate filtrul; rînd orizontal fără bară de scroll;
+  - pe cardul programării, pe pagina medicului se afișează acum **locația** („Dr. X · locația” era
+    redundant pentru medicul propriu).
+- **Backup:** `tmp/backup-med-ux-064.tar.gz` (`tmp/DoctorWorkspacePage.pre-064.tsx` din git HEAD
+  `1ae3382`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.55s”; deploy `frontend/dist -> dist-next-20261219-161412` (`index-YrPcDNUE.css`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/zona-medicului` — „Azi” activ implicit, cardurile „Mâine”, „Săptămâna asta”,
+  „Următoarea programare” (cu data/ora următoarei programări) și cardurile de locații filtrează
+  lista.
+

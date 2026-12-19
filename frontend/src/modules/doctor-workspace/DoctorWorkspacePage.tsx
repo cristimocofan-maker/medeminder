@@ -825,32 +825,23 @@ export const DoctorWorkspacePage = (): JSX.Element => {
           </div>
         ) : visible.length === 0 ? (
           <div className="rounded-[20px] border border-[#C9D6D4] bg-white px-4 py-6 text-center shadow-[0_1px_3px_rgba(11,58,72,0.10)]">
+            {/* MED-UX-068: un singur mesaj, fără texte explicative. */}
             <p className="text-[14px] font-medium text-ink">
-              {tab === "asteapta"
-                ? "Toți pacienții au fost preluați"
-                : tab === "laCabinet"
-                  ? "Nimeni nu așteaptă la cabinet"
-                  : tab === "cabinet"
-                    ? "Niciun pacient în consult acum"
-                    : tab === "finalizate"
-                      ? "Nicio consultație finalizată încă"
-                      : "Nu sunt programări în perioada aleasă"}
-            </p>
-            <p className="mt-1 text-[14px] text-subdued">
               {tab === "toti"
-                ? "Programările perioadei apar aici imediat ce recepția le înregistrează."
-                : "Lista se actualizează automat la fiecare 30 de secunde."}
+                ? "Nu sunt programări în această perioadă."
+                : tab === "asteapta"
+                  ? "Toți pacienții au fost preluați"
+                  : tab === "laCabinet"
+                    ? "Nimeni nu așteaptă la cabinet"
+                    : tab === "cabinet"
+                      ? "Niciun pacient în consult acum"
+                      : "Nicio consultație finalizată încă"}
             </p>
           </div>
         ) : (
           renderedList.map(renderCard)
         )}
       </div>
-
-      <p className="mt-3 px-4 text-[14px] leading-snug text-subdued lg:px-6">
-        Ordinea este ora programării, ca rândurile să nu se schimbe când recepția preia pacienți. Lista se
-        reîmprospătează automat la 30 de secunde.
-      </p>
     </div>
   );
 };

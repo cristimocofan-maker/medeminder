@@ -3653,3 +3653,20 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   cardul locației Proctohelp → apar și programările din aplicație și blocurile „Ocupat (MedSoft)”
   doar pentru locația aleasă; textul secundar mai închis la culoare.
 
+
+### 136. Zona medicului: fără texte explicative sub listă; un singur mesaj cînd nu sînt programări (`MED-UX-068`)
+
+- **Cererea utilizatorului (19.12.2026):** „după, în pagina cu toți pacienții, evită toate comentariile;
+  lasă decît «nu sunt programări în această perioadă», dacă asta e corect”.
+- **Ce s-a schimbat (`frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`):**
+  - eliminat paragraful de sub listă („Ordinea este ora programării… Lista se reîmprospătează automat
+    la 30 de secunde.”);
+  - starea goală are un singur rînd: „Nu sunt programări în această perioadă.” pe tabul „Toți”
+    (celelalte taburi păstrează mesajul scurt de stare: „Toți pacienții au fost preluați”,
+    „Niciun pacient în consult acum” etc.), fără al doilea paragraf explicativ.
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.53s”; deploy `frontend/dist -> dist-next-20261219-162227` (`index-C2WOOoIy.js`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/zona-medicului` → tab „Toți” fără textul de sub listă; cu perioadă fără programări apare
+  doar „Nu sunt programări în această perioadă.”.
+

@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Plus, RefreshCw } from "lucide-reac
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { listSpecializations } from "./specializations.api";
+import { FloatInput } from "../../shared/ui/float-field";
 import { getSpecializationTheme } from "./components/specialization-theme";
 
 const pageSize = 10;
@@ -49,9 +50,10 @@ export const SpecializationsPage = (): JSX.Element | null => {
     }
   }, [location.pathname, location.search, navigate, successMessage]);
 
-  const totalPages = specializationsQuery.data === undefined
-    ? 1
-    : Math.max(1, Math.ceil(specializationsQuery.data.total_count / specializationsQuery.data.page_size));
+  const totalPages =
+    specializationsQuery.data === undefined
+      ? 1
+      : Math.max(1, Math.ceil(specializationsQuery.data.total_count / specializationsQuery.data.page_size));
 
   const handlePageChange = (nextPage: number): void => {
     setSearchParams({ page: String(nextPage) });
@@ -106,7 +108,9 @@ export const SpecializationsPage = (): JSX.Element | null => {
       <section className="panel p-6 md:p-8">
         <span className="badge-soft">Specializări</span>
         <h2 className="mt-4">Nu există încă specializări în clinică</h2>
-        <p className="mt-3">Când baza de date nu conține specializări, afișăm acest empty state clar și următorul pas util.</p>
+        <p className="mt-3">
+          Când baza de date nu conține specializări, afișăm acest empty state clar și următorul pas util.
+        </p>
         <Link className="button-primary mt-6 inline-flex gap-2" to="/specializari/nou">
           <Plus className="h-5 w-5" />
           Adaugă prima specializare
@@ -145,7 +149,7 @@ export const SpecializationsPage = (): JSX.Element | null => {
     <section className="space-y-4">
       {successMessage !== undefined ? (
         <div className="rounded-3xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-success">
-          <p className="font-semibold">{successMessage}</p>
+          <p className="font-medium">{successMessage}</p>
         </div>
       ) : null}
 
@@ -159,23 +163,23 @@ export const SpecializationsPage = (): JSX.Element | null => {
       <div className="panel overflow-hidden">
         <div className="border-b border-slate-100 px-6 py-4 md:px-8">
           <div className="w-full max-w-2xl">
-              <label className="mb-2 block text-sm font-semibold text-slate-500" htmlFor="specializations-local-search">
-                Căutare locală în pagina încărcată
-              </label>
-              <input
-                className="input-base"
-                id="specializations-local-search"
-                onChange={(event) => setSearchValue(event.target.value)}
-                placeholder="Caută după specialization_id sau specializarea afișată"
-                value={searchValue}
-              />
+            <FloatInput
+              hint="specialization_id sau nume"
+              id="specializations-local-search"
+              label="Căutare locală"
+              onChange={(event) => setSearchValue(event.target.value)}
+              type="search"
+              value={searchValue}
+            />
           </div>
         </div>
 
         {filteredItems.length === 0 ? (
           <div className="px-6 py-8 md:px-8">
-            <h3 className="text-lg font-semibold text-ink">Nu există rezultate pentru căutarea curentă</h3>
-            <p className="mt-3 text-sm text-slate-500">Ajustează căutarea locală pentru a reveni la specializările deja încărcate.</p>
+            <h3 className="text-lg font-medium text-ink">Nu există rezultate pentru căutarea curentă</h3>
+            <p className="mt-3 text-sm text-slate-500">
+              Ajustează căutarea locală pentru a reveni la specializările deja încărcate.
+            </p>
           </div>
         ) : (
           <div className="grid gap-3 px-6 py-4 md:px-8">
@@ -184,19 +188,23 @@ export const SpecializationsPage = (): JSX.Element | null => {
 
               return (
                 <article
-                  className={`rounded-[30px] border ${theme.borderClassName} ${theme.surfaceClassName} p-4 md:p-5 shadow-sm`}
+                  className={`rounded-[30px] border ${theme.borderClassName} ${theme.surfaceClassName} p-4 md:p-5 `}
                   key={specialization.specialization_id}
                 >
                   <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
                     <div>
-                      <h3 className="text-[1.35rem] font-semibold leading-tight text-ink md:text-[1.5rem]">{specialization.specialization_display_name}</h3>
+                      <h3 className="text-[1.35rem] font-medium leading-tight text-ink md:text-[1.5rem]">
+                        {specialization.specialization_display_name}
+                      </h3>
                     </div>
 
-                    <Link className="button-secondary inline-flex min-h-10 px-4 py-2 text-sm" to={`/specializari/${specialization.specialization_id}`}>
+                    <Link
+                      className="button-secondary inline-flex min-h-10 px-4 py-2 text-sm"
+                      to={`/specializari/${specialization.specialization_id}`}
+                    >
                       Editează
                     </Link>
                   </div>
-
                 </article>
               );
             })}
@@ -205,16 +213,27 @@ export const SpecializationsPage = (): JSX.Element | null => {
 
         <div className="flex flex-col gap-4 border-t border-slate-100 px-6 py-4 md:flex-row md:items-center md:justify-between">
           <p className="text-sm text-slate-500">
-            Pagina curentă {specializationsData.page} din {totalPages}. Rezultate după filtre locale: {filteredItems.length}. Total specializări: {specializationsData.total_count}.
+            Pagina curentă {specializationsData.page} din {totalPages}. Rezultate după filtre locale:{" "}
+            {filteredItems.length}. Total specializări: {specializationsData.total_count}.
           </p>
 
           <div className="flex flex-col gap-3 sm:flex-row">
-            <button className="button-secondary gap-2" disabled={page <= 1} onClick={() => handlePageChange(page - 1)} type="button">
+            <button
+              className="button-secondary gap-2"
+              disabled={page <= 1}
+              onClick={() => handlePageChange(page - 1)}
+              type="button"
+            >
               <ArrowLeft className="h-5 w-5" />
               Pagina anterioară
             </button>
 
-            <button className="button-primary gap-2" disabled={page >= totalPages} onClick={() => handlePageChange(page + 1)} type="button">
+            <button
+              className="button-primary gap-2"
+              disabled={page >= totalPages}
+              onClick={() => handlePageChange(page + 1)}
+              type="button"
+            >
               Pagina următoare
               <ArrowRight className="h-5 w-5" />
             </button>

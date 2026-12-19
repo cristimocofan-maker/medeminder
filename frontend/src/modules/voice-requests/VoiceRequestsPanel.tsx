@@ -8,6 +8,7 @@ import { getVoiceRequestById, listVoiceRequests, updateVoiceRequestStatus } from
 import type { VoiceRequestDetails, VoiceRequestListItem, VoiceRequestTargetStatus } from "./voice-requests.types";
 // MED-UX-WIZ-016: pre-completarea cererii se pastreaza si in sesiune, nu doar in URL.
 import { saveWizardPrefill } from "../appointments/wizard-prefill";
+import { FloatTextarea } from "../../shared/ui/float-field";
 
 const pageSize = 20;
 
@@ -465,11 +466,13 @@ const RejectReasonDialog = ({
       <div className="w-full max-w-md rounded-3xl bg-white p-6">
         <h2 className="text-lg font-medium text-slate-900">{title}</h2>
         <p className="mt-1 text-sm text-slate-500">{description}</p>
-        <textarea
-          className="input-base mt-3 min-h-[90px]"
+        <FloatTextarea
+          id="voice-request-reason"
+          label="Notă"
           onChange={(event) => setReason(event.target.value)}
-          placeholder={placeholder}
+          textareaClassName="min-h-[90px]"
           value={reason}
+          wrapperClassName="mt-3"
         />
         <div className="mt-4 flex justify-end gap-2">
           <button className="button-secondary px-4 py-2" onClick={onCancel} type="button">

@@ -19,6 +19,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient } from "../../api/client";
 // MED-UX-WIZ-016: pre-completarea cererii pastrata in sesiune (rezerva cand URL-ul nu are parametri).
 import { clearWizardPrefill, readWizardPrefill, type WizardPrefill } from "./wizard-prefill";
+import { FloatTextarea } from "../../shared/ui/float-field";
 import { FloatField } from "../../shared/ui/float-field";
 import { useToast } from "../../shared/ui/toast-provider";
 import type { ApiSuccessResponse, PaginatedResponse } from "../../shared/types/api";
@@ -2139,18 +2140,12 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                   )}
                 </div>
 
-                <div className="rounded-[30px] border border-slate-200 bg-white p-4">
-                  <label className="mb-2 block text-[15px] font-medium text-ink" htmlFor="wizard-appointment-notes">
-                    Notițe programare
-                  </label>
-                  <textarea
-                    className="input-base min-h-[120px] resize-y text-[1.02rem] text-ink placeholder:text-slate-400"
-                    id="wizard-appointment-notes"
-                    onChange={(event) => setAppointmentNotes(event.target.value)}
-                    placeholder="Detalii utile pentru echipă"
-                    value={appointmentNotes}
-                  />
-                </div>
+                <FloatTextarea
+                  id="wizard-appointment-notes"
+                  label="Notițe programare"
+                  onChange={(event) => setAppointmentNotes(event.target.value)}
+                  value={appointmentNotes}
+                />
 
                 {/* MED-UX-WIZ-017: finalizarea, la capatul formularului, ca ultim pas al fluxului. */}
                 <div className="min-w-0 rounded-[30px] border border-[#E3E5DE] bg-white p-4">
@@ -2195,6 +2190,12 @@ export const AppointmentsWizardPage = (): JSX.Element => {
         {currentStep === "patient" && missingForSubmit !== null ? (
           <p className="mb-2 text-[14px] font-normal text-[#8A5A12]" data-testid="wizard-missing-hint-sus">
             {missingForSubmit}
+          </p>
+        ) : null}
+        {/* MED-UX-WIZ-022: butonul „Continuă la pacient” e inactiv pînă la alegerea orei — spunem de ce. */}
+        {currentStep === "schedule" && !canContinueFromSchedule ? (
+          <p className="mb-2 text-[14px] font-normal text-[#8A5A12]" data-testid="wizard-schedule-hint">
+            Alege o oră liberă din orar (sau „Alege primul slot liber”) ca să continui la pacient.
           </p>
         ) : null}
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">

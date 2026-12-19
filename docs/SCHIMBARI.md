@@ -3232,3 +3232,44 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   există în clinică apare cardul verde cu pacientul găsit; „Schimbă pacientul” readuce lista și
   căutarea găsește după telefon scris cu sau fără `+40`.
 
+
+### 121. Float labels — lotul 2 + cîmpuri pe mai multe rînduri (`MED-UX-058`)
+
+- **Cererea utilizatorului (19.12.2026):** „aici nu văd float labels, nu văd unde le-ai făcut”
+  (pe ecranul wizardului cîmpurile goale — CNP, Oraș — arată eticheta centrată, ca un placeholder,
+  iar „Notițe programare” avea eticheta deasupra).
+- **Ce s-a schimbat:**
+  - `frontend/src/shared/ui/float-field.tsx`: component nou **`FloatTextarea`** — aceeași etichetă
+    plutitoare pentru cîmpurile pe mai multe rînduri (eticheta urcă sus la focus/valoare, 26px
+    padding sus, `error` sub cîmp);
+  - cîmpuri pe mai multe rînduri convertite: „Notițe programare” (wizard), „Notă” din dialogurile
+    de refuz/închidere cerere (`VoiceRequestsPanel`), „Mesaj test” (Setări SMS), „Conținut
+    template” (`MessageTemplatesFormPage`);
+  - cîmpuri de căutare convertite la `FloatInput`: `FollowUpsPage`, `MessagesPage`, `ResponsesPage`,
+    `MessageTemplatesPage`, `SpecializationsPage` (eticheta „Căutare locală”/„Caută în pagină” stă
+    acum în cîmp, cu indiciul în dreapta).
+- **Reamintire de folosire:** `FloatField`/`FloatInput` arată eticheta **centrată** cît cîmpul e gol
+  (arată ca un placeholder) și o **ridică** la primul rînd cînd cîmpul e focusat sau are valoare —
+  ex. în wizard: „NUME PACIENT”/„TELEFON” urcate cînd au text, „CNP”/„Oraș” centrate cît sînt goale.
+- **Rămas neconvertit (lotul 3):** `AppointmentsFormPage` (cîmpurile pacientului + notițe),
+  `SuperAdminClinicPage`, `SuperAdminDashboardPage`, `SuperAdminInvoicesPage`,
+  `SuperAdminMessagingPage`, `SuperAdminPricingPage`, `SmsTemplatesEditor`,
+  `DoctorSchedulePage`/`DoctorWeekProgramPage`/`DoctorDaysOffPicker`, `DoctorServicesOverrides`,
+  `SpecializationServicesEditor`, `LocationServicesEditor`, `PatientVisitResultCard`,
+  `PatientVisitServicesCard`, `VisitResultsWorkspace`, `TabsSection`, `ClinicIntegrationsCard`,
+  `ClinicTechnicalSettingsCard`, `ClinicLogoCard`, `ManagerDoctorLinkCard`, `WhatsAppStatusCard`,
+  `SmsPatientCard`, `AppointmentPaymentCard`, `PatientEditDrawer` (textareele medicale),
+  `PatientsMobilePage`/`ProgramariMobilePage`/`MediciPage` (căutări locale).
+- **Fișiere:** `frontend/src/shared/ui/float-field.tsx`, `.../follow-ups/FollowUpsPage.tsx`,
+  `.../messages/MessagesPage.tsx`, `.../responses/ResponsesPage.tsx`,
+  `.../message-templates/MessageTemplatesPage.tsx`, `.../message-templates/MessageTemplatesFormPage.tsx`,
+  `.../specializations/SpecializationsPage.tsx`, `.../appointments/AppointmentsWizardPage.tsx`,
+  `.../voice-requests/VoiceRequestsPanel.tsx`, `.../settings/components/SmsGatewayConnectionCard.tsx`.
+- **Backup:** `tmp/backup-med-ux-058.tar.gz` (fișierele listate, dinainte de editare); restul sînt
+  în git (diff față de `c04952a`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.65s”; deploy `frontend/dist -> dist-next-20261219-153720`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: wizard pasul „Pacient” — „Notițe programare” cu eticheta în cîmp; `/cereri` → „Închide
+  cererea” → cîmp „Notă” cu etichetă plutitoare; căutările din listări cu etichetă în cîmp.
+

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { FloatInput } from "../../shared/ui/float-field";
 import { listResponses } from "./responses.api";
 
 const pageSize = 10;
@@ -22,8 +23,11 @@ const parsePage = (value: string | null): number => {
 
 const formatDate = (value: string): string => {
   return new Intl.DateTimeFormat("ro-RO", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   }).format(new Date(value));
 };
 
@@ -93,7 +97,9 @@ export const ResponsesPage = (): JSX.Element | null => {
       <section className="panel p-6 md:p-8">
         <span className="badge-soft">Răspunsuri</span>
         <h2 className="mt-4">Nu există răspunsuri în clinică</h2>
-        <p className="mt-3">Când baza de date nu conține responses, afișăm un empty state clar, fără date artificiale.</p>
+        <p className="mt-3">
+          Când baza de date nu conține responses, afișăm un empty state clar, fără date artificiale.
+        </p>
       </section>
     );
   }
@@ -136,7 +142,10 @@ export const ResponsesPage = (): JSX.Element | null => {
         <div>
           <span className="badge-soft">Răspunsuri</span>
           <h2 className="mt-4">Lista completă de responses</h2>
-          <p className="mt-3">Datele sunt citite exclusiv din `/responses`, iar `response_id` și `message_id` sunt folosite exclusiv numeric.</p>
+          <p className="mt-3">
+            Datele sunt citite exclusiv din `/responses`, iar `response_id` și `message_id` sunt folosite exclusiv
+            numeric.
+          </p>
         </div>
       </div>
 
@@ -144,82 +153,108 @@ export const ResponsesPage = (): JSX.Element | null => {
         <div className="border-b border-slate-100 px-6 py-4 md:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="w-full max-w-2xl">
-              <label className="mb-2 block text-sm font-semibold text-slate-500" htmlFor="responses-local-search">
-                Căutare locală în pagina încărcată
-              </label>
-              <input
-                className="input-base"
+              <FloatInput
+                hint="response_id sau status"
                 id="responses-local-search"
+                label="Căutare locală"
                 onChange={(event) => setSearchValue(event.target.value)}
-                placeholder="Caută după response_id sau statusul afișat"
+                type="search"
                 value={searchValue}
               />
-              <p className="mt-2 text-sm text-slate-500">Filtrarea rămâne locală. Caută strict după ID numeric sau după statusul afișat în listă.</p>
+              <p className="mt-2 text-sm text-slate-500">
+                Filtrarea rămâne locală. Caută strict după ID numeric sau după statusul afișat în listă.
+              </p>
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row">
-              <button className="button-secondary gap-2" onClick={() => setSortDirection((currentDirection) => currentDirection === "asc" ? "desc" : "asc")} type="button">
+              <button
+                className="button-secondary gap-2"
+                onClick={() => setSortDirection((currentDirection) => (currentDirection === "asc" ? "desc" : "asc"))}
+                type="button"
+              >
                 Sortează după status: {sortDirection === "asc" ? "A-Z" : "Z-A"}
               </button>
-              <button className="button-secondary gap-2" disabled={!hasLocalFilters} onClick={clearLocalFilters} type="button">
+              <button
+                className="button-secondary gap-2"
+                disabled={!hasLocalFilters}
+                onClick={clearLocalFilters}
+                type="button"
+              >
                 Șterge filtrele
               </button>
             </div>
           </div>
 
           <p className="mt-4 text-sm text-slate-500">
-            Rezultate afișate: {filteredItems.length} din {responsesData.items.length} încărcate pe pagina curentă. Total în listă: {responsesData.total_count}.
+            Rezultate afișate: {filteredItems.length} din {responsesData.items.length} încărcate pe pagina curentă.
+            Total în listă: {responsesData.total_count}.
           </p>
         </div>
 
         {filteredItems.length === 0 ? (
           <div className="px-6 py-8 md:px-8">
-            <h3 className="text-lg font-semibold text-ink">Nu există rezultate pentru căutarea curentă</h3>
-            <p className="mt-3 text-sm text-slate-500">Ajustează căutarea locală sau apasă „Șterge filtrele” pentru a reveni la răspunsurile deja încărcate.</p>
+            <h3 className="text-lg font-medium text-ink">Nu există rezultate pentru căutarea curentă</h3>
+            <p className="mt-3 text-sm text-slate-500">
+              Ajustează căutarea locală sau apasă „Șterge filtrele” pentru a reveni la răspunsurile deja încărcate.
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full border-collapse">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">response_id</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">message_id</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">response_status</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">created_at</th>
-                <th className="px-4 py-4 text-right text-sm font-semibold text-slate-500">Acțiune</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredItems.map((response) => (
-                <tr className="border-t border-slate-100" key={response.response_id}>
-                  <td className="px-4 py-4 text-sm font-semibold text-ink">{response.response_id}</td>
-                  <td className="px-4 py-4 text-sm text-ink">{response.message_id}</td>
-                  <td className="px-4 py-4 text-sm text-slate-600">{response.response_status}</td>
-                  <td className="px-4 py-4 text-sm text-slate-600">{formatDate(response.created_at)}</td>
-                  <td className="px-4 py-4 text-right">
-                    <Link className="button-secondary inline-flex min-h-10 px-4 py-2 text-sm" to={`/raspunsuri/${response.response_id}`}>
-                      Deschide
-                    </Link>
-                  </td>
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className="px-4 py-4 text-left text-sm font-medium text-slate-500">response_id</th>
+                  <th className="px-4 py-4 text-left text-sm font-medium text-slate-500">message_id</th>
+                  <th className="px-4 py-4 text-left text-sm font-medium text-slate-500">response_status</th>
+                  <th className="px-4 py-4 text-left text-sm font-medium text-slate-500">created_at</th>
+                  <th className="px-4 py-4 text-right text-sm font-medium text-slate-500">Acțiune</th>
                 </tr>
-              ))}
-            </tbody>
+              </thead>
+              <tbody>
+                {filteredItems.map((response) => (
+                  <tr className="border-t border-slate-100" key={response.response_id}>
+                    <td className="px-4 py-4 text-sm font-medium text-ink">{response.response_id}</td>
+                    <td className="px-4 py-4 text-sm text-ink">{response.message_id}</td>
+                    <td className="px-4 py-4 text-sm text-slate-600">{response.response_status}</td>
+                    <td className="px-4 py-4 text-sm text-slate-600">{formatDate(response.created_at)}</td>
+                    <td className="px-4 py-4 text-right">
+                      <Link
+                        className="button-secondary inline-flex min-h-10 px-4 py-2 text-sm"
+                        to={`/raspunsuri/${response.response_id}`}
+                      >
+                        Deschide
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         )}
 
         <div className="flex flex-col gap-4 border-t border-slate-100 px-6 py-4 md:flex-row md:items-center md:justify-between">
           <p className="text-sm text-slate-500">
-            Pagina curentă {responsesData.page} din {totalPages}. Rezultate după filtre locale: {filteredItems.length}. Total răspunsuri: {responsesData.total_count}.
+            Pagina curentă {responsesData.page} din {totalPages}. Rezultate după filtre locale: {filteredItems.length}.
+            Total răspunsuri: {responsesData.total_count}.
           </p>
 
           <div className="flex flex-col gap-3 sm:flex-row">
-            <button className="button-secondary gap-2" disabled={page <= 1} onClick={() => handlePageChange(page - 1)} type="button">
+            <button
+              className="button-secondary gap-2"
+              disabled={page <= 1}
+              onClick={() => handlePageChange(page - 1)}
+              type="button"
+            >
               <ArrowLeft className="h-5 w-5" />
               Pagina anterioară
             </button>
 
-            <button className="button-primary gap-2" disabled={page >= totalPages} onClick={() => handlePageChange(page + 1)} type="button">
+            <button
+              className="button-primary gap-2"
+              disabled={page >= totalPages}
+              onClick={() => handlePageChange(page + 1)}
+              type="button"
+            >
               Pagina următoare
               <ArrowRight className="h-5 w-5" />
             </button>

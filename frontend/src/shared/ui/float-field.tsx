@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useState } from "react";
-import type { InputHTMLAttributes, ReactNode } from "react";
+import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 
 /**
  * MED-UX-055: cîmp compact cu eticheta plutitoare (float label).
@@ -226,6 +226,103 @@ export const FloatInput = forwardRef<HTMLInputElement, FloatInputProps>(
 );
 
 FloatInput.displayName = "FloatInput";
+
+/* ------------------------------------------------------------------------------------------ */
+
+export interface FloatTextareaProps extends Omit<
+  TextareaHTMLAttributes<HTMLTextAreaElement>,
+  "className" | "placeholder"
+> {
+  id: string;
+  label: string;
+  error?: string | null;
+  wrapperClassName?: string;
+  textareaClassName?: string;
+}
+
+/**
+ * MED-UX-058: aceeași etichetă plutitoare pentru cîmpurile pe mai multe rînduri — se salvează
+ * rîndul de etichetă de deasupra (ex. „Notițe programare”, note la închiderea cererii).
+ */
+export const FloatTextarea = forwardRef<HTMLTextAreaElement, FloatTextareaProps>(
+  (
+    {
+      id,
+      label,
+      error = null,
+      wrapperClassName = "",
+      textareaClassName = "",
+      onChange,
+      onFocus,
+      onBlur,
+      value,
+      defaultValue,
+      disabled = false,
+      ...rest
+    },
+    ref,
+  ): JSX.Element => {
+    const [focused, setFocused] = useState(false);
+    const [hasValue, setHasValue] = useState<boolean>(
+      () => String(value ?? defaultValue ?? "") !== "",
+    );
+
+    useEffect(() => {
+      if (value !== undefined) {
+        setHasValue(String(value) !== "");
+      }
+    }, [value]);
+
+    const floated = focused || hasValue;
+
+    return (
+      <div className={`min-w-0 ${wrapperClassName}`}>
+        <div
+          className={`relative rounded-2xl border bg-white transition-colors duration-150 motion-reduce:transition-none ${stateClass(error !== null, focused)} ${disabled ? "opacity-60" : ""}`}
+        >
+          <label
+            className={`pointer-events-none absolute left-3.5 max-w-[calc(100%-1.75rem)] truncate transition-all duration-150 motion-reduce:transition-none ${
+              floated
+                ? "top-[7px] text-[14px] font-normal uppercase tracking-[0.09em] text-[#6E8189]"
+                : "top-[18px] text-[14px] font-medium text-[#6E8189]"
+            }`}
+            htmlFor={id}
+          >
+            {label}
+          </label>
+
+          <textarea
+            {...rest}
+            aria-invalid={error !== null}
+            className={`min-h-[92px] w-full resize-y rounded-2xl bg-transparent px-3.5 pb-2 pt-[26px] text-[15px] font-medium text-ink outline-none placeholder:text-transparent ${textareaClassName}`}
+            defaultValue={defaultValue}
+            disabled={disabled}
+            id={id}
+            onBlur={(event) => {
+              setFocused(false);
+              onBlur?.(event);
+            }}
+            onChange={(event) => {
+              setHasValue(event.target.value !== "");
+              onChange?.(event);
+            }}
+            onFocus={(event) => {
+              setFocused(true);
+              onFocus?.(event);
+            }}
+            placeholder=" "
+            ref={ref}
+            value={value}
+          />
+        </div>
+
+        {error === null ? null : <p className="mt-1 text-[14px] font-normal text-amber-700">{error}</p>}
+      </div>
+    );
+  },
+);
+
+FloatTextarea.displayName = "FloatTextarea";
 
 /* ------------------------------------------------------------------------------------------ */
 

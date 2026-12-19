@@ -2,6 +2,7 @@ import { CheckCircle2, Radio, Save, Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { SmsGatewayConnectionConfig } from "../sms-gateway.types";
 import { FloatInput } from "../../../shared/ui/float-field";
+import { FloatTextarea } from "../../../shared/ui/float-field";
 import { formatSmsTimestamp } from "../sms-gateway.local";
 
 interface SmsGatewayConnectionCardProps {
@@ -124,20 +125,15 @@ export const SmsGatewayConnectionCard = ({
           value={draft.patient_action_base_path}
           wrapperClassName="md:col-span-2 xl:col-span-4"
         />
-        <div className="md:col-span-2 xl:col-span-4">
-          <label className="mb-2 block text-sm font-medium text-ink" htmlFor="sms-test-message">
-            Mesaj test
-          </label>
-          <textarea
-            className="input-base min-h-[80px]"
-            id="sms-test-message"
-            onChange={(event) =>
-              setDraft((currentValue) => ({ ...currentValue, sms_test_message: event.target.value }))
-            }
-            placeholder="Mesajul de test care va fi salvat"
-            value={draft.sms_test_message ?? ""}
-          />
-        </div>
+        <FloatTextarea
+          id="sms-test-message"
+          label="Mesaj test"
+          onChange={(event) =>
+            setDraft((currentValue) => ({ ...currentValue, sms_test_message: event.target.value }))
+          }
+          value={draft.sms_test_message ?? ""}
+          wrapperClassName="md:col-span-2 xl:col-span-4"
+        />
       </div>
 
       <div className="mt-5 flex flex-col gap-3 rounded-3xl border border-slate-200 bg-white px-4 py-4 md:flex-row md:items-center md:justify-between">

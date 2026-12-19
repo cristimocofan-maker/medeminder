@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeft, ArrowRight, Inbox, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { FloatInput } from "../../shared/ui/float-field";
 import { listMessages } from "./messages.api";
 
 const pageSize = 10;
@@ -149,14 +150,12 @@ export const MessagesPage = (): JSX.Element | null => {
         <div className="border-b border-slate-100 px-4 py-4 md:px-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="w-full max-w-2xl">
-              <label className="mb-2 block text-sm font-medium text-slate-500" htmlFor="messages-local-search">
-                Caută în pagină
-              </label>
-              <input
-                className="input-base"
+              <FloatInput
+                hint="ID mesaj sau status"
                 id="messages-local-search"
+                label="Caută în pagină"
                 onChange={(event) => setSearchValue(event.target.value)}
-                placeholder="ID mesaj sau status"
+                type="search"
                 value={searchValue}
               />
             </div>

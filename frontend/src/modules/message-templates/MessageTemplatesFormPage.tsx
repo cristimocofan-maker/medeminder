@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FloatInput } from "../../shared/ui/float-field";
+import { FloatTextarea } from "../../shared/ui/float-field";
 import { Select } from "../../shared/ui/select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
@@ -251,25 +252,16 @@ export const MessageTemplatesFormPage = (): JSX.Element => {
         />
         <p className="text-sm text-slate-500">Câmp obligatoriu conform contractului real al backend-ului.</p>
 
-        <div>
-          <label className="mb-2 block text-base font-medium text-ink" htmlFor="message_body">
-            Conținut template
-          </label>
-          <textarea
-            aria-invalid={errors.message_body !== undefined}
-            className="input-base min-h-40 resize-y"
-            id="message_body"
-            placeholder="Scrie conținutul complet al template-ului"
-            {...register("message_body")}
-          />
-          <p className="mt-2 text-sm text-slate-500">
-            Backend-ul nu expune un status activ/inactiv pentru template-uri, deci formularul nu inventează un astfel de
-            câmp.
-          </p>
-          {errors.message_body !== undefined ? (
-            <p className="mt-2 text-sm font-medium text-danger">{errors.message_body.message}</p>
-          ) : null}
-        </div>
+        <FloatTextarea
+          error={errors.message_body?.message ?? null}
+          id="message_body"
+          label="Conținut template"
+          {...register("message_body")}
+        />
+        <p className="text-sm text-slate-500">
+          Backend-ul nu expune un status activ/inactiv pentru template-uri, deci formularul nu inventează un astfel de
+          câmp.
+        </p>
 
         {mutation.isError ? (
           <div className="rounded-3xl border border-danger/20 bg-orange-50 px-4 py-4 text-danger">

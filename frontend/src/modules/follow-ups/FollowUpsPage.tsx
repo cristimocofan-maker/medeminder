@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { FloatInput } from "../../shared/ui/float-field";
 import { listFollowUps } from "./follow-ups.api";
 
 const pageSize = 10;
@@ -22,8 +23,11 @@ const parsePage = (value: string | null): number => {
 
 const formatDate = (value: string): string => {
   return new Intl.DateTimeFormat("ro-RO", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   }).format(new Date(value));
 };
 
@@ -93,7 +97,9 @@ export const FollowUpsPage = (): JSX.Element | null => {
       <section className="panel p-6 md:p-8">
         <span className="badge-soft">Reveniri</span>
         <h2 className="mt-4">Nu există reveniri în clinică</h2>
-        <p className="mt-3">Când baza de date nu conține follow-ups, afișăm un empty state clar, fără date artificiale.</p>
+        <p className="mt-3">
+          Când baza de date nu conține follow-ups, afișăm un empty state clar, fără date artificiale.
+        </p>
       </section>
     );
   }
@@ -136,7 +142,10 @@ export const FollowUpsPage = (): JSX.Element | null => {
         <div>
           <span className="badge-soft">Reveniri</span>
           <h2 className="mt-4">Lista completă de follow-ups</h2>
-          <p className="mt-3">Datele sunt citite exclusiv din `/follow-ups`, iar `follow_up_id` și `appointment_id` sunt folosite exclusiv numeric.</p>
+          <p className="mt-3">
+            Datele sunt citite exclusiv din `/follow-ups`, iar `follow_up_id` și `appointment_id` sunt folosite exclusiv
+            numeric.
+          </p>
         </div>
       </div>
 
@@ -144,82 +153,108 @@ export const FollowUpsPage = (): JSX.Element | null => {
         <div className="border-b border-slate-100 px-6 py-4 md:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="w-full max-w-2xl">
-              <label className="mb-2 block text-sm font-semibold text-slate-500" htmlFor="followups-local-search">
-                Căutare locală în pagina încărcată
-              </label>
-              <input
-                className="input-base"
+              <FloatInput
+                hint="follow_up_id sau status"
                 id="followups-local-search"
+                label="Căutare locală"
                 onChange={(event) => setSearchValue(event.target.value)}
-                placeholder="Caută după follow_up_id sau statusul afișat"
+                type="search"
                 value={searchValue}
               />
-              <p className="mt-2 text-sm text-slate-500">Filtrarea rămâne locală. Caută strict după ID numeric sau după statusul afișat în listă.</p>
+              <p className="mt-2 text-sm text-slate-500">
+                Filtrarea rămâne locală. Caută strict după ID numeric sau după statusul afișat în listă.
+              </p>
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row">
-              <button className="button-secondary gap-2" onClick={() => setSortDirection((currentDirection) => currentDirection === "asc" ? "desc" : "asc")} type="button">
+              <button
+                className="button-secondary gap-2"
+                onClick={() => setSortDirection((currentDirection) => (currentDirection === "asc" ? "desc" : "asc"))}
+                type="button"
+              >
                 Sortează după status: {sortDirection === "asc" ? "A-Z" : "Z-A"}
               </button>
-              <button className="button-secondary gap-2" disabled={!hasLocalFilters} onClick={clearLocalFilters} type="button">
+              <button
+                className="button-secondary gap-2"
+                disabled={!hasLocalFilters}
+                onClick={clearLocalFilters}
+                type="button"
+              >
                 Șterge filtrele
               </button>
             </div>
           </div>
 
           <p className="mt-4 text-sm text-slate-500">
-            Rezultate afișate: {filteredItems.length} din {followUpsData.items.length} încărcate pe pagina curentă. Total în listă: {followUpsData.total_count}.
+            Rezultate afișate: {filteredItems.length} din {followUpsData.items.length} încărcate pe pagina curentă.
+            Total în listă: {followUpsData.total_count}.
           </p>
         </div>
 
         {filteredItems.length === 0 ? (
           <div className="px-6 py-8 md:px-8">
-            <h3 className="text-lg font-semibold text-ink">Nu există rezultate pentru căutarea curentă</h3>
-            <p className="mt-3 text-sm text-slate-500">Ajustează căutarea locală sau apasă „Șterge filtrele” pentru a reveni la reveniriile deja încărcate.</p>
+            <h3 className="text-lg font-medium text-ink">Nu există rezultate pentru căutarea curentă</h3>
+            <p className="mt-3 text-sm text-slate-500">
+              Ajustează căutarea locală sau apasă „Șterge filtrele” pentru a reveni la reveniriile deja încărcate.
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full border-collapse">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">follow_up_id</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">appointment_id</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">follow_up_status</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">created_at</th>
-                <th className="px-4 py-4 text-right text-sm font-semibold text-slate-500">Acțiune</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredItems.map((followUp) => (
-                <tr className="border-t border-slate-100" key={followUp.follow_up_id}>
-                  <td className="px-4 py-4 text-sm font-semibold text-ink">{followUp.follow_up_id}</td>
-                  <td className="px-4 py-4 text-sm text-ink">{followUp.appointment_id}</td>
-                  <td className="px-4 py-4 text-sm text-slate-600">{followUp.follow_up_status}</td>
-                  <td className="px-4 py-4 text-sm text-slate-600">{formatDate(followUp.created_at)}</td>
-                  <td className="px-4 py-4 text-right">
-                    <Link className="button-secondary inline-flex min-h-10 px-4 py-2 text-sm" to={`/reveniri/${followUp.follow_up_id}`}>
-                      Deschide
-                    </Link>
-                  </td>
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className="px-4 py-4 text-left text-sm font-medium text-slate-500">follow_up_id</th>
+                  <th className="px-4 py-4 text-left text-sm font-medium text-slate-500">appointment_id</th>
+                  <th className="px-4 py-4 text-left text-sm font-medium text-slate-500">follow_up_status</th>
+                  <th className="px-4 py-4 text-left text-sm font-medium text-slate-500">created_at</th>
+                  <th className="px-4 py-4 text-right text-sm font-medium text-slate-500">Acțiune</th>
                 </tr>
-              ))}
-            </tbody>
+              </thead>
+              <tbody>
+                {filteredItems.map((followUp) => (
+                  <tr className="border-t border-slate-100" key={followUp.follow_up_id}>
+                    <td className="px-4 py-4 text-sm font-medium text-ink">{followUp.follow_up_id}</td>
+                    <td className="px-4 py-4 text-sm text-ink">{followUp.appointment_id}</td>
+                    <td className="px-4 py-4 text-sm text-slate-600">{followUp.follow_up_status}</td>
+                    <td className="px-4 py-4 text-sm text-slate-600">{formatDate(followUp.created_at)}</td>
+                    <td className="px-4 py-4 text-right">
+                      <Link
+                        className="button-secondary inline-flex min-h-10 px-4 py-2 text-sm"
+                        to={`/reveniri/${followUp.follow_up_id}`}
+                      >
+                        Deschide
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         )}
 
         <div className="flex flex-col gap-4 border-t border-slate-100 px-6 py-4 md:flex-row md:items-center md:justify-between">
           <p className="text-sm text-slate-500">
-            Pagina curentă {followUpsData.page} din {totalPages}. Rezultate după filtre locale: {filteredItems.length}. Total reveniri: {followUpsData.total_count}.
+            Pagina curentă {followUpsData.page} din {totalPages}. Rezultate după filtre locale: {filteredItems.length}.
+            Total reveniri: {followUpsData.total_count}.
           </p>
 
           <div className="flex flex-col gap-3 sm:flex-row">
-            <button className="button-secondary gap-2" disabled={page <= 1} onClick={() => handlePageChange(page - 1)} type="button">
+            <button
+              className="button-secondary gap-2"
+              disabled={page <= 1}
+              onClick={() => handlePageChange(page - 1)}
+              type="button"
+            >
               <ArrowLeft className="h-5 w-5" />
               Pagina anterioară
             </button>
 
-            <button className="button-primary gap-2" disabled={page >= totalPages} onClick={() => handlePageChange(page + 1)} type="button">
+            <button
+              className="button-primary gap-2"
+              disabled={page >= totalPages}
+              onClick={() => handlePageChange(page + 1)}
+              type="button"
+            >
               Pagina următoare
               <ArrowRight className="h-5 w-5" />
             </button>

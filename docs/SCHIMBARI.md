@@ -3018,3 +3018,35 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/cereri` → „Programează” → pasul „Pacient” → nume, telefon și oraș completate, chiar
   și după o reîncărcare a paginii (sau după ce wizardul se deschide fără parametri în URL).
 
+
+### 114. Wizard, pasul „Pacient”: finalizarea programării vizibilă + se spune ce lipsește (`MED-UX-WIZ-017`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „am ajuns cu datele, dar parcă lipsește
+  finalizarea programării din proces”. Cauza: butonul „Adaugă programarea” stă doar în bara lipită
+  jos, iar pe mobil aceasta avea 4 rânduri de sumar deasupra lui; în plus, butonul rămâne **inactiv**
+  până când `canSubmit` e adevărat — iar după pre-completarea din cerere lipsește CNP-ul
+  (`canSubmit` cere `cnp !== ""` — regula existentă din `AppointmentsWizardPage.tsx`), fără niciun
+  text care să spună asta.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - calcul nou `missingForSubmit` (derivat din exact aceleași condiții ca `canSubmit`): spune primul
+    câmp lipsă („Scrie CNP-ul (13 cifre)…”, „Rezervă din nou ora — temporizarea a expirat.” etc.);
+  - hint-ul apare în bara lipită jos (`data-testid="wizard-missing-hint-sus"`) și lângă butonul de
+    finalizare (`data-testid="wizard-missing-hint"`);
+  - la capătul formularului pașului „Pacient” (după „Notițe programare”) e un panou cu butonul
+    principal **„Finalizează programarea”** (`data-testid="wizard-finalizeaza"`), lat cât ecranul pe
+    mobil;
+  - bara lipită jos: sumarul (Specializare/Medic/Interval/Pacient) se vede doar pe `lg+` (pe mobil
+    e deja în pașii colapsați), butoanele sunt late cât ecranul pe mobil.
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-017.tar.gz` (`tmp/AppointmentsWizardPage.pre-017.tsx` din git
+  HEAD `650597a`); frontend anterior pe server: `frontend/dist-next-20261219-151410`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.84s”;
+  - deploy: `frontend/dist -> dist-next-20261219-151703`;
+  - pe server: `AppointmentsWizardPage-DtyoTuts.js` conține `wizard-finalizeaza` și
+    `wizard-missing-hint`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/cereri` → „Programează” → pasul „Pacient” → sub „Notițe programare” apare
+  „Scrie CNP-ul (13 cifre)…” și butonul „Finalizează programarea”; după completarea CNP-ului
+  butonul devine activ și deschide confirmarea.
+

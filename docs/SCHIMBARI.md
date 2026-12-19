@@ -3316,3 +3316,27 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: wizardul pasul „Pacient” — „Nume pacient”, „CNP”, „Telefon”, „Oraș” cu eticheta pe
   bordura de sus, „Notițe programare” la fel; pasul „Medic” — „Caută medic” cu contorul în dreapta.
 
+
+### 123. Wizard: carduri de locație mai mici, fără bară de scroll; scos mesajul de la „Continuă la pacient” (`MED-UX-WIZ-023` / `-024`)
+
+- **Cererile utilizatorului (19.12.2026):** „alea le poți face mai mici și să cobori din denumire pe
+  rîndul 2 cu orașul; nu vreau să mai văd bara de scroll pe sub ele” + „de asta ți-am scris de 3 ori
+  să o elimini că nu are rost” (mesajul „Alege o oră liberă din orar…” din bara de jos).
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - cardurile de locație: `min-w-[92px]`, `rounded-lg px-2 py-1`, numele `text-[13px] font-medium
+    leading-tight`, orașul pe rîndul 2 `text-[11px] leading-tight`; rîndul are
+    `[scrollbar-width:none] [&::-webkit-scrollbar]:hidden` — bara de scroll nu se mai vede;
+  - **eliminat** mesajul „Alege o oră liberă din orar …” (`wizard-schedule-hint`) din bara lipită jos;
+  - „Continuă la pacient” nu mai e dezactivat: dacă există deja oră aleasă trece la pasul „Pacient”,
+    dacă nu, alege automat primul interval liber (`handleSelectSlot` → rezervare temporară → pasul
+    „Pacient”).
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-023b.tar.gz` (`tmp/AppointmentsWizardPage.pre-023b.tsx` din git
+  HEAD `8c427ad`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.63s” și „built in 5.87s”; deploy `frontend/dist -> dist-next-20261219-154324` și
+  `dist-next-20261219-154406` (`index-HjzgJ077.js`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: pasul „Ora” — cardurile de locație mici, fără bară de scroll, orașul sub denumire; bara
+  de jos fără mesajul galben, „Continuă la pacient” activ și duce mai departe.
+

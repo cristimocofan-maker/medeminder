@@ -3273,3 +3273,46 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: wizard pasul „Pacient” — „Notițe programare” cu eticheta în cîmp; `/cereri` → „Închide
   cererea” → cîmp „Notă” cu etichetă plutitoare; căutările din listări cu etichetă în cîmp.
 
+
+### 122. Eticheta pe bordura de sus („pe top border”), prima literă mare, același font peste tot (`MED-UX-059`)
+
+- **Cererea utilizatorului (19.12.2026):** „Vreau ca peste tot să fie aranjate profesional, pe top
+  border, nu ca acum font mare, fără spațiere corectă; verifică absolut toate câmpurile să aibă
+  labels scris doar prima literă mare, același font peste tot, să fie poziționate pe top border
+  peste tot unde este câmp cu date.”
+- **Ce s-a schimbat (`frontend/src/shared/ui/float-field.tsx` — se aplică simultan tuturor
+  ecranelor care folosesc componentele comune):**
+  - `FloatField`, `FloatInput`, `FloatTextarea`: eticheta stă **pe linia de sus a chenarului**
+    (`top-0 -translate-y-1/2`, fundal alb, `px-1` ca să întrerupă bordura), `text-[13px]
+    font-normal leading-none`, fără uppercase și fără `tracking` — același font ca textul curent
+    (moștenit din body / din ecran), indiferent de stare (gol / focus / cu valoare);
+  - indiciul (`hint`) stă pe aceeași linie de sus, în dreapta (`text-[12px] text-slate-400`,
+    fundal alb);
+  - textul din cîmp: `text-[15px] font-medium`, padding `pt-2 pb-2` (nu mai e nevoie de loc pentru
+    eticheta interioară); textarea: `pt-4`, `min-h-[92px]`;
+  - eliminată logica de „float” interioară (`floated`), eticheta nu se mai mișcă.
+- **Ecrane acoperite automat:** wizardul de programare (toate câmpurile + „Notițe programare”),
+  Login, Specializări, Template-uri mesaje, Medici, Date clinică, Setări SMS, Test SMS, Email
+  test, Google Calendar medic, Fișa pacient (drawer), Locații, căutările din listări
+  (Urmăriri, Mesaje, Răspunsuri, Template-uri, Specializări), „Notă” la închiderea cererii.
+  În plus, căutarea „Caută medic” din wizard (era `input-base` cu etichetă deasupra) a trecut pe
+  `FloatField`, cu numărul de medici afișat ca indiciu în dreapta.
+- **Rămas neconvertit (lotul 3, cîmpuri care încă nu folosesc componentele comune):**
+  `AppointmentsFormPage`, `SuperAdmin*` (Clinic/Dashboard/Invoices/Messaging/Pricing,
+  `SmsTemplatesEditor`), `DoctorSchedulePage`/`DoctorWeekProgramPage`/`DoctorDaysOffPicker`,
+  `DoctorServicesOverrides`, `SpecializationServicesEditor`, `LocationServicesEditor`,
+  `PatientVisitResultCard`, `PatientVisitServicesCard`, `VisitResultsWorkspace`, `TabsSection`,
+  `ClinicIntegrationsCard`, `ClinicTechnicalSettingsCard`, `ClinicLogoCard`, `ManagerDoctorLinkCard`,
+  `WhatsAppStatusCard`, `SmsPatientCard`, `AppointmentPaymentCard`, textareele medicale din
+  `PatientEditDrawer`, căutările locale din `PatientsMobilePage`/`ProgramariMobilePage`/`MediciPage`.
+- **Fișiere:** `frontend/src/shared/ui/float-field.tsx`,
+  `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-059.tar.gz` → `tmp/float-field.pre-059.tsx` (git HEAD `780b7c1`);
+  frontend anterior pe server: `frontend/dist-next-20261219-153720`.
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 6.19s” și „built in 5.89s”; deploy `frontend/dist -> dist-next-20261219-154104` și
+  `dist-next-20261219-154145`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: wizardul pasul „Pacient” — „Nume pacient”, „CNP”, „Telefon”, „Oraș” cu eticheta pe
+  bordura de sus, „Notițe programare” la fel; pasul „Medic” — „Caută medic” cu contorul în dreapta.
+

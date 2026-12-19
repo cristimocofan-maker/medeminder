@@ -1658,25 +1658,16 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                 <div className="grid min-w-0 grid-cols-1 gap-3 2xl:grid-cols-[430px_minmax(0,1fr)]">
                   <div className="min-w-0">
                     <div className="flex flex-col gap-2">
-                      <label
-                        className="flex items-center justify-between gap-2 text-sm font-medium uppercase tracking-[0.2em] text-slate-600"
-                        htmlFor="wizard-doctor-search"
-                      >
-                        <span>Medic activ</span>
-                        <span className="rounded-full bg-[#EDF0E8] px-2 py-0.5 text-[14px] font-normal tracking-normal text-[#5C6A6E]">
-                          {filteredDoctors.length} {filteredDoctors.length === 1 ? "medic" : "medici"}
-                        </span>
-                      </label>
-                      <div className="relative">
-                        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                        <input
-                          className="input-base pl-11"
-                          id="wizard-doctor-search"
-                          onChange={(event) => setDoctorSearchValue(event.target.value)}
-                          placeholder="Caută medic"
-                          value={doctorSearchValue}
-                        />
-                      </div>
+                      {/* MED-UX-059: cîmp cu eticheta pe bordura de sus + contorul în dreapta. */}
+                      <FloatField
+                        autoComplete="off"
+                        hint={`${filteredDoctors.length} ${filteredDoctors.length === 1 ? "medic" : "medici"}`}
+                        id="wizard-doctor-search"
+                        label="Caută medic"
+                        onChange={(value) => setDoctorSearchValue(value)}
+                        type="search"
+                        value={doctorSearchValue}
+                      />
                     </div>
 
                     {filteredDoctors.length === 0 ? (

@@ -42,6 +42,17 @@ const stateClass = (hasError: boolean, focused: boolean): string => {
   return focused ? "border-accent" : "border-[#dfe2db] hover:border-[#c6cdc8]";
 };
 
+/**
+ * MED-UX-059: eticheta stă PE LINIA DE SUS a chenarului (ca la cîmpurile „outlined”), cu fundal
+ * alb ca să întrerupă bordura. Text cu prima literă mare, 13px, fără uppercase și fără spațiere
+ * suplimentară — același font și aceeași poziție pe toate ecranele.
+ */
+const labelOnBorderClass =
+  "pointer-events-none absolute left-2.5 top-0 -translate-y-1/2 max-w-[calc(100%-1.25rem)] truncate bg-white px-1 text-[13px] font-normal leading-none text-[#5C6A6E] transition-colors duration-150 motion-reduce:transition-none";
+
+const hintOnBorderClass =
+  "pointer-events-none absolute right-2.5 top-0 -translate-y-1/2 max-w-[52%] truncate bg-white px-1 text-[12px] font-normal leading-none text-slate-400";
+
 export const FloatField = ({
   id,
   label,
@@ -60,32 +71,20 @@ export const FloatField = ({
   className = "",
 }: FloatFieldProps): JSX.Element => {
   const [focused, setFocused] = useState(false);
-  const floated = focused || value !== "";
 
   return (
     <div className={`min-w-0 ${className}`}>
       <div className={`${baseFieldClass} ${stateClass(error !== null, focused)} ${disabled ? "opacity-60" : ""}`}>
-        <label
-          className={`pointer-events-none absolute left-3.5 max-w-[calc(100%-1.75rem)] truncate transition-all duration-150 motion-reduce:transition-none ${
-            floated
-              ? "top-[7px] text-[14px] font-normal uppercase tracking-[0.09em] text-[#6E8189]"
-              : "top-1/2 -translate-y-1/2 text-[14px] font-medium text-[#6E8189]"
-          }`}
-          htmlFor={id}
-        >
+        <label className={labelOnBorderClass} htmlFor={id}>
           {label}
         </label>
 
-        {hint === undefined ? null : (
-          <span className="pointer-events-none absolute right-3.5 top-[7px] max-w-[52%] truncate text-[14px] font-normal text-slate-400">
-            {hint}
-          </span>
-        )}
+        {hint === undefined ? null : <span className={hintOnBorderClass}>{hint}</span>}
 
         <input
           aria-invalid={error !== null}
           autoComplete={autoComplete}
-          className="h-[52px] w-full rounded-2xl bg-transparent px-3.5 pb-1.5 pt-[20px] text-[15px] font-medium text-ink outline-none placeholder:text-transparent"
+          className="h-[52px] w-full rounded-2xl bg-transparent px-3 pb-2 pt-2 text-[15px] font-medium text-ink outline-none placeholder:text-transparent"
           disabled={disabled}
           id={id}
           inputMode={inputMode}
@@ -156,44 +155,22 @@ export const FloatInput = forwardRef<HTMLInputElement, FloatInputProps>(
     ref,
   ): JSX.Element => {
     const [focused, setFocused] = useState(false);
-    const [hasValue, setHasValue] = useState<boolean>(
-      () => String(value ?? defaultValue ?? "") !== "",
-    );
-
-    useEffect(() => {
-      if (value !== undefined) {
-        setHasValue(String(value) !== "");
-      }
-    }, [value]);
-
-    const floated = focused || hasValue;
 
     return (
       <div className={`min-w-0 ${wrapperClassName}`}>
         <div
           className={`relative rounded-2xl border bg-white transition-colors duration-150 motion-reduce:transition-none ${stateClass(error !== null, focused)} ${disabled ? "opacity-60" : ""}`}
         >
-          <label
-            className={`pointer-events-none absolute left-3.5 max-w-[calc(100%-1.75rem)] truncate transition-all duration-150 motion-reduce:transition-none ${
-              floated
-                ? "top-[7px] text-[14px] font-normal uppercase tracking-[0.09em] text-[#6E8189]"
-                : "top-1/2 -translate-y-1/2 text-[14px] font-medium text-[#6E8189]"
-            }`}
-            htmlFor={id}
-          >
+          <label className={labelOnBorderClass} htmlFor={id}>
             {label}
           </label>
 
-          {hint === undefined ? null : (
-            <span className="pointer-events-none absolute right-3.5 top-[7px] max-w-[52%] truncate text-[14px] font-normal text-slate-400">
-              {hint}
-            </span>
-          )}
+          {hint === undefined ? null : <span className={hintOnBorderClass}>{hint}</span>}
 
           <input
             {...rest}
             aria-invalid={error !== null || rest["aria-invalid"] === true}
-            className={`h-[52px] w-full rounded-2xl bg-transparent px-3.5 pb-1.5 pt-[20px] text-[15px] font-medium text-ink outline-none placeholder:text-transparent ${inputClassName}`}
+            className={`h-[52px] w-full rounded-2xl bg-transparent px-3 pb-2 pt-2 text-[15px] font-medium text-ink outline-none placeholder:text-transparent ${inputClassName}`}
             defaultValue={defaultValue}
             disabled={disabled}
             id={id}
@@ -201,10 +178,7 @@ export const FloatInput = forwardRef<HTMLInputElement, FloatInputProps>(
               setFocused(false);
               onBlur?.(event);
             }}
-            onChange={(event) => {
-              setHasValue(event.target.value !== "");
-              onChange?.(event);
-            }}
+            onChange={onChange}
             onFocus={(event) => {
               setFocused(true);
               onFocus?.(event);
@@ -263,38 +237,20 @@ export const FloatTextarea = forwardRef<HTMLTextAreaElement, FloatTextareaProps>
     ref,
   ): JSX.Element => {
     const [focused, setFocused] = useState(false);
-    const [hasValue, setHasValue] = useState<boolean>(
-      () => String(value ?? defaultValue ?? "") !== "",
-    );
-
-    useEffect(() => {
-      if (value !== undefined) {
-        setHasValue(String(value) !== "");
-      }
-    }, [value]);
-
-    const floated = focused || hasValue;
 
     return (
       <div className={`min-w-0 ${wrapperClassName}`}>
         <div
           className={`relative rounded-2xl border bg-white transition-colors duration-150 motion-reduce:transition-none ${stateClass(error !== null, focused)} ${disabled ? "opacity-60" : ""}`}
         >
-          <label
-            className={`pointer-events-none absolute left-3.5 max-w-[calc(100%-1.75rem)] truncate transition-all duration-150 motion-reduce:transition-none ${
-              floated
-                ? "top-[7px] text-[14px] font-normal uppercase tracking-[0.09em] text-[#6E8189]"
-                : "top-[18px] text-[14px] font-medium text-[#6E8189]"
-            }`}
-            htmlFor={id}
-          >
+          <label className={labelOnBorderClass} htmlFor={id}>
             {label}
           </label>
 
           <textarea
             {...rest}
             aria-invalid={error !== null}
-            className={`min-h-[92px] w-full resize-y rounded-2xl bg-transparent px-3.5 pb-2 pt-[26px] text-[15px] font-medium text-ink outline-none placeholder:text-transparent ${textareaClassName}`}
+            className={`min-h-[92px] w-full resize-y rounded-2xl bg-transparent px-3 pb-2 pt-4 text-[15px] font-medium text-ink outline-none placeholder:text-transparent ${textareaClassName}`}
             defaultValue={defaultValue}
             disabled={disabled}
             id={id}
@@ -302,10 +258,7 @@ export const FloatTextarea = forwardRef<HTMLTextAreaElement, FloatTextareaProps>
               setFocused(false);
               onBlur?.(event);
             }}
-            onChange={(event) => {
-              setHasValue(event.target.value !== "");
-              onChange?.(event);
-            }}
+            onChange={onChange}
             onFocus={(event) => {
               setFocused(true);
               onFocus?.(event);

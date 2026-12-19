@@ -16,6 +16,8 @@ export interface WizardPrefill {
   phone: string;
   start: string;
   storedAt: number;
+  /** MED-VOICE-REQ-005: cererea vocală din spatele programării (se inchide la creare). */
+  voiceRequestId: number | null;
 }
 
 const WIZARD_PREFILL_KEY = "medreminder.wizard-prefill";
@@ -54,6 +56,7 @@ export const readWizardPrefill = (): WizardPrefill | null => {
       phone: typeof parsat.phone === "string" ? parsat.phone : "",
       start: typeof parsat.start === "string" ? parsat.start : "",
       storedAt: parsat.storedAt,
+      voiceRequestId: typeof parsat.voiceRequestId === "number" ? parsat.voiceRequestId : null,
     };
   } catch {
     return null;

@@ -412,6 +412,8 @@ export class AppointmentsService {
       hold_id: requestDto.hold_id ?? null,
       // MED-UX-WIZ-001: locatia aleasa in wizard se pastreaza pe programare (inainte se pierdea).
       location_id: requestDto.location_id ?? null,
+      // MED-VOICE-REQ-005: cererea vocală se inchide in aceeasi tranzactie cu programarea.
+      voice_request_id: requestDto.voice_request_id ?? null,
       patient_action_token: patientActionToken,
       patient_action_token_expires_at: patientActionTokenExpiresAt,
     });

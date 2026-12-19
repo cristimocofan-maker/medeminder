@@ -1,6 +1,6 @@
-import nodemailer from "nodemailer";
-import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import { envConfig } from "../../../shared/config/env.config";
+import { getEmailStatus, sendTransactionalEmail } from "../../../shared/email/email-sender";
+import { getClinicUsageService } from "../../../shared/billing/clinic-usage.service";
 import { MessagesRepository } from "../../messages/repositories/messages.repository";
 import { MessageTemplatesRepository } from "../../message-templates/repositories/message-templates.repository";
 import type { AppointmentRepositoryRecord } from "../types/appointments.types";
@@ -74,55 +74,58 @@ export class AppointmentEmailDeliveryService {
       );
       return;
     }
+    const emailStatus = getEmailStatus();
 
-    const transportOptions = this.getTransportOptions();
-
-    if (transportOptions === null) {
+    if (!emailStatus.configured) {
       await this.messagesRepository.updateMessageStatus(message.message_id, appointment.clinic_id, "Eșuat");
       console.warn(
-        `[appointments] SMTP configuration is incomplete; patient action email marked as failed for appointment_id=${appointment.appointment_id}.`,
+        `[appointments] Email transport is not configured; patient action email marked as failed for appointment_id=${appointment.appointment_id}. ${emailStatus.reason}`,
       );
       return;
     }
 
     try {
-      const transporter = nodemailer.createTransport(transportOptions);
-
-      await transporter.sendMail({
-        from: envConfig.emailFrom,
-        to: context.patient_email,
-        subject: messageSubject,
+      const result = await sendTransactionalEmail({
         html: messageBody,
+        subject: messageSubject,
+        to: context.patient_email,
       });
 
+      if (!result.sent) {
+        await this.messagesRepository.updateMessageStatus(message.message_id, appointment.clinic_id, "Eșuat");
+        await getClinicUsageService()?.recordEmail({
+          clinic_id: appointment.clinic_id,
+          message_id: message.message_id,
+          sent: false,
+          metadata: { appointment_id: appointment.appointment_id, kind: "patient_action", error: result.error ?? "unknown" },
+        });
+        console.error(
+          `[appointments] Failed to send patient action email for appointment_id=${appointment.appointment_id}: ${result.error ?? "unknown error"}`,
+        );
+        return;
+      }
+
       await this.messagesRepository.updateMessageStatus(message.message_id, appointment.clinic_id, "Trimis");
+
+      // MED-SAAS-001: costul emailului intra in raportul financiar al clinicii.
+      await getClinicUsageService()?.recordEmail({
+        clinic_id: appointment.clinic_id,
+        message_id: message.message_id,
+        sent: true,
+        metadata: { appointment_id: appointment.appointment_id, kind: "patient_action", provider: result.provider },
+      });
     } catch (error) {
       await this.messagesRepository.updateMessageStatus(message.message_id, appointment.clinic_id, "Eșuat");
+      await getClinicUsageService()?.recordEmail({
+        clinic_id: appointment.clinic_id,
+        message_id: message.message_id,
+        sent: false,
+        metadata: { appointment_id: appointment.appointment_id, kind: "patient_action" },
+      });
       console.error(
         `[appointments] Failed to send patient action email for appointment_id=${appointment.appointment_id}: ${error instanceof Error ? error.message : "unknown error"}`,
       );
     }
-  }
-
-  private getTransportOptions(): SMTPTransport.Options | null {
-    if (
-      envConfig.emailHost === ""
-      || envConfig.emailUser === ""
-      || envConfig.emailPassword === ""
-      || envConfig.emailFrom === ""
-    ) {
-      return null;
-    }
-
-    return {
-      host: envConfig.emailHost,
-      port: envConfig.emailPort,
-      secure: envConfig.emailPort === 465,
-      auth: {
-        user: envConfig.emailUser,
-        pass: envConfig.emailPassword,
-      },
-    };
   }
 
   private replaceTemplateTokens(template: string, replacements: Record<string, string>): string {

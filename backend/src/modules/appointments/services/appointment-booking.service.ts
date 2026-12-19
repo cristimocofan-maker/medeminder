@@ -40,6 +40,8 @@ export interface BookingCreateInput {
   hold_id: number | null;
   /** MED-LOC-003: locatia in care se face programarea (null = clinica fara locatii). */
   location_id?: number | null;
+  /** MED-VOICE-REQ-005: cererea vocală pe care o inchide programarea (status 'confirmat' + appointment_id). */
+  voice_request_id?: number | null;
   patient_action_token: string;
   patient_action_token_expires_at: string;
 }
@@ -130,6 +132,29 @@ export const decideVoicePatientMatch = (
   return { action: "create" };
 };
 
+/** MED-VOICE-REQ-005: cererea vocală din spatele programării (pentru legare si închidere). */
+const voiceRequestForLinkQuery = `
+  SELECT voice_request_id, appointment_id
+  FROM voice_requests
+  WHERE clinic_id = $1
+    AND voice_request_id = $2
+  LIMIT 1;
+`;
+
+/** MED-VOICE-REQ-005: legarea atomică a cererii de programarea creată (status 'confirmat'). */
+const voiceRequestLinkAppointmentQuery = `
+  UPDATE voice_requests
+  SET appointment_id = $3,
+      status = 'confirmat',
+      handled_by_user_id = COALESCE($4, handled_by_user_id),
+      handled_at = COALESCE(handled_at, CURRENT_TIMESTAMP),
+      updated_at = CURRENT_TIMESTAMP
+  WHERE clinic_id = $1
+    AND voice_request_id = $2
+    AND appointment_id IS NULL
+  RETURNING voice_request_id;
+`;
+
 /**
  * Creare si editare de programari cu protectie reala la concurenta:
  * aceeasi tranzactie + advisory transaction lock pe medic(i) + verificarea
@@ -192,6 +217,36 @@ export class AppointmentBookingService {
 
         if (!committed) {
           throw new AppointmentHoldExpiredException();
+        }
+      }
+
+      // MED-VOICE-REQ-005: o cerere vocală preluată de operator si transformată în programare
+      // se închide în aceeași tranzacție (status 'confirmat' + appointment_id).
+      if (input.voice_request_id !== undefined && input.voice_request_id !== null) {
+        const cerere = await client.query<{ voice_request_id: number; appointment_id: number | null }>(
+          voiceRequestForLinkQuery,
+          [input.clinic_id, input.voice_request_id],
+        );
+
+        if (cerere.rowCount === 0 || cerere.rows[0].appointment_id !== null) {
+          throw new ValidationException(
+            "Cererea vocală nu mai este disponibilă (nu există sau are deja o programare).",
+            "voice_request_id",
+          );
+        }
+
+        const linked = await client.query<{ voice_request_id: number }>(voiceRequestLinkAppointmentQuery, [
+          input.clinic_id,
+          input.voice_request_id,
+          appointment.appointment_id,
+          input.user_id,
+        ]);
+
+        if (linked.rowCount === 0) {
+          throw new ValidationException(
+            "Cererea vocală nu a putut fi legată de programarea creată.",
+            "voice_request_id",
+          );
         }
       }
 

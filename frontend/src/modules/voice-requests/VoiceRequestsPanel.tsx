@@ -798,6 +798,10 @@ export const VoiceRequestsPanel = ({
   const scheduleRequest = (item: VoiceRequestListItem): void => {
     const params = new URLSearchParams();
 
+    // MED-VOICE-REQ-005: cererea se inchide (status 'confirmat' + appointment_id) cand
+    // programarea se creeaza din wizard — il trimitem ca sa ogeasca programarea de cerere.
+    params.set("voice_request_id", String(item.voice_request_id));
+
     // MED-UX-WIZ-001: „Programeaza” duce in wizard cu tot ce stie deja cererea: medicul,
     // intervalul, numele și telefonul pacientului. Operatorul nu mai scrie nimic.
     if (item.requested_doctor_id !== null && item.requested_doctor_id !== undefined) {
@@ -837,6 +841,7 @@ export const VoiceRequestsPanel = ({
       patientId: null,
       phone: item.caller_phone.trim(),
       start: item.preferred_from ?? "",
+      voiceRequestId: item.voice_request_id,
     });
 
     const interogare = params.toString();

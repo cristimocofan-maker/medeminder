@@ -101,6 +101,8 @@ export class AppointmentsValidator {
       // mai multe locatii in aceeasi zi). Fara ea in lista, POST /appointments raspundea
       // FIELD_NOT_ALLOWED si programarea din grila nu se putea salva.
       "location_id",
+      // MED-VOICE-REQ-005: cererea vocală pe care o închide programarea creată din wizard.
+      "voice_request_id",
     ];
     const extraField = getFirstDisallowedKey(requestDto as unknown as Record<string, unknown>, allowedKeys);
 
@@ -117,6 +119,12 @@ export class AppointmentsValidator {
     if (requestDto.location_id !== undefined && requestDto.location_id !== null) {
       if (!Number.isInteger(requestDto.location_id) || requestDto.location_id <= 0) {
         throw new InvalidIdException(undefined, "location_id");
+      }
+    }
+
+    if (requestDto.voice_request_id !== undefined && requestDto.voice_request_id !== null) {
+      if (!Number.isInteger(requestDto.voice_request_id) || requestDto.voice_request_id <= 0) {
+        throw new InvalidIdException(undefined, "voice_request_id");
       }
     }
 

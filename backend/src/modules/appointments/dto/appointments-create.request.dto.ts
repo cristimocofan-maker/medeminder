@@ -19,5 +19,7 @@ export interface AppointmentsCreateRequestDto {
    * medicul are program in mai multe locatii in aceeasi zi - altfel serverul o deduce si poate
    * alege alta locatie decat cea afisata receptionistului.
    */
+  /** MED-VOICE-REQ-005: cererea vocală din care vine programarea (se închide la creare). */
+  voice_request_id?: number | null;
   location_id?: number | null;
 }

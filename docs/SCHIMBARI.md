@@ -3498,3 +3498,38 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/cereri` → taburi orizontale „Noi / Preluate / Confirmate / Anulate / Toate”, „Noi” activ
   implicit; nu mai există „Refuzat”/„Expirat”.
 
+
+### 131. Cererea vocală se închide când operatorul o transformă în programare (`MED-VOICE-REQ-005`)
+
+- **Cererea utilizatorului (19.12.2026):** „dacă operatorul preia cererea și o transformă în
+  programare, cererea ar trebui să se închidă”.
+- **Constatare:** calea agentului vocal lega cererea de programare (`voice-booking.queries.ts`:
+  `appointment_id` + `status = 'confirmat'`), dar calea operatorului (wizard → `POST /appointments`)
+  **nu** — cererea rămânea `preluat` cu `appointment_id` NULL și re-apărea în „Cereri de rezolvat”.
+- **Ce s-a schimbat — backend:**
+  - `POST /appointments` acceptă `voice_request_id` (DTO + validator: întreg > 0, opțional);
+  - în aceeași tranzacție cu crearea programării (`appointment-booking.service.ts`): se verifică
+    cererea clinicii (`voiceRequestForLinkQuery`) — dacă nu există sau are deja programare →
+    `ValidationException` pe `voice_request_id` (programarea nu se mai creează); apoi
+    `UPDATE voice_requests SET appointment_id = <nou>, status = 'confirmat', handled_by_user_id =
+    COALESCE(..., operatorul), handled_at = COALESCE(..., now) WHERE ... AND appointment_id IS NULL`.
+- **Ce s-a schimbat — frontend:** butonul „Programează” din `/cereri` trimite `voice_request_id` în
+  URL și în sesiune (`wizard-prefill`), wizardul îl citește și îl trimite la creare; după succes se
+  reîmprospătează `voice-requests`, `voice-requests-new-count` și `voice-request-details` (cererea
+  dispare din listă).
+- **Fișiere:** `backend/src/modules/appointments/{dto/appointments-create.request.dto.ts,
+  validators/appointments.validator.ts,services/appointments.service.ts,
+  services/appointment-booking.service.ts}`,
+  `frontend/src/modules/{appointments/appointments.types.ts,appointments/wizard-prefill.ts,
+  appointments/AppointmentsWizardPage.tsx,voice-requests/VoiceRequestsPanel.tsx}`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-voice-req-005.tar.gz` (`tmp/appointment-booking.service.pre-005.ts`
+  din git HEAD `73a161f`); backendul face backup automat (`/root/backups/backend-dist-*`).
+- **Verificare (comandă → output):** `FE TSC OK`, `BE TSC OK`, `BE BUILD OK`, „built in 5.60s”;
+  deploy `frontend -> dist-next-20261219-161147`, `backend -> TS=20261219-161147`;
+  `systemctl is-active medreminder-app` → `active`; `grep -c voiceRequestLinkAppointmentQuery
+  .../dist/modules/appointments/services/appointment-booking.service.js` → `2`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/cereri` → „Preia” → „Programează” → „Adaugă programarea” → cererea dispare din „Noi”,
+  apare la tabul „Confirmate”, iar în baza `voice_requests.status = 'confirmat'` și
+  `appointment_id` = programarea creată.
+

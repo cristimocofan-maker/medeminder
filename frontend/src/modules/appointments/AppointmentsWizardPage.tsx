@@ -503,6 +503,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
       end: params.get("end")?.trim() ?? "",
       phone: params.get("phone")?.trim() ?? "",
       name: params.get("name")?.trim() ?? "",
+      // MED-VOICE-REQ-005: cererea vocală care se inchide cand se creeaza programarea.
+      voiceRequestId: parseNumericParam(params.get("voice_request_id")),
     };
   }, [wizardQuery]);
   const urlArePrefill =
@@ -530,6 +532,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   // MED-UX-WIZ-001: din /cereri vin și numele și telefonul pacientului, ca sa nu fie tastate.
   const prefillPhone = prefill.phone;
   const prefillName = prefill.name;
+  const prefillVoiceRequestId = prefill.voiceRequestId ?? null;
   // MED-UX-WIZ-015: venind din /cereri, aproape sigur este un pacient nou — formularul lui merge primul.
   const sosesteDinCerere = prefillPhone !== "" || prefillName !== "";
   const today = getStartOfDay(new Date());
@@ -1457,6 +1460,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
         hold_id: activeHold.hold_id,
         // MED-LOC-002: aceeasi locatie ca a rezervarii temporare (altfel serverul o deduce).
         ...(selectedSlot.location_id === null ? {} : { location_id: selectedSlot.location_id }),
+        // MED-VOICE-REQ-005: cererea vocală se inchide cand programarea se creeaza.
+        ...(prefillVoiceRequestId === null ? {} : { voice_request_id: prefillVoiceRequestId }),
       };
 
       if (patientMode === "new") {
@@ -1493,6 +1498,10 @@ export const AppointmentsWizardPage = (): JSX.Element => {
       await queryClient.invalidateQueries({ queryKey: ["appointments"] });
       await queryClient.invalidateQueries({ queryKey: ["appointment-patients-options"] });
       await queryClient.invalidateQueries({ queryKey: ["google-calendar-busy"] });
+      // MED-VOICE-REQ-005: cererea vocală tocmai s-a închis (status 'confirmat').
+      await queryClient.invalidateQueries({ queryKey: ["voice-requests"] });
+      await queryClient.invalidateQueries({ queryKey: ["voice-requests-new-count"] });
+      await queryClient.invalidateQueries({ queryKey: ["voice-request-details"] });
 
       if (context?.toastId !== undefined) {
         dismissToast(context.toastId);

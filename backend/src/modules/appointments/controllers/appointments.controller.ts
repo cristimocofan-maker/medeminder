@@ -39,6 +39,7 @@ export class AppointmentsController {
         appointment_id: parseOptionalNumber(request.query.appointment_id),
         doctor_id: parseOptionalNumber(request.query.doctor_id),
         patient_id: parseOptionalNumber(request.query.patient_id),
+        location_id: parseOptionalNumber(request.query.location_id),
         appointment_status: request.query.appointment_status as AppointmentsListRequestDto["appointment_status"],
         confirmation_status: request.query.confirmation_status as AppointmentsListRequestDto["confirmation_status"],
         start_date_time_from: request.query.start_date_time_from as string | undefined,
@@ -57,8 +58,40 @@ export class AppointmentsController {
     }
   }
 
-  async appointmentsGetById(request: Request, response: Response, next: NextFunction): Promise<void> {
+  /** MED-SCALE-001: agregare pentru dashboardul de retea. */
+  async appointmentsSummary(request: Request, response: Response, next: NextFunction): Promise<void> {
     try {
+      const authContext = extractAuthContext(request);
+      const from = String(request.query.start_date_time_from ?? "");
+      const to = String(request.query.start_date_time_to ?? "");
+      const groupBy = request.query.group_by === "doctor" ? "doctor" : "location";
+
+      if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) {
+        response.status(400).json({
+          success: false,
+          error_code: "INVALID_DATE_RANGE",
+          message: "start_date_time_from si start_date_time_to trebuie sa fie date ISO valide.",
+          request_id: response.locals.requestId as string,
+        });
+
+        return;
+      }
+
+      const result = await this.appointmentsService.appointmentsSummary(
+        authContext,
+        new Date(from).toISOString(),
+        new Date(to).toISOString(),
+        groupBy,
+        parseOptionalNumber(request.query.doctor_id) ?? null,
+      );
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async appointmentsGetById(request: Request, response: Response, next: NextFunction): Promise<void> {    try {
       const authContext = extractAuthContext(request);
       const appointmentId = Number(request.params.appointment_id);
 
@@ -75,12 +108,28 @@ export class AppointmentsController {
     }
   }
 
+  /** MED-SMS-LINK-006/007: contextul SMS (linkuri scurte + adresa LOCATIEI programarii) pentru o programare. */
+  async appointmentsSmsContext(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const result = await this.appointmentsService.appointmentsSmsContext(authContext, appointmentId);
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async appointmentsCreate(request: Request, response: Response, next: NextFunction): Promise<void> {
     try {
       const authContext = extractAuthContext(request);
       const requestDto: AppointmentsCreateRequestDto = request.body;
 
-      this.appointmentsValidator.validateAppointmentsCreateRequest(requestDto);
+      this.appointmentsValidator.validateAppointmentsCreateRequest(requestDto as AppointmentsCreateRequestDto & Record<string, unknown>);
 
       const result: AppointmentsCreateResponseDto = await this.appointmentsService.appointmentsCreate(authContext, requestDto);
 
@@ -125,6 +174,156 @@ export class AppointmentsController {
         appointmentId,
         requestDto,
       );
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // MED-FLOW-004: anularea programarii din clinica (receptie/manager).
+  async appointmentsCancel(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const result: AppointmentsUpdateResponseDto = await this.appointmentsService.appointmentsCancel(
+        authContext,
+        appointmentId,
+      );
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async appointmentsCheckIn(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const result = await this.appointmentsService.appointmentsCheckIn(authContext, appointmentId);
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async appointmentsUndoCheckIn(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const result = await this.appointmentsService.appointmentsUndoCheckIn(authContext, appointmentId);
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async appointmentsMarkDoctorSheetPrinted(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const result = await this.appointmentsService.appointmentsMarkDoctorSheetPrinted(authContext, appointmentId);
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // MED-FLOW-001: preluarea pacientului in cabinet de catre medic.
+  async appointmentsStartConsult(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const result = await this.appointmentsService.appointmentsStartConsult(authContext, appointmentId);
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async appointmentsUndoStartConsult(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const result = await this.appointmentsService.appointmentsUndoStartConsult(authContext, appointmentId);
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // MED-FLOW-001: "Emite rezultatul" - inchide consultatia si marcheaza rezultatul final.
+  async appointmentsFinalizeConsult(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const motiv = typeof (request.body as { motiv?: unknown } | null | undefined)?.motiv === "string"
+        ? String((request.body as { motiv?: string }).motiv)
+        : "";
+
+      const result = await this.appointmentsService.appointmentsFinalizeConsult(authContext, appointmentId, motiv);
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async appointmentsReopenConsult(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const motiv = typeof (request.body as { motiv?: unknown } | null | undefined)?.motiv === "string"
+        ? String((request.body as { motiv?: string }).motiv)
+        : "";
+
+      const result = await this.appointmentsService.appointmentsReopenConsult(authContext, appointmentId, motiv);
+
+      response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // MED-FLOW-001: finalizarea programarii la incasare.
+  async appointmentsFinalize(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const authContext = extractAuthContext(request);
+      const appointmentId = Number(request.params.appointment_id);
+
+      this.appointmentsValidator.validateAppointmentsGetByIdParams(appointmentId);
+
+      const result = await this.appointmentsService.appointmentsFinalize(authContext, appointmentId);
 
       response.status(200).json(buildSuccessResponse(result, response.locals.requestId as string));
     } catch (error) {

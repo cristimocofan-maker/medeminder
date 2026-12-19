@@ -72,6 +72,8 @@ export type AppointmentCreatePayload = Omit<AppointmentMutationPayload, "patient
   patient_id?: number;
   hold_id?: number | null;
   new_patient?: AppointmentNewPatientPayload | null;
+  /** MED-VOICE-REQ-005: cererea vocală din care vine programarea (se inchide la creare). */
+  voice_request_id?: number | null;
 };
 
 export interface AppointmentDoctorOption {

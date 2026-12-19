@@ -39,6 +39,27 @@ export class AppointmentPublicActionsService {
       appointment!.clinic_id,
     );
 
+    // MED-GCAL-006A: UPDATE-ul atomic a refuzat confirmarea (programare 'Anulată').
+    if (updatedAppointment === null) {
+      const currentAppointment = await this.appointmentsRepository.getByPatientActionToken(token);
+
+      if (currentAppointment === null) {
+        return {
+          statusCode: 404,
+          title: "Link invalid",
+          message: "Acest link nu mai este valabil. Dacă aveți nevoie de ajutor, contactați clinica.",
+          appointmentSummary: "",
+        };
+      }
+
+      return this.buildPageResult(
+        409,
+        "Programarea este anulată",
+        "Această programare a fost anulată și nu mai poate fi confirmată. Pentru o programare nouă, contactați clinica.",
+        currentAppointment,
+      );
+    }
+
     return this.buildPageResult(200, "Programarea este confirmată", "Mulțumim. Clinica vede acum confirmarea dvs.", updatedAppointment);
   }
 
@@ -134,6 +155,17 @@ export class AppointmentPublicActionsService {
         message: "Acest link nu mai este valabil. Dacă aveți nevoie de ajutor, contactați clinica.",
         appointmentSummary: "",
       };
+    }
+
+    // MED-GCAL-006A: 'Anulată' este stare terminala pentru confirmare, indiferent ce
+    // valoare are patient_confirmation_status (anularea facuta de clinica il lasa 'pending').
+    if (action === "confirm" && appointment.appointment_status === "Anulată") {
+      return this.buildPageResult(
+        409,
+        "Programarea este anulată",
+        "Această programare a fost anulată și nu mai poate fi confirmată. Pentru o programare nouă, contactați clinica.",
+        appointment,
+      );
     }
 
     if (this.isTerminalStatus(appointment.patient_confirmation_status)) {

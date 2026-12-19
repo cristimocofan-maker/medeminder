@@ -653,7 +653,7 @@ app.use("/public/link", createPatientLinkRouter(patientLinkController));
 // MED-SLOT-006: intervalele ocupate din MedSoft (agenda receptionerului/medicului/managerului).
 app.use("/medsoft-busy", createMedsoftBusyRouter(medsoftBusyController, authMiddleware));
 // MED-CALLS-LOG-001: jurnalul apelurilor (ora, telefon, programare/SMS/callback).
-app.use("/call-log", createCallLogRouter(callLogController, authMiddleware));
+app.use("/call-log", createCallLogRouter(callLogController, authMiddleware, clinicManagerMiddleware));
 // MED-BILL-030: facturile primite de la AgentOK (cantitati, fara tarife).
 app.use("/clinic-invoices", createClinicInvoicesRouter(clinicInvoicesController, authMiddleware, clinicManagerMiddleware));
 // MED-BRAND-001: logo-ul clinicii (public pentru login/factura, scriere doar manager).

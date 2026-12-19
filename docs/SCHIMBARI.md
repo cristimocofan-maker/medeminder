@@ -2299,3 +2299,72 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   manager); API-ul a fost mockuit în browser, iar ruta reală a fost verificată doar pe partea de auth
   (401). Niciun rând din producție nu a fost modificat pentru test.
 
+
+### 93. `/apeluri`: fiecare apel cu data, ora, numărul, durata și iconițele de acțiune (`MED-CALLS-LOG-003`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „iar in zona asta
+  https://med.agentok.ro/apeluri vreau sa se vada la fiecare apel, daca [captura de pe
+  /platforma/apeluri] data ora nr... si iconitele de actiune programare. cerinta, abandon (x_)”.
+  Răspunsurile lui la întrebări: „Abandon = apel fără programare: nici programare, nici cerință
+  către recepție — X roșu”; pe fiecare rând: „Data + ora + numărul apelantului”, „Rezultat cu
+  iconiță: Programare ✓ / Cerință / Abandon ✗”, „Iconițele de acțiune ca la platformă: calendar,
+  cască, mesaj, clopoțel”, „Durata apelului”.
+- **Stare producție (citit 19.12.2026, read-only):** jurnalul vechi (`/call-log`) vine doar din baza
+  clinicii (`voice_requests`: 5 rânduri, `appointment_calls`: 0 rânduri) — nu are durata și nu
+  conține apelurile fără cerere (abandon). Durata și apelurile abandonate există doar în ElevenLabs.
+  `clinic_voice_agents` pentru clinica 2 are `agent_id = agent_2101m6b2cv71e4as8hgpwch7yp31`
+  („WORKFLOW”), dar numărul clinicii `+40351060014` are în ElevenLabs (verificat:
+  `GET /v1/convai/phone-numbers`) asignat `agent_6501m6rsr4t4f3xtvjmbas9mzp5j` („FARA WORKFLOW”) —
+  deci agenții clinicii se iau din ambele surse: `clinic_voice_agents.agent_id` + agentul asignat
+  numărului clinicii în ElevenLabs.
+- **Ce s-a schimbat (backend):**
+  - `call-summary.service.ts`: `listCallSummary` primește un filtru opțional de agenți
+    (`agentIds`), iar `summary` are în plus `requests` (fără programare, dar cu cerință pentru
+    recepție) și `abandoned` (nici programare, nici cerință);
+  - `voice-agents.service.ts`: `listElevenLabsPhoneNumbers()` (număr → agent asignat, cache 5 min);
+  - `CallLogService.calls(clinicId, from, to, page, pageSize)`: agenții clinicii
+    (`clinic_voice_agents` + agentul numărului clinicii) → conversațiile ElevenLabs ale clinicii
+    (data, ora, apelant, durată, rezultat) + urmărirea din baza clinicii (programare, SMS, reminder,
+    cerință) pe `appointment_id`;
+  - endpoint nou `GET /call-log/calls?from=&to=&page=&page_size=` (auth + `clinicManagerMiddleware`
+    — doar managerul clinicii); `/call-log` vechi rămâne neatins.
+- **Ce s-a schimbat (frontend, `ApeluriPage.tsx` + `calls.api.ts`):**
+  - tabelul are acum coloanele **Data** (ora + ziua, cu iconița de apel primit/ieșit), **Apelant**
+    (numărul), **Durata** (m:ss), **Rezultat** (pastilă: „Programare” ✓ verde, „Cerință” cască
+    galben, „Abandon” ✗ roșu; tooltip cu eticheta completă) și **Acțiuni** — 4 iconițe în stilul de
+    pe `/platforma/apeluri`: calendar (programare), cască (cerință), mesaj (SMS), clopoțel
+    (reminder), colorate verde/galben/roșu/gri;
+  - antetul arată „N apeluri · N programări · N cerințe · N abandon”; fereastră: ultimele 30 de
+    zile, 25 pe pagină, butoane „Anterioare” / „Următoarele”; mesajul sursei (ex. „Se analizeaza cele
+    mai recente 100 apeluri din cont.”) apare sub titlu.
+- **Fișiere:** `backend/src/modules/call-log/{call-log.service.ts,call-log.controller.ts,call-log.queries.ts}`,
+  `backend/src/modules/superadmin/services/{call-summary.service.ts,voice-agents.service.ts}`,
+  `backend/src/app.ts`, `frontend/src/modules/calls/{ApeluriPage.tsx,calls.api.ts}`,
+  `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-calls-003.tar.gz`; backend vechi în producție:
+  `/root/backups/backend-dist-20261219-124452`; frontend vechi: `frontend/dist-next-20261219-124502`.
+- **Verificare:**
+  - `backend: tsc -p tsconfig.json` → fără erori; `frontend: tsc --noEmit` → fără erori;
+    `npm run build` → „built in 5.75s”.
+  - deploy: backend `TS=20261219-124452` (`systemctl is-active` → active/active; în
+    `dist/modules/call-log/call-log.controller.js` linia 51 `router.get("/calls", …)`), frontend
+    `dist-next-20261219-124621`.
+  - serviciul real pe producție (script read-only, `CallLogService.calls(2, "2026-11-20",
+    "2026-12-19", 1, 25)`): 40 apeluri în 2002 ms, `summary = {"total":40,"converted":15,
+    "failed":25,"informational":0,"conversion_rate":37.5,"requests":4,"abandoned":21}`, primul rând
+    19.12 12:17 `0351430076`, 82 s, „Fara programare”, `callback: true` → „Cerință”; rândul 2:
+    10:38, 227 s, „Programare confirmata”, `appointment_id: 156`, SMS `sent` → „Programare”.
+  - HTTP: `GET /api/call-log/calls` fără token → `HTTP 401 UNAUTHORIZED`; bundle public:
+    `assets/ApeluriPage-CoHmsiE1.js` conține „Abandon”.
+  - browser (producție, sesiune mockuită de manager, iframe 390px, 3 apeluri mock): antet
+    „3 apeluri · 1 programare · 1 cerință · 1 abandon”; cap de tabel „DATA | APELANT | DURATA |
+    REZULTAT | ACȚIUNI”; rândurile: `14:17 19.12 · 0351430076 · 1:22 · Cerință` (iconițe: fără
+    programare, cerință înregistrată, fără SMS, fără reminder), `12:38 · 3:47 · Programare`
+    (programare în agendă ID 156, SMS trimis, reminder programat), `10:31 · 0:41 · Abandon`.
+  - screenshot: `tmp/apeluri-390.png`.
+- **Neacoperit:** pagina depinde de cheia ElevenLabs de pe server (fără ea apare mesajul „Cheia
+  ElevenLabs nu este configurata pe server.”); ElevenLabs întoarce doar cele mai recente 100 de
+  conversații ale contului (mesajul apare sub titlu) — pentru mai multe ar trebui paginat la sursă.
+  Contul real de manager nu a fost folosit în browser (sesiune mockuită); serviciul a fost rulat
+  direct pe producție, read-only.
+

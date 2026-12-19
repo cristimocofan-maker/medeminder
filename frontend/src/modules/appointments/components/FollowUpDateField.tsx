@@ -3,6 +3,11 @@ import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 import { listAppointments } from "../../appointments/appointments.api";
 import { getDoctorSchedules } from "../../doctor-schedules/doctor-schedules.api";
+// MED-SCHED-REC-001 / MED-SCHED-NWD-001 / MED-SCHED-OFF-001: recurenta programului,
+// zilele nelucratoare ale clinicii si zilele libere ale medicului.
+import { scheduleOccursOn } from "../../doctor-schedules/schedule-occurrence";
+import { buildNonWorkingCalendar, getNonWorkingDays } from "../../doctor-schedules/non-working-days.api";
+import { getDoctorDaysOff } from "../../doctor-schedules/doctor-days-off.api";
 
 interface FollowUpDateFieldProps {
   doctorId: number | null;
@@ -130,6 +135,24 @@ export const FollowUpDateField = ({
     enabled: doctorId !== null && selectedIso.trim() !== "",
   });
 
+  // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: zilele inchise ale clinicii si zilele libere ale medicului.
+  const nonWorkingDaysQuery = useQuery({
+    queryKey: ["non-working-days", selectedIso, selectedIso],
+    queryFn: async () => getNonWorkingDays(selectedIso, selectedIso),
+    enabled: doctorId !== null && selectedIso.trim() !== "",
+  });
+  const nonWorkingCalendar = useMemo(
+    () => buildNonWorkingCalendar(nonWorkingDaysQuery.data),
+    [nonWorkingDaysQuery.data],
+  );
+
+  const doctorDaysOffQuery = useQuery({
+    queryKey: ["doctor-days-off", doctorId, selectedIso, selectedIso],
+    queryFn: async () => getDoctorDaysOff(doctorId as number, selectedIso, selectedIso),
+    enabled: doctorId !== null && selectedIso.trim() !== "",
+  });
+  const ziLibera = (doctorDaysOffQuery.data?.days.length ?? 0) > 0;
+
   const scheduleForDay = useMemo(() => {
     if (selectedIso.trim() === "" || doctorSchedulesQuery.data === undefined) {
       return null;
@@ -139,7 +162,11 @@ export const FollowUpDateField = ({
 
     return (
       doctorSchedulesQuery.data.schedules.find(
-        (schedule) => schedule.is_active && Number(schedule.weekday) % 7 === weekday,
+        (schedule) =>
+          schedule.is_active &&
+          Number(schedule.weekday) % 7 === weekday &&
+          // MED-SCHED-REC-001: programul trebuie sa aiba loc in ziua concretă.
+          scheduleOccursOn(schedule, selectedIso),
       ) ?? null
     );
   }, [doctorSchedulesQuery.data, selectedIso]);
@@ -157,7 +184,11 @@ export const FollowUpDateField = ({
   }, [dayAppointmentsQuery.data?.items]);
 
   const daySlots = useMemo(() => {
-    if (scheduleForDay === null) {
+    if (
+      scheduleForDay === null ||
+      ziLibera ||
+      nonWorkingCalendar.isClosed(selectedIso, scheduleForDay.location_id ?? null)
+    ) {
       return [];
     }
 
@@ -167,7 +198,7 @@ export const FollowUpDateField = ({
       scheduleForDay.appointment_duration_minutes,
       busyRanges,
     );
-  }, [busyRanges, scheduleForDay]);
+  }, [busyRanges, nonWorkingCalendar, scheduleForDay, selectedIso, ziLibera]);
 
   const freeSlots = daySlots.filter((slot) => !slot.isBusy);
 

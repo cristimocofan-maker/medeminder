@@ -28,6 +28,11 @@ import { listAllAppointments } from "../appointments/appointments.api";
 import type { AppointmentListItem } from "../appointments/appointments.types";
 import { getDoctorSchedules } from "../doctor-schedules/doctor-schedules.api";
 import type { DoctorScheduleDay } from "../doctor-schedules/doctor-schedules.types";
+// MED-SCHED-REC-001 / MED-SCHED-NWD-001 / MED-SCHED-OFF-001: recurenta programului,
+// zilele nelucratoare ale clinicii si zilele libere ale medicului.
+import { scheduleOccursOn } from "../doctor-schedules/schedule-occurrence";
+import { buildNonWorkingCalendar, getNonWorkingDays } from "../doctor-schedules/non-working-days.api";
+import { getDoctorDaysOff } from "../doctor-schedules/doctor-days-off.api";
 import { listDoctors, listSpecializationOptions } from "../doctors/doctors.api";
 import type { DoctorListItem, SpecializationOption } from "../doctors/doctors.types";
 import { PatientEditDrawer } from "./components/PatientEditDrawer";
@@ -314,6 +319,36 @@ export const PatientsFormPage = (): JSX.Element => {
     queryFn: async () => getDoctorSchedules(selectedDoctorId as number),
     enabled: typeof selectedDoctorId === "number" && selectedDoctorId > 0,
   });
+
+  // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: zilele inchise ale clinicii si zilele libere ale medicului.
+  const availabilityWindow = useMemo(() => {
+    const today = getStartOfDay(new Date());
+    const dayCount = availabilityViewMode === "week" ? 7 : 30;
+    const start = addDays(today, availabilityPeriodIndex * dayCount);
+    const end = addDays(start, dayCount - 1);
+
+    return { from: toDateValue(start), to: toDateValue(end) };
+  }, [availabilityPeriodIndex, availabilityViewMode]);
+
+  const nonWorkingDaysQuery = useQuery({
+    queryKey: ["non-working-days", availabilityWindow.from, availabilityWindow.to],
+    queryFn: async () => getNonWorkingDays(availabilityWindow.from, availabilityWindow.to),
+  });
+  const nonWorkingCalendar = useMemo(
+    () => buildNonWorkingCalendar(nonWorkingDaysQuery.data),
+    [nonWorkingDaysQuery.data],
+  );
+
+  const doctorDaysOffQuery = useQuery({
+    queryKey: ["doctor-days-off", selectedDoctorId, availabilityWindow.from, availabilityWindow.to],
+    queryFn: async () =>
+      getDoctorDaysOff(selectedDoctorId as number, availabilityWindow.from, availabilityWindow.to),
+    enabled: typeof selectedDoctorId === "number" && selectedDoctorId > 0,
+  });
+  const doctorDaysOffSet = useMemo(
+    () => new Set((doctorDaysOffQuery.data?.days ?? []).map((zi) => zi.day_date)),
+    [doctorDaysOffQuery.data],
+  );
 
   const doctorAppointmentsQuery = useQuery({
     queryKey: ["doctor", selectedDoctorId, "appointments-availability"],
@@ -665,10 +700,17 @@ export const PatientsFormPage = (): JSX.Element => {
       const date = addDays(today, startOffset + index);
       const dateValue = toDateValue(date);
       const weekday = getScheduleWeekdayFromLocalDate(dateValue);
+      // MED-SCHED-REC-001: programul se ia in calcul doar daca chiar are loc in ziua respectiva.
       const schedule =
-        schedules.find((scheduleDay) => scheduleDay.weekday === weekday && scheduleDay.is_active) ?? null;
+        schedules.find(
+          (scheduleDay) =>
+            scheduleDay.weekday === weekday && scheduleDay.is_active && scheduleOccursOn(scheduleDay, dateValue),
+        ) ?? null;
+      // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: ziua inchisa sau ziua libera nu are ore.
+      const ziInchisa =
+        nonWorkingCalendar.isClosed(dateValue, schedule?.location_id ?? null) || doctorDaysOffSet.has(dateValue);
       const slots =
-        schedule === null
+        schedule === null || ziInchisa
           ? []
           : buildQuickSlots(dateValue, schedule)
               .filter((slot) => filterSlotByInterval(slot.label, availabilityInterval))
@@ -700,7 +742,9 @@ export const PatientsFormPage = (): JSX.Element => {
     availabilityPeriodIndex,
     availabilityViewMode,
     doctorAppointmentsQuery.data,
+    doctorDaysOffSet,
     doctorSchedulesQuery.data?.schedules,
+    nonWorkingCalendar,
     selectedAvailabilitySlot,
   ]);
 

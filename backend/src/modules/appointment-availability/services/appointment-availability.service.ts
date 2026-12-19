@@ -7,8 +7,11 @@ import {
   spokenTimeRo,
 } from "../../../shared/text/ro-numbers";
 import { DoctorSchedulesRepository } from "../../doctor-schedules/doctor-schedules.repository";
+import { scheduleOccursOn } from "../../doctor-schedules/doctor-schedules.recurrence";
+import type { DoctorDaysOffService } from "../../doctor-days-off/doctor-days-off.service";
 import { DoctorsRepository } from "../../doctors/repositories/doctors.repository";
 import { GoogleCalendarEventService } from "../../google-calendar/services/google-calendar-event.service";
+import type { NonWorkingDaysService } from "../../non-working-days/non-working-days.service";
 import type { MedsoftBusyService } from "../../superadmin/services/medsoft-busy.service";
 import { AVAILABILITY_MAX_DAYS_AHEAD, AVAILABILITY_MAX_SLOTS, AVAILABILITY_MIN_LEAD_MINUTES } from "../constants/appointment-availability.constants";
 import { AppointmentAvailabilityRepository } from "../repositories/appointment-availability.repository";
@@ -31,7 +34,11 @@ export type AvailabilityRefusalReason =
   | "duration_mismatch"
   | "occupied"
   | "past"
-  | "unknown_doctor";
+  | "unknown_doctor"
+  // MED-SCHED-NWD-001: ziua e sărbătoare legală / închisă de clinică
+  | "non_working_day"
+  // MED-SCHED-OFF-001: medicul are zi liberă / concediu
+  | "doctor_day_off";
 
 export interface AvailabilityCheckResult {
   available: boolean;
@@ -102,6 +109,10 @@ export class AppointmentAvailabilityService {
     private readonly doctorsRepository: DoctorsRepository,
     private readonly googleCalendarEventService: GoogleCalendarEventService,
     private readonly medsoftBusyService: MedsoftBusyService,
+    // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: zile nelucratoare (sarbatori + inchideri) si zilele
+    // libere / de concediu ale medicului.
+    private readonly nonWorkingDaysService: NonWorkingDaysService,
+    private readonly doctorDaysOffService: DoctorDaysOffService,
   ) {}
 
   /**
@@ -210,6 +221,25 @@ export class AppointmentAvailabilityService {
 
     this.ensureDateWithinWindow(date, timezone);
 
+    // MED-SCHED-OFF-001: ziua libera / concediul medicului inchide toata ziua, in toate locatiile.
+    const zileLibere = await this.cached(cache, `days-off:${clinicId}:${doctorId}:${date}`, () =>
+      this.doctorDaysOffService.listDayDates(clinicId, doctorId, date, date),
+    );
+
+    if (zileLibere.has(date)) {
+      return {
+        clinic_id: clinicId,
+        doctor_id: doctorId,
+        date,
+        timezone,
+        weekday,
+        duration_minutes: 0,
+        location_id: locationId,
+        slots: [],
+        doctor_day_off: true,
+      };
+    }
+
     // MED-LOC-003: programul se tine pe locatie, deci se filtreaza dupa locatia ceruta.
     const schedules = await this.cached(
       cache,
@@ -221,7 +251,18 @@ export class AppointmentAvailabilityService {
       this.availabilityRepository.getDoctorProfile(clinicId, doctorId),
     );
     const slotStepMinutes = profilMedic.slot_duration_minutes;
-    const windows = this.buildWindows(schedules, weekday, slotStepMinutes);
+    // MED-SCHED-REC-001: fereastra se ia doar daca programul chiar are loc in ziua cerută
+    // (săptămânal / din N în N săptămâni / lunar).
+    const windowsProgram = this.buildWindows(schedules, weekday, slotStepMinutes, date);
+    // MED-SCHED-NWD-001: zilele nelucratoare scot fereastra locatiei respective din calcul.
+    const nonWorking = await this.cached(cache, `nwd:${clinicId}:${date}`, () =>
+      this.nonWorkingDaysService.getCalendar(clinicId, date, date),
+    );
+    const windows = windowsProgram.filter((window) => !nonWorking.isClosed(date, window.location_id));
+    const motivInchis =
+      windowsProgram.length > 0 && windows.length === 0
+        ? nonWorking.nameOf(date, locationId ?? windowsProgram[0].location_id)
+        : null;
 
     if (windows.length === 0) {
       return {
@@ -233,6 +274,8 @@ export class AppointmentAvailabilityService {
         duration_minutes: 0,
         location_id: locationId,
         slots: [],
+        non_working_day: motivInchis !== null,
+        non_working_name: motivInchis,
       };
     }
 
@@ -401,13 +444,30 @@ export class AppointmentAvailabilityService {
 
     const timezone = await this.resolveTimezone(clinicId);
     const localStart = getLocalParts(startMs, timezone);
+    const localDate = `${localStart.year}-${String(localStart.month).padStart(2, "0")}-${String(localStart.day).padStart(2, "0")}`;
+
+    // MED-SCHED-OFF-001: ziua libera / concediul medicului nu se programeaza.
+    const zileLibere = await this.doctorDaysOffService.listDayDates(clinicId, doctorId, localDate, localDate);
+
+    if (zileLibere.has(localDate)) {
+      return { available: false, reason: "doctor_day_off" };
+    }
+
+    // MED-SCHED-NWD-001: ziua nelucratoare (sarbatoare legala / inchidere) nu se programeaza.
+    const nonWorking = await this.nonWorkingDaysService.getCalendar(clinicId, localDate, localDate);
+
+    if (nonWorking.isClosed(localDate, locationId)) {
+      return { available: false, reason: "non_working_day" };
+    }
+
     const schedules = await this.doctorSchedulesRepository.getByDoctorIdAndClinicId(
       clinicId,
       doctorId,
       locationId ?? undefined,
     );
     // MED-SLOT-001: validarea nu depinde de pasul grilei, doar de intervalul programului.
-    const windows = this.buildWindows(schedules, localStart.iso_weekday, null);
+    // MED-SCHED-REC-001: programul trebuie sa aiba loc in ziua concretă.
+    const windows = this.buildWindows(schedules, localStart.iso_weekday, null, localDate);
     const startMinutes = localStart.hour * 60 + localStart.minute;
     const endMinutes = startMinutes + Math.round((endMs - startMs) / 60_000);
 
@@ -450,9 +510,11 @@ export class AppointmentAvailabilityService {
 
     const timezone = await this.resolveTimezone(clinicId);
     const local = getLocalParts(startMs, timezone);
+    const localDate = `${local.year}-${String(local.month).padStart(2, "0")}-${String(local.day).padStart(2, "0")}`;
     const schedules = await this.doctorSchedulesRepository.getByDoctorIdAndClinicId(clinicId, doctorId);
     // MED-SLOT-001: caut doar acoperirea orei, deci pasul grilei nu conteaza aici.
-    const windows = this.buildWindows(schedules, local.iso_weekday, null);
+    // MED-SCHED-REC-001: doar programele care au loc in ziua respectivă.
+    const windows = this.buildWindows(schedules, local.iso_weekday, null, localDate);
     const minuteOfDay = local.hour * 60 + local.minute;
     const covering = windows.find(
       (window) => minuteOfDay >= window.start_minutes && minuteOfDay < window.end_minutes,
@@ -525,12 +587,22 @@ export class AppointmentAvailabilityService {
       location_id?: number | null;
       start_time: string;
       weekday: number;
+      recurrence_weeks?: number | null;
+      recurrence_anchor_date?: string | Date | null;
+      recurrence_month_week?: number | null;
     }>,
     weekday: number,
     slotStepMinutes: number | null,
+    dateIso: string,
   ): AvailabilityScheduleWindow[] {
     return schedules
-      .filter((schedule) => schedule.is_active === true && Number(schedule.weekday) === weekday)
+      .filter(
+        (schedule) =>
+          schedule.is_active === true &&
+          Number(schedule.weekday) === weekday &&
+          // MED-SCHED-REC-001: recurenta (săptămânal / din N în N săptămâni / lunar).
+          scheduleOccursOn(schedule, dateIso),
+      )
       .map((schedule) => {
         const duration =
           Number(schedule.appointment_duration_minutes) > 0 ? Number(schedule.appointment_duration_minutes) : 30;

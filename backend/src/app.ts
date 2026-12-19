@@ -100,6 +100,16 @@ import { createDoctorSchedulesRouter } from "./modules/doctor-schedules/doctor-s
 import { DoctorSchedulesController } from "./modules/doctor-schedules/doctor-schedules.controller";
 import { DoctorSchedulesService } from "./modules/doctor-schedules/doctor-schedules.service";
 import { DoctorSchedulesRepository } from "./modules/doctor-schedules/doctor-schedules.repository";
+// MED-SCHED-NWD-001: zilele nelucratoare ale clinicii (sarbatori legale + inchideri).
+import { createNonWorkingDaysRouter } from "./modules/non-working-days/non-working-days.routes";
+import { NonWorkingDaysController } from "./modules/non-working-days/non-working-days.controller";
+import { NonWorkingDaysService } from "./modules/non-working-days/non-working-days.service";
+import { NonWorkingDaysRepository } from "./modules/non-working-days/non-working-days.repository";
+// MED-SCHED-OFF-001: zilele libere / de concediu alese de medic.
+import { createDoctorDaysOffRouter } from "./modules/doctor-days-off/doctor-days-off.routes";
+import { DoctorDaysOffController } from "./modules/doctor-days-off/doctor-days-off.controller";
+import { DoctorDaysOffService } from "./modules/doctor-days-off/doctor-days-off.service";
+import { DoctorDaysOffRepository } from "./modules/doctor-days-off/doctor-days-off.repository";
 import { createClinicLocationsRouter } from "./modules/clinic-locations/clinic-locations.routes";
 import { ClinicLocationsController } from "./modules/clinic-locations/controllers/clinic-locations.controller";
 import { ClinicLocationsService } from "./modules/clinic-locations/services/clinic-locations.service";
@@ -255,6 +265,12 @@ const messageTemplatesRepository = new MessageTemplatesRepository(databaseClient
 const clinicSettingsRepository = new ClinicSettingsRepository(databaseClient);
 const responsesRepository = new ResponsesRepository(databaseClient);
 const doctorSchedulesRepository = new DoctorSchedulesRepository(databaseClient);
+// MED-SCHED-NWD-001: zilele nelucratoare ale clinicii (sarbatori legale + inchideri).
+const nonWorkingDaysService = new NonWorkingDaysService(new NonWorkingDaysRepository(databaseClient));
+const nonWorkingDaysController = new NonWorkingDaysController(nonWorkingDaysService);
+// MED-SCHED-OFF-001: zilele libere / de concediu alese de medic.
+const doctorDaysOffService = new DoctorDaysOffService(new DoctorDaysOffRepository(databaseClient), doctorsRepository);
+const doctorDaysOffController = new DoctorDaysOffController(doctorDaysOffService);
 const voiceRepository = new VoiceRepository(databaseClient);
 const voiceRequestsRepository = new VoiceRequestsRepository(databaseClient);
 const appointmentHoldsRepository = new AppointmentHoldsRepository(databaseClient);
@@ -411,12 +427,15 @@ const appointmentAvailabilityService = new AppointmentAvailabilityService(
   googleCalendarEventService,
   // MED-SLOT-004: intervalele ocupate din MedSoft (citite din conexiunea clinicii).
   new MedsoftBusyService(new ClinicIntegrationsRepository(databaseClient)),
+  // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: zile nelucratoare + zilele libere ale medicului.
+  nonWorkingDaysService,
+  doctorDaysOffService,
 );
 
 // MED-SLOT-006: aceeasi sursa MedSoft, expusa si pentru agenda (blocuri „Ocupat”).
 const medsoftBusyService = new MedsoftBusyService(new ClinicIntegrationsRepository(databaseClient));
 const medsoftBusyController = new MedsoftBusyController(
-  new MedsoftBusyQueryService(databaseClient, medsoftBusyService),
+  new MedsoftBusyQueryService(databaseClient, medsoftBusyService, nonWorkingDaysService),
 );
 
 // MED-CALLS-LOG-001: jurnalul apelurilor clinicii.
@@ -589,6 +608,10 @@ app.use("/message-templates", createMessageTemplatesRouter(messageTemplatesContr
 app.use("/clinic-settings", createClinicSettingsRouter(clinicSettingsController, authMiddleware, superAdminMiddleware, clinicManagerMiddleware));
 app.use("/responses", createResponsesRouter(responsesController, authMiddleware));
 app.use("/doctor-schedules", createDoctorSchedulesRouter(doctorSchedulesController, authMiddleware));
+// MED-SCHED-NWD-001: zilele nelucratoare ale clinicii (sarbatori legale + inchideri).
+app.use("/non-working-days", createNonWorkingDaysRouter(nonWorkingDaysController, authMiddleware));
+// MED-SCHED-OFF-001: zilele libere / de concediu alese de medic.
+app.use("/doctor-days-off", createDoctorDaysOffRouter(doctorDaysOffController, authMiddleware));
 app.use("/clinic-locations", createClinicLocationsRouter(clinicLocationsController, authMiddleware, superAdminMiddleware));
 app.use("/admin", createAdminRouter(adminController, authMiddleware));
 app.use("/voice", createVoiceRouter(voiceController, serviceAuthMiddleware));

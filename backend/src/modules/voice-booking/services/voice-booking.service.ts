@@ -11,6 +11,7 @@ import {
   AvailabilityRequestCache,
 } from "../../appointment-availability/services/appointment-availability.service";
 import { getLocalParts, isoWeekdayOfDate } from "../../appointment-availability/utils/clinic-time.utils";
+import { describeScheduleRecurrenceRo } from "../../doctor-schedules/doctor-schedules.recurrence";
 import { spokenDayRo, spokenTimeRo } from "../../../shared/text/ro-numbers";
 import { AppointmentHoldsService } from "../../appointment-holds/services/appointment-holds.service";
 import { AppointmentBookingService } from "../../appointments/services/appointment-booking.service";
@@ -1283,6 +1284,13 @@ export class VoiceBookingService {  constructor(
       location_id: intrare.location_id,
       location_name: intrare.location_name,
       city: intrare.city,
+      // MED-SCHED-REC-001: programul recurent are acum si intervalul lui (saptamanal / la N
+      // saptamani / lunar), ca agentul sa nu spuna „in fiecare luni” cand medicul vine doar
+      // din 2 in 2 saptamani.
+      recurrence_weeks: intrare.recurrence_weeks,
+      recurrence_anchor_date: intrare.recurrence_anchor_date,
+      recurrence_month_week: intrare.recurrence_month_week,
+      recurrence_ro: describeScheduleRecurrenceRo(intrare),
     }));
     const orasCerutNormalizat = this.normalizeCityName(city ?? "");
     const existaOrasulInClinica =
@@ -2925,7 +2933,11 @@ export class VoiceBookingService {  constructor(
           "SLOT_UNAVAILABLE",
           availability.reason === "past"
             ? "Programarile la telefon se fac cu cel putin o ora inainte. Alegeti o ora mai tarzie."
-            : `Intervalul nu este disponibil (${availability.reason ?? "unknown"}).`,
+            : availability.reason === "non_working_day"
+              ? "In ziua aleasa clinica nu lucreaza (sarbatoare legala sau zi inchisa). Alegeti alta zi."
+              : availability.reason === "doctor_day_off"
+                ? "Medicul nu consulta in ziua aleasa (zi libera / concediu). Alegeti alta zi."
+                : `Intervalul nu este disponibil (${availability.reason ?? "unknown"}).`,
           [],
         );
       }

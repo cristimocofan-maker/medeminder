@@ -1379,3 +1379,114 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   `for(let n=0;n<1440;n+=de)` (inainte: `+=30`, zero ocurente `+=30` acum);
   `curl` pe chunk → `200`. Frontend: `dist -> dist-next-20261219-080047`
   (anteriorul `dist-next-20261219-075503` rămâne pe disc pentru rollback); backend neschimbat.
+
+---
+
+## 2026-12-19
+
+### 72. Program recurent (din N în N săptămâni / lunar) + zile nelucrătoare + zile libere medic (`MED-SCHED-REC-001`, `MED-SCHED-NWD-001`, `MED-SCHED-OFF-001`) — ÎN CURS
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026:
+  1. „trebuie sa gasim o solutie usor de gestionat. ex la dr tr severin, are program luni pe 21 din
+     2 in 2 saptamani. cum putem afisa asta la program, ca este posibil sa apara aceasta situatie
+     si la alte locatii sau alti medici”
+  2. „la poiana mare 1 zi /luna”
+  3. „trebuie sa mai tinem cont cumva si de zilele lucratoare, atat aplicatia cat si agentul”
+  4. „medicul trebuie sa selecteze zilele libere, sau de concediu cand nu se fac programari”
+- **Ce urmează să se schimbe (aplicat în această intrare):**
+  - **BD (migrare `backend/sql/20261219_schedule_recurrence_and_non_working_days.sql` + `_down.sql`):**
+    - `doctor_schedules`: `recurrence_weeks` (1 = săptămânal, 2..12 = din N în N săptămâni),
+      `recurrence_anchor_date` (data primei apariții, aceeași zi a săptămânii ca `weekday`),
+      `recurrence_month_week` (1..4 = a N-a `<zi>` din lună, 5 = ultima), cu constrângeri CHECK;
+    - tabel nou `clinic_non_working_days` (zile închise pe clinică sau pe locație + excepții
+      `is_working_day = TRUE`);
+    - tabel nou `doctor_days_off` (zile libere / concediu pe medic, unică pe `(clinic_id, doctor_id, day_date)`).
+  - **Sursa listei de sărbători legale:** Codul Muncii (Legea 53/2003) art. 139 alin. (1);
+    zilele din 2026/2027 verificate pe zileliberelegale.ro (2026: 16 zile distincte, 2027: 17;
+    Paștele ortodox 2026 = 12 aprilie, 2027 = 2 mai). Sărbătorile se calculează în cod
+    (`ro-legal-holidays.ts`), nu se copiază în baza de date.
+  - **Backend:** recurența și zilele închise se aplică în `AppointmentAvailabilityService`
+    (listSlots / checkInterval / resolveLocationForSlot), `MedsoftBusyQueryService` (blocurile
+    „Ocupat (MedSoft)”) și răspunsurile `voice-booking` (programul recurent are acum
+    `recurrence_ro` + `next_occurrence_date`, iar disponibilitatea agentului sare zilele închise
+    și zilele libere). Validare nouă la salvare: același medic nu poate avea program, în aceeași
+    zi a săptămânii, în două locații dacă apar zile comune (`409 SCHEDULE_CONFLICT`, cu data primei
+    suprapuneri).
+  - **Frontend:** `DoctorSchedulePage` are selector de recurență pe fiecare zi (săptămânal / la 2,
+    3, 4 săptămâni / o dată pe lună, cu „a câta zi din lună”), panoul „Zile libere / concediu” și
+    panoul „Zile nelucrătoare”; `DoctorWorkspacePage` are secțiunea „Zile libere / concediu”
+    pentru medicul logat; grilele de disponibilitate (`AppointmentsWizardPage`,
+    `AppointmentsFormPage`, `PatientsFormPage`, `PatientReferralCard`, `FollowUpDateField`) și
+    afișările de program (`DoctorWeekProgramPage`, `DoctorProfilePage`) țin cont de recurență,
+    zilele nelucrătoare și zilele libere. `DoctorWeekProgramPage` nu mai scrie
+    `appointment_duration_minutes: 30` (păstrează durata reală a programului/medicului).
+- **Backup:**
+  - bază (înainte de migrare): `/root/backups/medreminder-20261219-085714-pre-recurrence.dump`
+    (293.057 octeți, pg_dump -Fc, luat înainte de `ALTER TABLE`).
+  - backend dist vechi: `/root/backups/backend-dist-20261219-085755` și
+    `/root/backups/backend-dist-20261219-090033` (al doilea, pentru redeploy-ul cu
+    `next_occurrence_date` scos din răspunsul vocal).
+  - frontend vechi: rămâne pe disc (`frontend/dist-next-20261219-080047`); symlink `dist`
+    a trecut la `dist-next-20261219-085755`, apoi la `dist-next-20261219-090033` (același conținut).
+- **Fișiere:**
+  - SQL: `backend/sql/20261219_schedule_recurrence_and_non_working_days.sql` (+ `_down.sql`).
+  - Backend nou: `backend/src/modules/doctor-schedules/doctor-schedules.recurrence.ts`,
+    `backend/src/modules/non-working-days/{ro-legal-holidays.ts,non-working-days.repository.ts,`
+    `non-working-days.service.ts,non-working-days.controller.ts,non-working-days.routes.ts,`
+    `types/non-working-days.types.ts}`, `backend/src/modules/doctor-days-off/{doctor-days-off.repository.ts,`
+    `doctor-days-off.service.ts,doctor-days-off.controller.ts,doctor-days-off.routes.ts,`
+    `types/doctor-days-off.types.ts}`.
+  - Backend modificat: `backend/src/app.ts`, `backend/src/modules/doctor-schedules/{doctor-schedules.controller.ts,`
+    `doctor-schedules.repository.ts,doctor-schedules.service.ts,dto/create-or-update-doctor-schedule.dto.ts,`
+    `dto/doctor-schedule-response.dto.ts}`, `backend/src/modules/appointment-availability/services/`
+    `appointment-availability.service.ts`, `.../types/appointment-availability.types.ts`,
+    `backend/src/modules/medsoft-busy/{medsoft-busy.queries.ts,medsoft-busy.service.ts}`,
+    `backend/src/modules/voice-booking/{repositories/voice-booking.queries.ts,`
+    `repositories/voice-booking.repository.ts,types/voice-booking.types.ts,`
+    `services/voice-booking.service.ts}`, `backend/src/modules/voice-catalog/`
+    `{repositories/voice-catalog.repository.ts,services/voice-catalog.service.ts}`.
+  - Teste noi: `backend/tests/doctor-schedules/schedule-recurrence.unit.test.ts`,
+    `backend/tests/non-working-days/ro-legal-holidays.unit.test.ts`.
+  - Frontend nou: `frontend/src/modules/doctor-schedules/{schedule-occurrence.ts,`
+    `non-working-days.api.ts,doctor-days-off.api.ts}`.
+  - Frontend modificat: `frontend/src/modules/doctor-schedules/{doctor-schedules.types.ts,`
+    `DoctorSchedulePage.tsx}`, `frontend/src/modules/appointments/{AppointmentsWizardPage.tsx,`
+    `AppointmentsFormPage.tsx,components/FollowUpDateField.tsx}`, `frontend/src/modules/patients/`
+    `{PatientsFormPage.tsx,components/PatientReferralCard.tsx}`, `frontend/src/modules/team/`
+    `{DoctorWeekProgramPage.tsx,DoctorProfilePage.tsx}`, `frontend/src/modules/doctor-workspace/`
+    `DoctorWorkspacePage.tsx`, `docs/SCHIMBARI.md`.
+- **Verificare (comandă → output):**
+  - `tsc --noEmit -p tsconfig.json` (backend) → fără erori; testele noi:
+    `jest --config tmp/jest.unit.config.js` → `Test Suites: 2 passed, Tests: 27 passed`
+    (inclusiv „din 2 în 2 luni vs a doua luni din lună: prima suprapunere 12.04.2027”).
+  - `npm run build` (frontend) → `built in 5.48s`; chunk-uri publicate: `index-CLewhFh_.js`
+    (200), `DoctorSchedulePage-D_Ow2KPF.js` (200, conține „Zile libere”, „La fiecare 2”,
+    „Zile nelucr…”, „O dată pe lună”), `DoctorWorkspacePage-B6tjStt3.js` (200, conține „Zile libere”).
+  - migrare aplicată pe `medreminder` (psql `ON_ERROR_STOP=1`): `CREATE TABLE` x2,
+    `ALTER TABLE` ok; coloane noi: `recurrence_anchor_date date`, `recurrence_month_week smallint`,
+    `recurrence_weeks smallint NOT NULL DEFAULT 1`; 5 constrângeri `doctor_schedules_recurrence_*`
+    prezente; `clinic_non_working_days` și `doctor_days_off` cu indexurile unice/documentate;
+    `doctor_schedules`: 511 rânduri, toate cu `recurrence_weeks = 1` (comportamentul de dinainte).
+  - după deploy (`systemctl is-active medreminder-app medreminder-sms-worker` → active/active):
+    - `GET /non-working-days?from=2026-12-19&to=2027-06-17` → 200; sărbători legale:
+      `2026-12-25 Crăciunul | 2026-12-26 Crăciunul | 2027-01-01 Anul Nou | 2027-01-02 Anul Nou |
+      2027-01-06 Boboteaza | 2027-01-07 Sfântul Ioan Botezătorul | 2027-01-24 Ziua Unirii
+      Principatelor Române | 2027-04-30 Vinerea Mare | 2027-05-01 Ziua Muncii | 2027-05-02 Paștele
+      ortodox | 2027-05-03 A doua zi de Paște | 2027-06-01 Ziua Copilului`; `entries: 0`.
+    - `GET /doctor-days-off/5` → 200 `days: []`; `GET /doctor-schedules/5` → 200, 8 rânduri cu
+      `recurrence_weeks=1, recurrence_anchor_date=null, recurrence_month_week=null`.
+    - `POST /non-working-days` și `POST /doctor-days-off` cu dată invalidă → 400 `VALIDATION_ERROR`
+      (nu s-a scris nimic).
+    - agent vocal (`/voice/booking/availability`, cheie tenant `proctohelp`):
+      - `doctor_id=5&date=2026-12-21` → 5 intervale `17:00..17:20` loc. 36 (Drobeta Elixir) — neschimbat;
+      - `doctor_id=5&date=2026-12-26` → **0 intervale** (înainte de deploy: 5 intervale `10:00..10:20`
+        Alexandria — acum blocat ca sărbătoare legală), `note_ro` = „Ziua ceruta nu are intervale
+        libere. Zile cu locuri: 28.12.2026; 29.12.2026.”;
+      - `doctor_id=5&date=2027-01-01` → 0 intervale (vineri, altfel 18:25–22:00 la Craiova);
+      - `specialization=Proctologie&date=2026-12-21` → `schedules[].recurrence_ro` =
+        „în fiecare săptămână” pentru toate cele 6 programe ale dr. Dudu.
+- **Neatins / de decis de clinică:** rândurile existente rămân săptămânale (nu s-a ghicit nicio
+  recurență). Dr. Dudu are încă două suprapuneri în `doctor_schedules` (luni: Poiana Mare 19:30–23:00
+  + Drobeta 17:00–20:00; sâmbătă: Alexandria 10:00–16:00 + Roșiori 11:00–14:00); la salvare, o
+  configurație care ar cădea în aceeași zi într-o altă locație este refuzată cu `409 SCHEDULE_CONFLICT`
+  (cu data primei suprapuneri). Recurența se setează din `DoctorSchedulePage`.

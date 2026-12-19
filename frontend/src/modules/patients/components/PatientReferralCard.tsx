@@ -6,6 +6,11 @@ import { apiClient } from "../../../api/client";
 import type { ApiSuccessResponse, PaginatedResponse } from "../../../shared/types/api";
 import { getDoctorSchedules } from "../../doctor-schedules/doctor-schedules.api";
 import type { DoctorScheduleDay } from "../../doctor-schedules/doctor-schedules.types";
+// MED-SCHED-REC-001 / MED-SCHED-NWD-001 / MED-SCHED-OFF-001: recurenta programului,
+// zilele nelucratoare ale clinicii si zilele libere ale medicului.
+import { scheduleOccursOn } from "../../doctor-schedules/schedule-occurrence";
+import { buildNonWorkingCalendar, getNonWorkingDays } from "../../doctor-schedules/non-working-days.api";
+import { getDoctorDaysOff } from "../../doctor-schedules/doctor-days-off.api";
 import { listDoctors, listSpecializationOptions } from "../../doctors/doctors.api";
 import type { DoctorListItem } from "../../doctors/doctors.types";
 import type { AppointmentListItem } from "../../appointments/appointments.types";
@@ -15,13 +20,15 @@ interface PatientReferralCardProps {
   initialDoctorId?: number | null;
   initialSpecializationId?: number | null;
   prefillPatientId?: number | null;
-  onSelectReferralTarget?: ((target: {
-    doctorId: number;
-    end: string;
-    patientId: number | null;
-    specializationId: number | null;
-    start: string;
-  }) => void) | null;
+  onSelectReferralTarget?:
+    | ((target: {
+        doctorId: number;
+        end: string;
+        patientId: number | null;
+        specializationId: number | null;
+        start: string;
+      }) => void)
+    | null;
   subtitle?: string;
   title?: string;
 }
@@ -51,7 +58,7 @@ type AvailabilityViewMode = "week" | "month";
 const availabilityWeekdayFormatter = new Intl.DateTimeFormat("ro-RO", {
   weekday: "long",
   day: "2-digit",
-  month: "short",
+  month: "2-digit",
 });
 
 const availabilityWeekdayOnlyFormatter = new Intl.DateTimeFormat("ro-RO", {
@@ -60,18 +67,18 @@ const availabilityWeekdayOnlyFormatter = new Intl.DateTimeFormat("ro-RO", {
 
 const availabilityDayMonthFormatter = new Intl.DateTimeFormat("ro-RO", {
   day: "2-digit",
-  month: "short",
+  month: "2-digit",
 });
 
 const availabilityFullDateFormatter = new Intl.DateTimeFormat("ro-RO", {
   weekday: "long",
-  day: "numeric",
-  month: "long",
+  day: "2-digit",
+  month: "2-digit",
 });
 
 const availabilityPeriodLabelFormatter = new Intl.DateTimeFormat("ro-RO", {
   day: "2-digit",
-  month: "short",
+  month: "2-digit",
 });
 
 const loadAllPages = async <TItem,>(
@@ -212,7 +219,10 @@ const formatAvailabilityFullLabel = (date: Date): string => {
   return capitalizeText(availabilityFullDateFormatter.format(date));
 };
 
-const buildAvailabilityRangeFromStart = (startDate: Date, dayCount: number): Array<{
+const buildAvailabilityRangeFromStart = (
+  startDate: Date,
+  dayCount: number,
+): Array<{
   value: string;
   title: string;
   display: string;
@@ -279,7 +289,10 @@ export const PatientReferralCard = ({
       }),
   });
 
-  const doctors = useMemo(() => (doctorsQuery.data?.items ?? []).filter((doctor) => doctor.is_active), [doctorsQuery.data?.items]);
+  const doctors = useMemo(
+    () => (doctorsQuery.data?.items ?? []).filter((doctor) => doctor.is_active),
+    [doctorsQuery.data?.items],
+  );
   const filteredDoctors = useMemo(() => {
     if (selectedSpecializationId === null) {
       return doctors;
@@ -288,7 +301,9 @@ export const PatientReferralCard = ({
     return doctors.filter((doctor) => doctor.specialization_id === selectedSpecializationId);
   }, [doctors, selectedSpecializationId]);
   const selectedSpecializationName = useMemo(
-    () => specializationsQuery.data?.find((specialization) => specialization.specialization_id === selectedSpecializationId)?.specialization_display_name ?? null,
+    () =>
+      specializationsQuery.data?.find((specialization) => specialization.specialization_id === selectedSpecializationId)
+        ?.specialization_display_name ?? null,
     [selectedSpecializationId, specializationsQuery.data],
   );
   const theme = getSpecializationTheme(selectedSpecializationName);
@@ -305,7 +320,8 @@ export const PatientReferralCard = ({
       return;
     }
 
-    const hasCurrentDoctor = selectedDoctorId !== null && filteredDoctors.some((doctor) => doctor.doctor_id === selectedDoctorId);
+    const hasCurrentDoctor =
+      selectedDoctorId !== null && filteredDoctors.some((doctor) => doctor.doctor_id === selectedDoctorId);
 
     if (!hasCurrentDoctor) {
       setSelectedDoctorId(filteredDoctors[0].doctor_id);
@@ -318,6 +334,34 @@ export const PatientReferralCard = ({
     queryFn: async () => getDoctorSchedules(selectedDoctorId as number),
     enabled: typeof selectedDoctorId === "number" && Number.isInteger(selectedDoctorId) && selectedDoctorId > 0,
   });
+
+  // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: zilele inchise ale clinicii si zilele libere ale medicului.
+  const availabilityWindow = useMemo(() => {
+    const from = getStartOfDay(new Date());
+    const to = new Date(from.getTime() + 90 * 24 * 60 * 60 * 1000);
+
+    return { from: toDateValue(from), to: toDateValue(to) };
+  }, []);
+
+  const nonWorkingDaysQuery = useQuery({
+    queryKey: ["non-working-days", availabilityWindow.from, availabilityWindow.to],
+    queryFn: async () => getNonWorkingDays(availabilityWindow.from, availabilityWindow.to),
+  });
+  const nonWorkingCalendar = useMemo(
+    () => buildNonWorkingCalendar(nonWorkingDaysQuery.data),
+    [nonWorkingDaysQuery.data],
+  );
+
+  const doctorDaysOffQuery = useQuery({
+    queryKey: ["doctor-days-off", selectedDoctorId, availabilityWindow.from, availabilityWindow.to],
+    queryFn: async () =>
+      getDoctorDaysOff(selectedDoctorId as number, availabilityWindow.from, availabilityWindow.to),
+    enabled: typeof selectedDoctorId === "number" && Number.isInteger(selectedDoctorId) && selectedDoctorId > 0,
+  });
+  const doctorDaysOffSet = useMemo(
+    () => new Set((doctorDaysOffQuery.data?.days ?? []).map((zi) => zi.day_date)),
+    [doctorDaysOffQuery.data],
+  );
 
   const appointmentsAvailabilityQuery = useQuery({
     queryKey: ["appointments-availability", selectedDoctorId],
@@ -335,7 +379,9 @@ export const PatientReferralCard = ({
       return [];
     }
 
-    return (appointmentsAvailabilityQuery.data ?? []).filter((appointment) => appointment.doctor_id === selectedDoctorId);
+    return (appointmentsAvailabilityQuery.data ?? []).filter(
+      (appointment) => appointment.doctor_id === selectedDoctorId,
+    );
   }, [appointmentsAvailabilityQuery.data, selectedDoctorId]);
 
   const availabilityAnchorDate = useMemo(() => {
@@ -349,9 +395,18 @@ export const PatientReferralCard = ({
 
     for (const dayOption of searchCandidates) {
       const weekday = getScheduleWeekdayFromLocalDate(dayOption.value);
-      const schedule = doctorSchedulesQuery.data.schedules.find((item) => item.weekday === weekday) ?? null;
+      // MED-SCHED-REC-001: doar programul care chiar are loc in ziua respectiva.
+      const schedule =
+        doctorSchedulesQuery.data.schedules.find(
+          (item) => item.weekday === weekday && item.is_active && scheduleOccursOn(item, dayOption.value),
+        ) ?? null;
 
-      if (schedule === null || !schedule.is_active) {
+      if (
+        schedule === null ||
+        !schedule.is_active ||
+        nonWorkingCalendar.isClosed(dayOption.value, schedule.location_id ?? null) ||
+        doctorDaysOffSet.has(dayOption.value)
+      ) {
         continue;
       }
 
@@ -371,7 +426,14 @@ export const PatientReferralCard = ({
     }
 
     return today;
-  }, [doctorAppointments, doctorSchedulesQuery.data, selectedDoctorId, selectedSlot]);
+  }, [
+    doctorAppointments,
+    doctorDaysOffSet,
+    doctorSchedulesQuery.data,
+    nonWorkingCalendar,
+    selectedDoctorId,
+    selectedSlot,
+  ]);
 
   const availabilityRange = useMemo(() => {
     const periodLength = availabilityViewMode === "week" ? 7 : 30;
@@ -387,12 +449,20 @@ export const PatientReferralCard = ({
 
     return availabilityRange.map((dayOption) => {
       const weekday = getScheduleWeekdayFromLocalDate(dayOption.value);
-      const schedule = doctorSchedulesQuery.data.schedules.find((item) => item.weekday === weekday) ?? null;
+      // MED-SCHED-REC-001: doar programul care chiar are loc in ziua respectiva.
+      const schedule =
+        doctorSchedulesQuery.data.schedules.find(
+          (item) => item.weekday === weekday && item.is_active && scheduleOccursOn(item, dayOption.value),
+        ) ?? null;
+      // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: ziua inchisa sau ziua libera nu are ore.
+      const ziInchisa =
+        nonWorkingCalendar.isClosed(dayOption.value, schedule?.location_id ?? null) ||
+        doctorDaysOffSet.has(dayOption.value);
 
-      if (schedule === null || !schedule.is_active) {
+      if (schedule === null || !schedule.is_active || ziInchisa) {
         return {
           ...dayOption,
-          schedule,
+          schedule: ziInchisa ? null : schedule,
           allSlots: [],
           availableSlots: [],
         };
@@ -416,7 +486,15 @@ export const PatientReferralCard = ({
         availableSlots: nextAvailableSlots.map((slot) => ({ start: slot.start, end: slot.end, label: slot.timeLabel })),
       };
     });
-  }, [availabilityRange, doctorAppointments, doctorSchedulesQuery.data, selectedDoctorId, selectedSlot]);
+  }, [
+    availabilityRange,
+    doctorAppointments,
+    doctorDaysOffSet,
+    doctorSchedulesQuery.data,
+    nonWorkingCalendar,
+    selectedDoctorId,
+    selectedSlot,
+  ]);
 
   const hasAvailableSlotsInDisplayedPeriod = availabilityDays.some((day) => day.availableSlots.length > 0);
   const availabilityTimeLabels = useMemo(() => {
@@ -469,9 +547,20 @@ export const PatientReferralCard = ({
         continue;
       }
 
-      const schedule = doctorSchedulesQuery.data.schedules.find((item) => item.weekday === weekday && item.is_active);
+      // MED-SCHED-REC-001: doar programul care chiar are loc in ziua respectiva.
+      const schedule = doctorSchedulesQuery.data.schedules.find(
+        (item) => item.weekday === weekday && item.is_active && scheduleOccursOn(item, dateValue),
+      );
 
       if (schedule === undefined) {
+        continue;
+      }
+
+      // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: ziua inchisa sau ziua libera nu are ore.
+      if (
+        nonWorkingCalendar.isClosed(dateValue, schedule.location_id ?? null) ||
+        doctorDaysOffSet.has(dateValue)
+      ) {
         continue;
       }
 
@@ -497,14 +586,22 @@ export const PatientReferralCard = ({
     }
 
     return slots;
-  }, [doctorAppointments, doctorSchedulesQuery.data, selectedDoctorId]);
+  }, [
+    doctorAppointments,
+    doctorDaysOffSet,
+    doctorSchedulesQuery.data,
+    nonWorkingCalendar,
+    selectedDoctorId,
+  ]);
 
   useEffect(() => {
     if (selectedSlot === null) {
       return;
     }
 
-    const slotStillExists = availableSlots.some((slot) => slot.start === selectedSlot.start && slot.end === selectedSlot.end);
+    const slotStillExists = availableSlots.some(
+      (slot) => slot.start === selectedSlot.start && slot.end === selectedSlot.end,
+    );
 
     if (!slotStillExists) {
       setSelectedSlot(null);
@@ -512,25 +609,30 @@ export const PatientReferralCard = ({
   }, [availableSlots, selectedSlot]);
 
   const currentDoctor = filteredDoctors.find((doctor) => doctor.doctor_id === selectedDoctorId) ?? null;
-  const isCrossSpecialization = initialSpecializationId !== null && selectedSpecializationId !== null && initialSpecializationId !== selectedSpecializationId;
+  const isCrossSpecialization =
+    initialSpecializationId !== null &&
+    selectedSpecializationId !== null &&
+    initialSpecializationId !== selectedSpecializationId;
 
   return (
     <section className={`rounded-[32px] border ${theme.borderClassName} ${theme.surfaceClassName} p-5 md:p-6`}>
       <div>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.22em] ${theme.badgeClassName}`}>
+        <span
+          className={`rounded-full px-3 py-1 text-[14px] font-normal uppercase tracking-[0.22em] ${theme.badgeClassName}`}
+        >
           Consultația de azi
         </span>
-        <h3 className="mt-4 text-xl font-semibold text-ink">{title}</h3>
+        <h3 className="mt-4 text-xl font-medium text-ink">{title}</h3>
         <p className="mt-2 text-sm text-slate-500">{subtitle}</p>
       </div>
 
-      <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className={`rounded-3xl border ${theme.softPanelClassName} p-4`}>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Specializare</p>
+          <p className="text-sm font-medium uppercase tracking-[0.18em] text-slate-500">Specializare</p>
           <div className="mt-4 flex flex-wrap gap-2">
             {(specializationsQuery.data ?? []).map((specialization) => (
               <button
-                className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${selectedSpecializationId === specialization.specialization_id ? theme.selectedChipClassName : theme.idleChipClassName}`}
+                className={`rounded-full border px-4 py-2 text-sm font-medium transition ${selectedSpecializationId === specialization.specialization_id ? theme.selectedChipClassName : theme.idleChipClassName}`}
                 key={specialization.specialization_id}
                 onClick={() => {
                   setSelectedSpecializationId(specialization.specialization_id);
@@ -545,17 +647,17 @@ export const PatientReferralCard = ({
         </div>
 
         <div className={`rounded-3xl border ${theme.softPanelClassName} p-4`}>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Medic</p>
+          <p className="text-sm font-medium uppercase tracking-[0.18em] text-slate-500">Medic</p>
           {filteredDoctors.length === 0 ? (
             <div className="mt-4 rounded-3xl border border-dashed border-white/70 bg-white/80 px-4 py-6">
-              <p className="text-base font-semibold text-ink">Nu există medici disponibili</p>
+              <p className="text-base font-medium text-ink">Nu există medici disponibili</p>
               <p className="mt-2 text-sm text-slate-500">Schimbă specializarea pentru a continua reprogramarea.</p>
             </div>
           ) : (
             <div className="mt-4 flex flex-wrap gap-2">
               {filteredDoctors.map((doctor: DoctorListItem) => (
                 <button
-                  className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${selectedDoctorId === doctor.doctor_id ? theme.selectedChipClassName : theme.idleChipClassName}`}
+                  className={`rounded-full border px-4 py-2 text-sm font-medium transition ${selectedDoctorId === doctor.doctor_id ? theme.selectedChipClassName : theme.idleChipClassName}`}
                   key={doctor.doctor_id}
                   onClick={() => {
                     setSelectedDoctorId(doctor.doctor_id);
@@ -571,183 +673,170 @@ export const PatientReferralCard = ({
         </div>
       </div>
 
-      <div className="mt-4 rounded-3xl border border-slate-200 bg-white p-4 md:p-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h4 className="text-lg font-semibold text-ink">Alege intervalul</h4>
-          {selectedDoctorId !== null ? <span className="text-sm text-slate-500">Săptămână / lună</span> : null}
+      <div className="mt-4 rounded-2xl border border-[#E3E5DE] bg-white p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-[15px] font-medium leading-tight text-ink">Disponibilitate medic</h4>
+            <p className="mt-0.5 text-[14px] text-[#5C6A6E]">Alege ziua, apoi ora liberă din orarul medicului.</p>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              className="rounded-lg border border-[#E3E5DE] bg-white px-1.5 py-1 text-[#5C6A6E] transition hover:bg-[#F4F6F0]"
+              onClick={() => setAvailabilityPeriodIndex((currentValue) => currentValue - 1)}
+              title="Perioada anterioară"
+              type="button"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="rounded-lg bg-[#F7F8F4] px-2 py-1 text-[14px] font-normal text-[#2B3438]">
+              {availabilityPeriodLabel}
+            </span>
+            <button
+              className="rounded-lg border border-[#E3E5DE] bg-white px-1.5 py-1 text-[#5C6A6E] transition hover:bg-[#F4F6F0]"
+              onClick={() => setAvailabilityPeriodIndex((currentValue) => currentValue + 1)}
+              title="Perioada următoare"
+              type="button"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              className={`ml-1 rounded-lg border px-2 py-1 text-[14px] font-normal transition ${availabilityViewMode === "month" ? "border-primary bg-primary text-white" : "border-[#E3E5DE] bg-white text-[#5C6A6E] hover:bg-[#F4F6F0]"}`}
+              onClick={() => {
+                setAvailabilityViewMode(availabilityViewMode === "week" ? "month" : "week");
+                setAvailabilityPeriodIndex(0);
+              }}
+              type="button"
+            >
+              {availabilityViewMode === "week" ? "Lună" : "Săptămână"}
+            </button>
+          </div>
         </div>
 
-        <div className="min-h-[320px]">
+        <div className="mt-2">
           {selectedDoctorId === null ? (
-            <div className="flex min-h-[220px] items-center rounded-3xl border border-sky-200 bg-sky-50 px-4 py-3 text-sky-900">
-              <p className="font-semibold">Alege mai întâi medicul pentru a vedea calendarul complet.</p>
+            <div className="rounded-xl border border-dashed border-[#E3E5DE] bg-[#F7F8F4] px-3 py-4 text-[14px] font-normal text-[#5C6A6E]">
+              Alege mai întâi medicul pentru a vedea disponibilitatea.
             </div>
           ) : doctorSchedulesQuery.isLoading || appointmentsAvailabilityQuery.isLoading ? (
-            <div className="flex min-h-[220px] items-center justify-center rounded-3xl border border-slate-200 bg-slate-50 px-4 py-3 text-primary">
-              <div className="flex items-center gap-3">
-                <LoaderCircle className="h-5 w-5 animate-spin" />
-                <span className="font-semibold">Încărcăm programul doctorului și intervalele ocupate</span>
-              </div>
+            <div className="rounded-xl border border-dashed border-[#E3E5DE] bg-[#F7F8F4] px-3 py-4 text-[14px] font-normal text-[#5C6A6E]">
+              Încărcăm programul medicului...
+            </div>
+          ) : availabilityDays.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#E3E5DE] bg-[#F7F8F4] px-3 py-4 text-[14px] font-normal text-[#5C6A6E]">
+              Doctorul nu are program în perioada afișată.
             </div>
           ) : (
-            <div className="space-y-4">
-              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                <div className="inline-flex rounded-2xl bg-[#edf7f6] p-1">
-                  <button
-                    className={`min-h-11 rounded-2xl px-4 py-2 text-sm font-semibold transition ${availabilityViewMode === "week" ? "bg-[#2f8885] text-white shadow-md shadow-[#2f8885]/20" : "text-[#406b69] hover:bg-white/70"}`}
-                    onClick={() => {
-                      setAvailabilityViewMode("week");
-                      setAvailabilityPeriodIndex(0);
-                    }}
-                    type="button"
-                  >
-                    Săptămână
-                  </button>
-                  <button
-                    className={`min-h-11 rounded-2xl px-4 py-2 text-sm font-semibold transition ${availabilityViewMode === "month" ? "bg-[#2f8885] text-white shadow-md shadow-[#2f8885]/20" : "text-[#406b69] hover:bg-white/70"}`}
-                    onClick={() => {
-                      setAvailabilityViewMode("month");
-                      setAvailabilityPeriodIndex(0);
-                    }}
-                    type="button"
-                  >
-                    Lună
-                  </button>
-                </div>
+            <>
+              <div className="grid grid-cols-7 gap-1">
+                {availabilityDays.map((day) => {
+                  const isSelectedDay = activeAvailabilityDay === day.value;
+                  const monthLabel = day.display.startsWith(day.dayNumber)
+                    ? day.display.slice(day.dayNumber.length).trim()
+                    : day.display;
+                  const hasFree = day.availableSlots.length > 0;
 
-                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-                  <span className="rounded-full bg-[#eef7f6] px-3 py-1.5 font-semibold text-[#285f5c]">{availabilityPeriodLabel}</span>
-                  <button
-                    className="button-secondary min-h-11 gap-2 px-4 py-2"
-                    onClick={() => setAvailabilityPeriodIndex((currentValue) => currentValue - 1)}
-                    type="button"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    Anterior
-                  </button>
-                  <button
-                    className="button-primary min-h-11 gap-2 px-4 py-2"
-                    onClick={() => setAvailabilityPeriodIndex((currentValue) => currentValue + 1)}
-                    type="button"
-                  >
-                    Next
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#eff7f6] px-3 py-1.5 text-[#356663]">
-                  <span className="h-3 w-3 rounded-full bg-[#74c9c1]" />
-                  Disponibil
-                </span>
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#f3f6f5] px-3 py-1.5 text-slate-500">
-                  <span className="h-3 w-3 rounded-full bg-[#cfd9d7]" />
-                  Indisponibil
-                </span>
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#dff3f1] px-3 py-1.5 text-[#245c59]">
-                  <span className="h-3 w-3 rounded-full bg-[#2f8885]" />
-                  Selectat
-                </span>
-              </div>
-
-              {availabilityTimeLabels.length === 0 ? (
-                <div className="flex min-h-[220px] items-center rounded-[28px] border border-[#d6e7e5] bg-[#f7fbfb] px-4 py-3 text-[#5c7572]">
-                  <p className="font-semibold">Doctorul nu are intervale active în perioada afișată.</p>
-                </div>
-              ) : (
-                <div className="w-full rounded-[30px] border border-[#d7ebe8] bg-[linear-gradient(180deg,#fdfefe_0%,#f5fbfa_100%)] p-2 lg:p-3">
-                  <div className="w-full overflow-x-auto">
-                    <div
-                      className="grid w-full min-w-[980px] gap-1.5 lg:gap-2"
-                      style={{
-                        gridTemplateColumns: `132px repeat(${availabilityTimeLabels.length}, minmax(72px, 1fr))`,
-                      }}
+                  return (
+                    <button
+                      className={`rounded-lg border px-1 py-1.5 text-center transition ${isSelectedDay ? "border-primary bg-primary text-white" : hasFree ? "border-[#E3E5DE] bg-white text-[#2B3438] hover:bg-[#F4F6F0]" : "border-[#E9ECE5] bg-[#F7F8F4] text-[#A9B6B6]"}`}
+                      key={`referral-day-${day.value}`}
+                      onClick={() => setSelectedAvailabilityDay(day.value)}
+                      type="button"
                     >
-                      <div className="sticky left-0 z-20 flex min-h-[56px] items-center rounded-[18px] border border-white/80 bg-white/95 px-3 shadow-sm lg:min-h-[64px] lg:rounded-[22px] lg:px-4">
-                        <div>
-                          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Zi</p>
-                          <p className="mt-1 text-xs font-semibold text-slate-600 lg:text-sm">Program</p>
-                        </div>
-                      </div>
+                      <span
+                        className={`block text-[14px] font-normal uppercase ${isSelectedDay ? "text-white/80" : "text-[#6E8189]"}`}
+                      >
+                        {day.title.slice(0, 3)}
+                      </span>
+                      <span className="block text-[14px] font-medium leading-5">{day.dayNumber}</span>
+                      <span className={`block text-[14px] ${isSelectedDay ? "text-white/70" : "text-[#8B9A9C]"}`}>
+                        {monthLabel}
+                      </span>
+                      <span
+                        className={`mt-0.5 block text-[14px] font-normal ${isSelectedDay ? "text-white/80" : hasFree ? "text-[#0F4C5C]" : "text-[#A9B6B6]"}`}
+                      >
+                        {hasFree ? `${day.availableSlots.length} libere` : "ocupat"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-                      {availabilityTimeLabels.map((timeLabel) => (
-                        <div
-                          className="flex min-h-[56px] items-center justify-center rounded-[18px] border border-white/80 bg-white/95 px-1 text-center text-[10px] font-semibold text-slate-700 shadow-sm lg:min-h-[64px] lg:rounded-[22px] lg:px-2 lg:text-sm"
-                          key={`referral-header-${timeLabel}`}
-                        >
-                          {timeLabel}
-                        </div>
-                      ))}
+              <div className="mt-2 rounded-xl border border-[#E3E5DE] bg-[#FFFFFF] p-2">
+                {(() => {
+                  const displayedDay =
+                    availabilityDays.find((day) => day.value === activeAvailabilityDay) ??
+                    availabilityDays.find((day) => day.availableSlots.length > 0) ??
+                    availabilityDays[0];
+                  const displayedSlots = availabilitySlotsByDay.get(displayedDay.value);
+                  const allLabels = Array.from(displayedSlots?.all.keys() ?? []);
 
-                      {availabilityDays.map((day) => {
-                        const isSelectedDay = activeAvailabilityDay === day.value;
-                        const monthLabel = day.display.startsWith(day.dayNumber) ? day.display.slice(day.dayNumber.length).trim() : day.display;
+                  if (displayedDay.schedule === null || allLabels.length === 0) {
+                    return (
+                      <p className="text-[14px] font-normal text-[#5C6A6E]">
+                        Medicul nu are program în {displayedDay.title.toLowerCase()}. Alege altă zi.
+                      </p>
+                    );
+                  }
 
-                        return (
-                          <div className="contents" key={`referral-day-row-${day.value}`}>
+                  return (
+                    <>
+                      <p className="text-[14px] font-normal uppercase tracking-[0.12em] text-[#6E8189]">
+                        Orar {displayedDay.title} · {allLabels.length} intervale
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {allLabels.map((timeLabel) => {
+                          const availableSlot = displayedSlots?.available.get(timeLabel) ?? null;
+                          const scheduledSlot = displayedSlots?.all.get(timeLabel) ?? null;
+                          const isSelectedSlot =
+                            scheduledSlot !== null &&
+                            selectedSlot?.start === scheduledSlot.start &&
+                            selectedSlot.end === scheduledSlot.end;
+
+                          if (availableSlot === null) {
+                            return (
+                              <span
+                                className="rounded-md border border-[#E9ECE5] bg-[#F7F8F4] px-1.5 py-0.5 text-[14px] font-normal text-[#A9B6B6] line-through"
+                                key={`referral-busy-${displayedDay.value}-${timeLabel}`}
+                                title="Interval ocupat sau în trecut"
+                              >
+                                {timeLabel}
+                              </span>
+                            );
+                          }
+
+                          return (
                             <button
-                              className={`sticky left-0 z-10 flex min-h-[58px] items-center rounded-[18px] border px-3 text-left transition lg:min-h-[70px] lg:rounded-[22px] lg:px-4 ${isSelectedDay ? "border-[#6cbeb8] bg-[#def2f0] text-[#1f5350] shadow-sm" : day.isToday ? "border-[#bcdedb] bg-[#f0f8f7] text-[#356663]" : "border-white/80 bg-white/95 text-slate-600 shadow-sm hover:border-[#b8dfdb] hover:bg-[#f5fbfa]"}`}
-                              onClick={() => setSelectedAvailabilityDay(day.value)}
+                              className={`rounded-md border px-1.5 py-0.5 text-[14px] font-normal transition ${isSelectedSlot ? "border-primary bg-primary text-white" : "border-[#E3E5DE] bg-white text-[#2B3438] hover:bg-[#F4F6F0]"}`}
+                              key={`referral-slot-${displayedDay.value}-${timeLabel}`}
+                              onClick={() => {
+                                setSelectedAvailabilityDay(displayedDay.value);
+                                setSelectedSlot({
+                                  dayLabel: formatDayLabel(displayedDay.value),
+                                  dayValue: displayedDay.value,
+                                  end: availableSlot.end,
+                                  start: availableSlot.start,
+                                  timeLabel: availableSlot.label,
+                                });
+                              }}
                               type="button"
                             >
-                              <div>
-                                <span className="block text-xs font-semibold lg:text-sm">{day.title}</span>
-                                <span className="mt-1 block text-[11px] opacity-80 lg:text-sm">{day.dayNumber} {monthLabel}</span>
-                              </div>
+                              {availableSlot.label}
                             </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
 
-                            {availabilityTimeLabels.map((timeLabel) => {
-                              const daySlots = availabilitySlotsByDay.get(day.value);
-                              const availableSlot = daySlots?.available.get(timeLabel) ?? null;
-                              const scheduledSlot = daySlots?.all.get(timeLabel) ?? null;
-                              const highlightedSlot = availableSlot ?? scheduledSlot;
-                              const isSelectedSlot = highlightedSlot !== null && selectedSlot?.start === highlightedSlot.start && selectedSlot.end === highlightedSlot.end;
-
-                              if (availableSlot !== null) {
-                                return (
-                                  <button
-                                    aria-label={`${day.fullLabel} ${availableSlot.label}`}
-                                    className={`min-h-[58px] rounded-[18px] border px-1 text-[10px] font-semibold transition lg:min-h-[70px] lg:rounded-[22px] lg:text-sm ${isSelectedSlot ? "border-[#2f8885] bg-[#2f8885] text-white shadow-md shadow-[#2f8885]/25" : "border-[#84cbc4] bg-[#afe3dd] text-[#1f5653] hover:border-[#5db8b1] hover:bg-[#88d4cc]"}`}
-                                    key={`referral-slot-${day.value}-${timeLabel}`}
-                                    onClick={() => {
-                                      setSelectedAvailabilityDay(day.value);
-                                      setSelectedSlot({
-                                        dayLabel: formatDayLabel(day.value),
-                                        dayValue: day.value,
-                                        end: availableSlot.end,
-                                        start: availableSlot.start,
-                                        timeLabel: availableSlot.label,
-                                      });
-                                    }}
-                                    type="button"
-                                  >
-                                    {availableSlot.label}
-                                  </button>
-                                );
-                              }
-
-                              return (
-                                <div
-                                  className={`min-h-[58px] rounded-[18px] border lg:min-h-[70px] lg:rounded-[22px] ${scheduledSlot !== null ? "border-[#d2dbda] bg-[#edf2f1]" : "border-[#edf2f1] bg-[#f8fbfa]"}`}
-                                  key={`referral-empty-${day.value}-${timeLabel}`}
-                                />
-                              );
-                            })}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {!hasAvailableSlotsInDisplayedPeriod && availabilityTimeLabels.length > 0 ? (
-                <div className="rounded-[24px] border border-[#d8e3e1] bg-[#f6f9f8] px-4 py-3 text-sm font-semibold text-slate-500">
-                  În perioada afișată toate sloturile sunt ocupate, în trecut sau în afara programului activ.
-                </div>
+              {!hasAvailableSlotsInDisplayedPeriod ? (
+                <p className="mt-2 rounded-lg bg-[#F7F8F4] px-2.5 py-1.5 text-[14px] font-normal text-[#5C6A6E]">
+                  În perioada afișată toate sloturile sunt ocupate sau în trecut.
+                </p>
               ) : null}
-            </div>
+            </>
           )}
         </div>
       </div>
@@ -755,7 +844,7 @@ export const PatientReferralCard = ({
       <div className="mt-4 flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <p className="text-sm text-slate-500">Țintă</p>
-          <p className="mt-1 text-base font-semibold text-ink">
+          <p className="mt-1 text-base font-medium text-ink">
             {currentDoctor !== null && selectedSlot !== null
               ? `${currentDoctor.doctor_display_name} · ${selectedSlot.dayLabel} · ${selectedSlot.timeLabel}`
               : "Selectează specializarea, medicul și slotul"}
@@ -774,7 +863,10 @@ export const PatientReferralCard = ({
               onSelectReferralTarget({
                 doctorId: selectedDoctorId,
                 end: selectedSlot.end,
-                patientId: prefillPatientId !== null && Number.isInteger(prefillPatientId) && prefillPatientId > 0 ? prefillPatientId : null,
+                patientId:
+                  prefillPatientId !== null && Number.isInteger(prefillPatientId) && prefillPatientId > 0
+                    ? prefillPatientId
+                    : null,
                 specializationId: selectedSpecializationId,
                 start: selectedSlot.start,
               });

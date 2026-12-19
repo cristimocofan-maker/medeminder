@@ -39,6 +39,11 @@ import {
 import { AppointmentServicesSelector, type SelectedAppointmentService } from "./components/AppointmentServicesSelector";
 import { getDoctorSchedules } from "../doctor-schedules/doctor-schedules.api";
 import type { DoctorScheduleDay } from "../doctor-schedules/doctor-schedules.types";
+// MED-SCHED-REC-001 / MED-SCHED-NWD-001 / MED-SCHED-OFF-001: recurenta programului,
+// zilele nelucratoare ale clinicii si zilele libere ale medicului.
+import { scheduleOccursOn } from "../doctor-schedules/schedule-occurrence";
+import { buildNonWorkingCalendar, getNonWorkingDays } from "../doctor-schedules/non-working-days.api";
+import { getDoctorDaysOff } from "../doctor-schedules/doctor-days-off.api";
 import { getDoctorById, listDoctors, listSpecializationOptions } from "../doctors/doctors.api";
 import type { DoctorListItem, SpecializationOption } from "../doctors/doctors.types";
 import { GOOGLE_CALENDAR_BUSY_WINDOW_DAYS, getGoogleCalendarBusy } from "../doctors/google-calendar.api";
@@ -911,6 +916,34 @@ export const AppointmentsFormPage = (): JSX.Element => {
     enabled: typeof selectedDoctorId === "number" && Number.isInteger(selectedDoctorId) && selectedDoctorId > 0,
   });
 
+  // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: zilele inchise ale clinicii si zilele libere ale medicului.
+  const availabilityWindow = useMemo(() => {
+    const from = getStartOfDay(new Date());
+    const to = new Date(from.getTime() + 90 * 24 * 60 * 60 * 1000);
+
+    return { from: toDateValue(from), to: toDateValue(to) };
+  }, []);
+
+  const nonWorkingDaysQuery = useQuery({
+    queryKey: ["non-working-days", availabilityWindow.from, availabilityWindow.to],
+    queryFn: async () => getNonWorkingDays(availabilityWindow.from, availabilityWindow.to),
+  });
+  const nonWorkingCalendar = useMemo(
+    () => buildNonWorkingCalendar(nonWorkingDaysQuery.data),
+    [nonWorkingDaysQuery.data],
+  );
+
+  const doctorDaysOffQuery = useQuery({
+    queryKey: ["doctor-days-off", selectedDoctorId, availabilityWindow.from, availabilityWindow.to],
+    queryFn: async () =>
+      getDoctorDaysOff(selectedDoctorId as number, availabilityWindow.from, availabilityWindow.to),
+    enabled: typeof selectedDoctorId === "number" && Number.isInteger(selectedDoctorId) && selectedDoctorId > 0,
+  });
+  const doctorDaysOffSet = useMemo(
+    () => new Set((doctorDaysOffQuery.data?.days ?? []).map((zi) => zi.day_date)),
+    [doctorDaysOffQuery.data],
+  );
+
   const appointmentsAvailabilityQuery = useQuery({
     queryKey: ["appointments-availability", selectedDoctorId],
     queryFn: async () => {
@@ -1679,9 +1712,18 @@ export const AppointmentsFormPage = (): JSX.Element => {
 
     for (const dayOption of searchCandidates) {
       const weekday = getScheduleWeekdayFromLocalDate(dayOption.value);
-      const schedule = doctorSchedulesQuery.data.schedules.find((item) => item.weekday === weekday) ?? null;
+      // MED-SCHED-REC-001: doar programul care chiar are loc in ziua respectiva.
+      const schedule =
+        doctorSchedulesQuery.data.schedules.find(
+          (item) => item.weekday === weekday && item.is_active && scheduleOccursOn(item, dayOption.value),
+        ) ?? null;
 
-      if (schedule === null || !schedule.is_active) {
+      if (
+        schedule === null ||
+        !schedule.is_active ||
+        nonWorkingCalendar.isClosed(dayOption.value, schedule.location_id ?? null) ||
+        doctorDaysOffSet.has(dayOption.value)
+      ) {
         continue;
       }
 
@@ -1707,10 +1749,12 @@ export const AppointmentsFormPage = (): JSX.Element => {
     return today;
   }, [
     doctorAppointments,
+    doctorDaysOffSet,
     doctorSchedulesQuery.data,
     endDateTimeValue,
     googleBusyIntervals,
     hasSelectedDoctor,
+    nonWorkingCalendar,
     startDateTimeValue,
   ]);
   const availabilityRange = useMemo(() => {
@@ -1726,12 +1770,20 @@ export const AppointmentsFormPage = (): JSX.Element => {
 
     return availabilityRange.map((dayOption) => {
       const weekday = getScheduleWeekdayFromLocalDate(dayOption.value);
-      const schedule = doctorSchedulesQuery.data.schedules.find((item) => item.weekday === weekday) ?? null;
+      // MED-SCHED-REC-001: doar programul care chiar are loc in ziua respectiva.
+      const schedule =
+        doctorSchedulesQuery.data.schedules.find(
+          (item) => item.weekday === weekday && item.is_active && scheduleOccursOn(item, dayOption.value),
+        ) ?? null;
+      // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: ziua inchisa sau ziua libera nu are ore.
+      const ziInchisa =
+        nonWorkingCalendar.isClosed(dayOption.value, schedule?.location_id ?? null) ||
+        doctorDaysOffSet.has(dayOption.value);
 
-      if (schedule === null || !schedule.is_active) {
+      if (schedule === null || !schedule.is_active || ziInchisa) {
         return {
           ...dayOption,
-          schedule,
+          schedule: ziInchisa ? null : schedule,
           allSlots: [],
           availableSlots: [],
         };
@@ -1762,10 +1814,12 @@ export const AppointmentsFormPage = (): JSX.Element => {
   }, [
     availabilityRange,
     doctorAppointments,
+    doctorDaysOffSet,
     doctorSchedulesQuery.data,
     endDateTimeValue,
     googleBusyIntervals,
     hasSelectedDoctor,
+    nonWorkingCalendar,
     startDateTimeValue,
   ]);
   const hasAvailableSlotsInDisplayedPeriod = availabilityDays.some((day) => day.availableSlots.length > 0);

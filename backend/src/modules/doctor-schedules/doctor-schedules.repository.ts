@@ -6,89 +6,138 @@ interface DoctorScheduleRow {
   doctor_schedule_id: number;
   clinic_id: number;
   doctor_id: number;
+  location_id: number;
   weekday: number;
   start_time: string;
   end_time: string;
   appointment_duration_minutes: number;
   is_active: boolean;
+  recurrence_weeks: number | string;
+  recurrence_anchor_date: string | null;
+  recurrence_month_week: number | string | null;
   created_at: string;
   updated_at: string;
 }
 
-const doctorSchedulesGetByDoctorIdQuery = `
-  SELECT
+const selectColumns = `
     doctor_schedule_id,
     clinic_id,
     doctor_id,
+    location_id,
     weekday,
     TO_CHAR(start_time, 'HH24:MI') AS start_time,
     TO_CHAR(end_time, 'HH24:MI') AS end_time,
     appointment_duration_minutes,
     is_active,
+    recurrence_weeks,
+    TO_CHAR(recurrence_anchor_date, 'YYYY-MM-DD') AS recurrence_anchor_date,
+    recurrence_month_week,
     created_at,
-    updated_at
+    updated_at`;
+
+const getByDoctorQuery = `
+  SELECT ${selectColumns}
   FROM doctor_schedules
-  WHERE clinic_id = $1
-    AND doctor_id = $2
-  ORDER BY weekday ASC;
+  WHERE clinic_id = $1 AND doctor_id = $2
+  ORDER BY location_id ASC, weekday ASC;
 `;
 
-const doctorSchedulesUpsertQuery = `
+const getByDoctorAndLocationQuery = `
+  SELECT ${selectColumns}
+  FROM doctor_schedules
+  WHERE clinic_id = $1 AND doctor_id = $2 AND ($3::bigint IS NULL OR location_id = $3::bigint)
+  ORDER BY location_id ASC, weekday ASC;
+`;
+
+const upsertQuery = `
   INSERT INTO doctor_schedules (
-    clinic_id,
-    doctor_id,
-    weekday,
-    start_time,
-    end_time,
-    appointment_duration_minutes,
-    is_active
-  ) VALUES (
-    $1,
-    $2,
-    $3,
-    $4::time,
-    $5::time,
-    $6,
-    $7
-  )
-  ON CONFLICT (clinic_id, doctor_id, weekday)
+    clinic_id, doctor_id, weekday, location_id, start_time, end_time, appointment_duration_minutes, is_active,
+    recurrence_weeks, recurrence_anchor_date, recurrence_month_week
+  ) VALUES ($1, $2, $3, $4, $5::time, $6::time, $7, $8, $9, $10::date, $11)
+  ON CONFLICT (clinic_id, doctor_id, weekday, location_id)
   DO UPDATE SET
     start_time = EXCLUDED.start_time,
     end_time = EXCLUDED.end_time,
     appointment_duration_minutes = EXCLUDED.appointment_duration_minutes,
     is_active = EXCLUDED.is_active,
+    recurrence_weeks = EXCLUDED.recurrence_weeks,
+    recurrence_anchor_date = EXCLUDED.recurrence_anchor_date,
+    recurrence_month_week = EXCLUDED.recurrence_month_week,
     updated_at = CURRENT_TIMESTAMP
-  RETURNING
-    doctor_schedule_id,
-    clinic_id,
-    doctor_id,
-    weekday,
-    TO_CHAR(start_time, 'HH24:MI') AS start_time,
-    TO_CHAR(end_time, 'HH24:MI') AS end_time,
-    appointment_duration_minutes,
-    is_active,
-    created_at,
-    updated_at;
+  RETURNING ${selectColumns};
 `;
+
+const deleteQuery = `
+  DELETE FROM doctor_schedules
+  WHERE clinic_id = $1 AND doctor_id = $2 AND weekday = $3 AND location_id = $4
+  RETURNING doctor_schedule_id;
+`;
+
+const locationBelongsQuery = `
+  SELECT 1 FROM clinic_locations WHERE clinic_id = $1 AND location_id = $2 LIMIT 1;
+`;
+
+const locationNameQuery = `
+  SELECT name FROM clinic_locations WHERE clinic_id = $1 AND location_id = $2 LIMIT 1;
+`;
+
+/**
+ * MED-AGENDA-001: fereastra de lucru pentru grila agendei — ora minima de start si maxima de
+ * final din programul recurent al medicilor (opțional un singur medic), pe ziua saptamanii.
+ */
+const workingWindowQuery = `
+  SELECT
+    weekday,
+    MIN(start_time) AS start_time,
+    MAX(end_time) AS end_time
+  FROM doctor_schedules
+  WHERE clinic_id = $1
+    AND is_active = TRUE
+    AND ($2::int IS NULL OR doctor_id = $2::int)
+  GROUP BY weekday
+  ORDER BY weekday;`;
+
+const mapRow = (row: DoctorScheduleRow): DoctorScheduleDayResponseDto => ({
+  doctor_schedule_id: Number(row.doctor_schedule_id),
+  clinic_id: Number(row.clinic_id),
+  doctor_id: Number(row.doctor_id),
+  location_id: Number(row.location_id),
+  weekday: Number(row.weekday),
+  start_time: row.start_time,
+  end_time: row.end_time,
+  appointment_duration_minutes: Number(row.appointment_duration_minutes),
+  is_active: Boolean(row.is_active),
+  recurrence_weeks: Number(row.recurrence_weeks ?? 1) > 0 ? Number(row.recurrence_weeks) : 1,
+  recurrence_anchor_date: row.recurrence_anchor_date === null ? null : String(row.recurrence_anchor_date),
+  recurrence_month_week:
+    row.recurrence_month_week === null || row.recurrence_month_week === undefined
+      ? null
+      : Number(row.recurrence_month_week),
+  created_at: String(row.created_at),
+  updated_at: String(row.updated_at),
+});
 
 export class DoctorSchedulesRepository {
   constructor(private readonly databaseClient: DatabaseClient) {}
 
-  async getByDoctorIdAndClinicId(clinicId: number, doctorId: number): Promise<DoctorScheduleDayResponseDto[]> {
-    const result = await this.databaseClient.query<DoctorScheduleRow>(doctorSchedulesGetByDoctorIdQuery, [clinicId, doctorId]);
+  async getByDoctorIdAndClinicId(
+    clinicId: number,
+    doctorId: number,
+    locationId?: number,
+  ): Promise<DoctorScheduleDayResponseDto[]> {
+    if (locationId === undefined) {
+      const result = await this.databaseClient.query<DoctorScheduleRow>(getByDoctorQuery, [clinicId, doctorId]);
 
-    return result.rows.map((row) => ({
-      doctor_schedule_id: Number(row.doctor_schedule_id),
-      clinic_id: Number(row.clinic_id),
-      doctor_id: Number(row.doctor_id),
-      weekday: Number(row.weekday),
-      start_time: row.start_time,
-      end_time: row.end_time,
-      appointment_duration_minutes: Number(row.appointment_duration_minutes),
-      is_active: Boolean(row.is_active),
-      created_at: String(row.created_at),
-      updated_at: String(row.updated_at),
-    }));
+      return result.rows.map(mapRow);
+    }
+
+    const result = await this.databaseClient.query<DoctorScheduleRow>(getByDoctorAndLocationQuery, [
+      clinicId,
+      doctorId,
+      locationId,
+    ]);
+
+    return result.rows.map(mapRow);
   }
 
   async upsertByDoctorIdAndWeekday(
@@ -97,29 +146,65 @@ export class DoctorSchedulesRepository {
     weekday: number,
     requestDto: CreateOrUpdateDoctorScheduleDto,
   ): Promise<DoctorScheduleDayResponseDto> {
-    const result = await this.databaseClient.query<DoctorScheduleRow>(doctorSchedulesUpsertQuery, [
+    const result = await this.databaseClient.query<DoctorScheduleRow>(upsertQuery, [
       clinicId,
       doctorId,
+      requestDto.recurrence_weeks ?? 1,
+      requestDto.recurrence_anchor_date ?? null,
+      requestDto.recurrence_month_week ?? null,
       weekday,
+      requestDto.location_id,
       requestDto.start_time,
       requestDto.end_time,
       requestDto.appointment_duration_minutes,
       requestDto.is_active,
     ]);
 
-    const row = result.rows[0];
+    return mapRow(result.rows[0]);
+  }
 
-    return {
-      doctor_schedule_id: Number(row.doctor_schedule_id),
-      clinic_id: Number(row.clinic_id),
-      doctor_id: Number(row.doctor_id),
+  async deleteByDoctorWeekdayAndLocation(
+    clinicId: number,
+    doctorId: number,
+    weekday: number,
+    locationId: number,
+  ): Promise<boolean> {
+    const result = await this.databaseClient.query(deleteQuery, [clinicId, doctorId, weekday, locationId]);
+
+    return result.rowCount !== null && result.rowCount > 0;
+  }
+
+  /**
+   * MED-AGENDA-001: fereastra de lucru (min start / max end) pe fiecare zi a saptamanii,
+   * din programul recurent. Fara medic => toata clinica.
+   */
+  async getWorkingWindow(
+    clinicId: number,
+    doctorId: number | null,
+  ): Promise<Array<{ weekday: number; start_time: string; end_time: string }>> {
+    const result = await this.databaseClient.query<{ weekday: number; start_time: string; end_time: string }>(
+      workingWindowQuery,
+      [clinicId, doctorId],
+    );
+
+    return result.rows.map((row) => ({
       weekday: Number(row.weekday),
-      start_time: row.start_time,
-      end_time: row.end_time,
-      appointment_duration_minutes: Number(row.appointment_duration_minutes),
-      is_active: Boolean(row.is_active),
-      created_at: String(row.created_at),
-      updated_at: String(row.updated_at),
-    };
+      start_time: String(row.start_time),
+      end_time: String(row.end_time),
+    }));
+  }
+
+  /** Locatia trebuie sa apartina clinicii autentificate. */
+  async locationBelongsToClinic(clinicId: number, locationId: number): Promise<boolean> {
+    const result = await this.databaseClient.query(locationBelongsQuery, [clinicId, locationId]);
+
+    return result.rowCount !== null && result.rowCount > 0;
+  }
+
+  /** Numele locatiei, pentru mesajele de conflict („are deja program la …”). */
+  async locationName(clinicId: number, locationId: number): Promise<string | null> {
+    const result = await this.databaseClient.query<{ name: string }>(locationNameQuery, [clinicId, locationId]);
+
+    return result.rows[0]?.name ?? null;
   }
 }

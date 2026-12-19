@@ -1,6 +1,15 @@
 import type { DatabaseClient } from "../../shared/types/database.types";
+import { scheduleOccursOn, type ScheduleRecurrenceFields } from "../doctor-schedules/doctor-schedules.recurrence";
+import type { NonWorkingDaysService } from "../non-working-days/non-working-days.service";
 import type { MedsoftBusyInterval, MedsoftBusyService } from "../superadmin/services/medsoft-busy.service";
 import { medsoftDoctorsWindowsQuery } from "./medsoft-busy.queries";
+
+/** MED-SCHED-REC-001: fereastra noastra de lucru + recurenta ei (pe ce zile chiar se aplica). */
+interface FereastraProgram extends ScheduleRecurrenceFields {
+  start: number;
+  end: number;
+  locationId: number | null;
+}
 
 export interface MedsoftBusyBlock {
   doctor_id: number;
@@ -20,6 +29,9 @@ interface DoctorWindowRow {
   start_time: string;
   end_time: string;
   location_id: number | null;
+  recurrence_weeks: number | string | null;
+  recurrence_anchor_date: string | null;
+  recurrence_month_week: number | string | null;
 }
 
 const MAX_DAYS = 31;
@@ -49,6 +61,7 @@ export class MedsoftBusyQueryService {
   constructor(
     private readonly databaseClient: DatabaseClient,
     private readonly medsoftBusyService: MedsoftBusyService,
+    private readonly nonWorkingDaysService: NonWorkingDaysService,
   ) {}
 
   async listBlocks(
@@ -75,7 +88,7 @@ export class MedsoftBusyQueryService {
     const result = await this.databaseClient.query<DoctorWindowRow>(medsoftDoctorsWindowsQuery, [clinicId]);
     const medici = new Map<
       number,
-      { name: string; medsoftId: number; step: number | null; windows: Map<number, Array<{ start: number; end: number; locationId: number | null }>> }
+      { name: string; medsoftId: number; step: number | null; windows: Map<number, FereastraProgram[]> }
     >();
 
     for (const rand of result.rows) {
@@ -88,26 +101,40 @@ export class MedsoftBusyQueryService {
         name: rand.display_name,
         medsoftId: Number(rand.medsoft_doctor_id),
         step: Number.isFinite(pas) && pas > 0 ? pas : null,
-        windows: new Map<number, Array<{ start: number; end: number; locationId: number | null }>>(),
+        windows: new Map<number, FereastraProgram[]>(),
       };
       const lista = existent.windows.get(Number(rand.weekday)) ?? [];
       lista.push({
         start: minutesOfTime(rand.start_time),
         end: minutesOfTime(rand.end_time),
         locationId: rand.location_id === null || rand.location_id === undefined ? null : Number(rand.location_id),
+        weekday: Number(rand.weekday),
+        recurrence_weeks: rand.recurrence_weeks === null ? 1 : Number(rand.recurrence_weeks),
+        recurrence_anchor_date: rand.recurrence_anchor_date,
+        recurrence_month_week:
+          rand.recurrence_month_week === null || rand.recurrence_month_week === undefined
+            ? null
+            : Number(rand.recurrence_month_week),
       });
       existent.windows.set(Number(rand.weekday), lista);
       medici.set(Number(rand.doctor_id), existent);
     }
+
+    // MED-SCHED-NWD-001: zilele nelucratoare nu produc blocuri „Ocupat (MedSoft)”.
+    const nonWorking = await this.nonWorkingDaysService.getCalendar(clinicId, from, to);
 
     const blocuri: MedsoftBusyBlock[] = [];
 
     for (const [idMedic, medic] of medici) {
       for (const zi of zile) {
         const data = new Date(`${zi}T00:00:00Z`);
-        const ferestre = medic.windows.get(isoWeekday(data));
+        // MED-SCHED-REC-001: doar ferestrele care chiar au loc in ziua respectiva
+        // (săptămânal / din N în N săptămâni / lunar), in locatii deschise in acea zi.
+        const ferestre = (medic.windows.get(isoWeekday(data)) ?? []).filter(
+          (fereastra) => scheduleOccursOn(fereastra, zi) && !nonWorking.isClosed(zi, fereastra.locationId),
+        );
 
-        if (ferestre === undefined || ferestre.length === 0) {
+        if (ferestre.length === 0) {
           continue;
         }
 

@@ -146,18 +146,24 @@ export class DoctorSchedulesRepository {
     weekday: number,
     requestDto: CreateOrUpdateDoctorScheduleDto,
   ): Promise<DoctorScheduleDayResponseDto> {
+    // Ordinea parametrilor urmează exact `upsertQuery`:
+    // $1 clinic_id, $2 doctor_id, $3 weekday, $4 location_id, $5 start_time, $6 end_time,
+    // $7 appointment_duration_minutes, $8 is_active, $9 recurrence_weeks,
+    // $10 recurrence_anchor_date, $11 recurrence_month_week.
+    // (MED-SCHED-REC-002: înainte valorile de recurență erau trimise pe pozițiile 3–5, iar
+    // `recurrence_anchor_date` ajungea în `location_id` → „invalid input syntax for type bigint”.)
     const result = await this.databaseClient.query<DoctorScheduleRow>(upsertQuery, [
       clinicId,
       doctorId,
-      requestDto.recurrence_weeks ?? 1,
-      requestDto.recurrence_anchor_date ?? null,
-      requestDto.recurrence_month_week ?? null,
       weekday,
       requestDto.location_id,
       requestDto.start_time,
       requestDto.end_time,
       requestDto.appointment_duration_minutes,
       requestDto.is_active,
+      requestDto.recurrence_weeks ?? 1,
+      requestDto.recurrence_anchor_date ?? null,
+      requestDto.recurrence_month_week ?? null,
     ]);
 
     return mapRow(result.rows[0]);

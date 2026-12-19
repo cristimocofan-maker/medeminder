@@ -1612,3 +1612,41 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** aspectul nu a fost privit într-o sesiune reală (fără login în browser);
   intervalele din picker se opresc la azi + 365 zile (19.12.2027), deci 25–26.12.2027 nu sunt
   vizibile în picker (sunt însă corecte în calculul de mai sus).
+
+### 77. Fix: salvare program medic → „invalid input syntax for type bigint: 2026-12-21” (`MED-SCHED-REC-002`)
+
+- **Simptom (raportat de utilizator, 19.12.2026):** „Nu am putut salva programul doctorului /
+  `invalid input syntax for type bigint: "2026-12-21"`”.
+- **Cauza:** `backend/src/modules/doctor-schedules/doctor-schedules.repository.ts`,
+  `upsertByDoctorIdAndWeekday` — parametrii erau trimisi în ordinea
+  `[clinicId, doctorId, recurrence_weeks, recurrence_anchor_date, recurrence_month_week, weekday,
+  location_id, start_time, end_time, duration, is_active]`, dar `upsertQuery` îi așteaptă în ordinea
+  `$1 clinic_id, $2 doctor_id, $3 weekday, $4 location_id, $5 start_time, $6 end_time,
+  $7 appointment_duration_minutes, $8 is_active, $9 recurrence_weeks, $10 recurrence_anchor_date,
+  $11 recurrence_month_week`. Astfel `recurrence_anchor_date` („2026-12-21”) ajungea în
+  `location_id` (`bigint`). Bug introdus în 4bbc54d (MED-SCHED-REC-001); până acum salvarea nu fusese
+  testată pe producție (doar validările 400).
+- **Fix:** parametrii sunt trimiși în ordinea cerută de query (recurența la pozițiile 9–11).
+  Test de regresie nou:
+  `backend/tests/doctor-schedules/doctor-schedules.repository.unit.test.ts` (verifică exact vectorul
+  de parametri pentru „din 2 în 2 săptămâni” cu anchor „2026-12-21” și pentru programul săptămânal).
+- **Fișiere:** `backend/src/modules/doctor-schedules/doctor-schedules.repository.ts`,
+  `backend/tests/doctor-schedules/doctor-schedules.repository.unit.test.ts` (nou), `docs/SCHIMBARI.md`.
+- **Backup / deploy:** backend anterior: `/root/backups/backend-dist-20261219-093428`; restart
+  `medreminder-app` + `medreminder-sms-worker` → `active / active`.
+- **Verificare (comandă → output):**
+  - `jest --config tmp/jest.unit.config.js --runInBand` → `Test Suites: 3 passed, Tests: 29 passed`.
+  - `tsc -p tsconfig.json` (backend) → fără erori; în `dist/.../doctor-schedules.repository.js`:
+    parametrii în ordinea `clinicId, doctorId, weekday, requestDto.location_id, start_time, end_time,
+    appointment_duration_minutes, is_active, recurrence_weeks ?? 1, recurrence_anchor_date ?? null,
+    recurrence_month_week ?? null`.
+  - pe producție: `GET /doctor-schedules/5` → 200, 7 rânduri (luni loc 36, mar/mie/joi/vineri loc 2,
+    sâmbătă loc 5 + loc 6); **`PUT /doctor-schedules/5/1` cu exact valorile existente** (loc 36,
+    17:00–20:00, dur 5, is_active true, weeks 1, anchor null) → **200**, `doctor_schedule_id: 609`;
+    re-citire: toate valorile identice (s-a modificat doar `updated_at`: `2026-12-19 11:34:54`).
+- **Rând atins:** `doctor_schedules.doctor_schedule_id = 609` — doar `updated_at` (no-op; nicio
+  valoare de business schimbată); nu s-a activat nicio recurență și nu s-a șters nimic.
+- **Neacoperit / de făcut de clinică:** recurența reală a dr. Dudu (ex. luni „din 2 în 2 săptămâni”
+  cu data de start 21.12.2026 la loc. 36 / Tr. Severin) nu a fost setată de mine — se salvează din
+  `/doctori/5/program`; rămân și cele două suprapuneri existente (luni Poiana Mare/Drobeta,
+  sâmbătă Alexandria/Roșiori) care vor da `409 SCHEDULE_CONFLICT` până se alege altă recurență.

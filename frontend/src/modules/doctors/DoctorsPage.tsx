@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeft, ArrowRight, Plus, RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { listDoctors } from "./doctors.api";
 
@@ -20,18 +20,10 @@ const parsePage = (value: string | null): number => {
   return parsedValue;
 };
 
-const formatDate = (value: string): string => {
-  return new Intl.DateTimeFormat("ro-RO", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-};
-
 export const DoctorsPage = (): JSX.Element | null => {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedSpecializationId, setSelectedSpecializationId] = useState<number | null>(null);
   const page = parsePage(searchParams.get("page"));
   const successMessage = (location.state as { successMessage?: string } | null)?.successMessage;
 
@@ -55,43 +47,11 @@ export const DoctorsPage = (): JSX.Element | null => {
     }
   }, [location.pathname, location.search, navigate, successMessage]);
 
-  const totalPages = doctorsQuery.data === undefined ? 1 : Math.max(1, Math.ceil(doctorsQuery.data.total_count / doctorsQuery.data.page_size));
+  const totalPages =
+    doctorsQuery.data === undefined
+      ? 1
+      : Math.max(1, Math.ceil(doctorsQuery.data.total_count / doctorsQuery.data.page_size));
   const doctorsItems = doctorsQuery.data?.items ?? [];
-
-  const specializationOptions = useMemo(() => {
-    const specializationMap = new Map<number, string>();
-
-    doctorsItems.forEach((doctor) => {
-      if (!specializationMap.has(doctor.specialization_id)) {
-        specializationMap.set(doctor.specialization_id, doctor.specialization_display_name);
-      }
-    });
-
-    return Array.from(specializationMap.entries())
-      .map(([specialization_id, specialization_display_name]) => ({
-        specialization_id,
-        specialization_display_name,
-      }))
-      .sort((leftOption, rightOption) =>
-        leftOption.specialization_display_name.localeCompare(rightOption.specialization_display_name, "ro", {
-          sensitivity: "base",
-        }),
-      );
-  }, [doctorsItems]);
-
-  useEffect(() => {
-    if (selectedSpecializationId === null) {
-      return;
-    }
-
-    const specializationStillExists = specializationOptions.some(
-      (specialization) => specialization.specialization_id === selectedSpecializationId,
-    );
-
-    if (!specializationStillExists) {
-      setSelectedSpecializationId(null);
-    }
-  }, [selectedSpecializationId, specializationOptions]);
 
   const handlePageChange = (nextPage: number): void => {
     setSearchParams({ page: String(nextPage) });
@@ -101,8 +61,7 @@ export const DoctorsPage = (): JSX.Element | null => {
     return (
       <section className="panel p-6 md:p-8">
         <span className="badge-soft">Doctori</span>
-        <h2 className="mt-4">Încărcăm lista reală de doctori</h2>
-        <p className="mt-3">Preluăm datele direct din endpointul real `/doctors`.</p>
+        <h2 className="mt-4">Încărcăm lista de medici</h2>
       </section>
     );
   }
@@ -114,8 +73,8 @@ export const DoctorsPage = (): JSX.Element | null => {
           <AlertCircle className="mt-0.5 h-5 w-5" />
           <div>
             <span className="badge-soft">Doctori</span>
-            <h2 className="mt-4">Nu am putut încărca lista de doctori</h2>
-            <p className="mt-3">Verifică conexiunea cu backend-ul și încearcă din nou.</p>
+            <h2 className="mt-4">Nu am putut încărca lista de medici</h2>
+            <p className="mt-3">Verifică conexiunea la internet și încearcă din nou.</p>
           </div>
         </div>
 
@@ -126,7 +85,7 @@ export const DoctorsPage = (): JSX.Element | null => {
           </button>
           <Link className="button-secondary gap-2" to="/doctori/nou">
             <Plus className="h-5 w-5" />
-            Adaugă doctor
+            Adaugă medic
           </Link>
         </div>
       </section>
@@ -143,116 +102,92 @@ export const DoctorsPage = (): JSX.Element | null => {
     return (
       <section className="panel p-6 md:p-8">
         <span className="badge-soft">Doctori</span>
-        <h2 className="mt-4">Nu există încă doctori în clinică</h2>
-        <p className="mt-3">Când baza de date nu conține doctori, afișăm acest empty state clar și următorul pas util.</p>
+        <h2 className="mt-4">Nu există încă medici în clinică</h2>
+        <p className="mt-3">Adaugă primul medic pentru a putea seta programul și a primi programări.</p>
         <Link className="button-primary mt-6 inline-flex gap-2" to="/doctori/nou">
           <Plus className="h-5 w-5" />
-          Adaugă primul doctor
+          Adaugă primul medic
         </Link>
       </section>
     );
   }
 
-  const filteredItems = doctorsData.items.filter((doctor) => {
-    if (selectedSpecializationId === null) {
-      return true;
-    }
-
-    return doctor.specialization_id === selectedSpecializationId;
-  });
-
   return (
     <section className="space-y-4">
       {successMessage !== undefined ? (
         <div className="rounded-3xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-success">
-          <p className="font-semibold">{successMessage}</p>
+          <p className="font-medium">{successMessage}</p>
         </div>
       ) : null}
 
       <div className="panel overflow-hidden">
-        <div className="border-b border-slate-100 px-6 py-4 md:px-8">
-          <div className="flex flex-col gap-3">
-            <p className="text-sm font-semibold text-slate-500">Specializare</p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${selectedSpecializationId === null ? "border-primary bg-primary text-white shadow-panel" : "border-slate-200 bg-white text-slate-700 hover:border-primary/30 hover:text-primary"}`}
-                onClick={() => setSelectedSpecializationId(null)}
-                type="button"
-              >
-                Toate
-              </button>
-              {specializationOptions.map((specialization) => (
-                <button
-                  className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${selectedSpecializationId === specialization.specialization_id ? "border-primary bg-primary text-white shadow-panel" : "border-slate-200 bg-white text-slate-700 hover:border-primary/30 hover:text-primary"}`}
-                  key={specialization.specialization_id}
-                  onClick={() => setSelectedSpecializationId(specialization.specialization_id)}
-                  type="button"
-                >
-                  {specialization.specialization_display_name}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {filteredItems.length === 0 ? (
-          <div className="px-6 py-8 md:px-8">
-            <h3 className="text-lg font-semibold text-ink">Nu există medici pentru specializarea selectată</h3>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full border-collapse">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">ID</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">Doctor</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">Specializare</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">Status</th>
-                <th className="px-4 py-4 text-left text-sm font-semibold text-slate-500">Actualizat</th>
-                <th className="px-4 py-4 text-right text-sm font-semibold text-slate-500">Acțiune</th>
+        {/* MED-UX-116: fără coloana / filtrul de specializare; rânduri compacte care intră în ecranul telefonului. */}
+        <table className="w-full table-fixed border-collapse">
+          <thead className="bg-slate-50">
+            <tr>
+              <th className="hidden px-4 py-3 text-left text-sm font-medium text-slate-500 lg:table-cell lg:w-20 lg:py-4">
+                ID
+              </th>
+              <th className="px-3 py-2 text-left text-sm font-medium text-slate-500 lg:px-4 lg:py-4">Doctor</th>
+              <th className="w-[190px] px-3 py-2 text-right text-sm font-medium text-slate-500 lg:w-[220px] lg:px-4 lg:py-4">
+                Acțiune
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {doctorsItems.map((doctor) => (
+              <tr className="border-t border-slate-100" key={doctor.doctor_id}>
+                <td className="hidden px-4 py-4 text-sm font-medium text-ink lg:table-cell">
+                  {doctor.doctor_id}
+                </td>
+                <td className="truncate px-3 py-2 text-sm text-ink lg:px-4 lg:py-4">
+                  {doctor.doctor_display_name}
+                </td>
+                <td className="px-3 py-2 text-right lg:px-4 lg:py-4">
+                  <div className="flex justify-end gap-1.5">
+                    <Link
+                      className="button-secondary inline-flex min-h-10 whitespace-nowrap px-2.5 py-1.5 text-sm"
+                      to={`/doctori/${doctor.doctor_id}/program`}
+                    >
+                      Program
+                    </Link>
+                    <Link
+                      className="button-secondary inline-flex min-h-10 whitespace-nowrap px-2.5 py-1.5 text-sm"
+                      to={`/doctori/${doctor.doctor_id}`}
+                    >
+                      Editează
+                    </Link>
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {filteredItems.map((doctor) => (
-                <tr className="border-t border-slate-100" key={doctor.doctor_id}>
-                  <td className="px-4 py-4 text-sm font-semibold text-ink">{doctor.doctor_id}</td>
-                  <td className="px-4 py-4 text-sm text-ink">{doctor.doctor_display_name}</td>
-                  <td className="px-4 py-4 text-sm text-slate-600">{doctor.specialization_display_name}</td>
-                  <td className="px-4 py-4 text-sm">
-                    <span className={`rounded-full px-3 py-1 font-medium ${doctor.is_active ? "bg-emerald-50 text-success" : "bg-slate-100 text-slate-600"}`}>
-                      {doctor.is_active ? "Activ" : "Inactiv"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-4 text-sm text-slate-600">{formatDate(doctor.updated_at)}</td>
-                  <td className="px-4 py-4 text-right">
-                    <div className="flex justify-end gap-2">
-                      <Link className="button-secondary inline-flex min-h-10 px-4 py-2 text-sm" to={`/doctori/${doctor.doctor_id}/program`}>
-                        Program
-                      </Link>
-                      <Link className="button-secondary inline-flex min-h-10 px-4 py-2 text-sm" to={`/doctori/${doctor.doctor_id}`}>
-                        Editează
-                      </Link>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            </table>
-          </div>
-        )}
+            ))}
+          </tbody>
+        </table>
 
-        <div className="flex flex-col gap-4 border-t border-slate-100 px-6 py-4 md:flex-row md:items-center md:justify-between">
-          <p className="text-sm text-slate-500">Pagina curentă {doctorsData.page} din {totalPages}. Total doctori: {doctorsData.total_count}.</p>
+        <div className="flex flex-col gap-3 border-t border-slate-100 px-3 py-3 md:flex-row md:items-center md:justify-between md:px-6 md:py-4">
+          <p className="text-sm text-slate-500">
+            Pagina {doctorsData.page} din {totalPages} · {doctorsData.total_count} doctori
+          </p>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <button className="button-secondary gap-2" disabled={page <= 1} onClick={() => handlePageChange(page - 1)} type="button">
-              <ArrowLeft className="h-5 w-5" />
-              Pagina anterioară
+          <div className="flex gap-2">
+            <button
+              className="button-secondary min-h-10 flex-1 gap-1.5 px-3 py-1.5 text-sm sm:flex-none"
+              disabled={page <= 1}
+              onClick={() => handlePageChange(page - 1)}
+              type="button"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Anterioară
             </button>
 
-            <button className="button-primary gap-2" disabled={page >= totalPages} onClick={() => handlePageChange(page + 1)} type="button">
-              Pagina următoare
-              <ArrowRight className="h-5 w-5" />
+            <button
+              className="button-primary min-h-10 flex-1 gap-1.5 px-3 py-1.5 text-sm sm:flex-none"
+              disabled={page >= totalPages}
+              onClick={() => handlePageChange(page + 1)}
+              type="button"
+            >
+              Următoare
+              <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>

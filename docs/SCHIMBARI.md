@@ -2069,3 +2069,35 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** `env(safe-area-inset-top)` nu se poate măsura în browserul de test (desktop, env=0);
   pe telefonul cu notch spațiul de sus rămâne `0.625rem + safe-area`.
 
+
+
+### 88. Pagina `/doctori`: fără specializare, rânduri compacte care încap în ecranul telefonului (`MED-UX-116`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „hai sa optimizam si aceasta pagina
+  https://med.agentok.ro/doctori elimina specializarea si compacteaza randurile sa se incadreze in
+  ecran”.
+- **Ce s-a schimbat (`DoctorsPage.tsx`):**
+  - scos blocul de filtrare „Specializare” (chips „Toate” + specializările) și starea aferentă
+    (`selectedSpecializationId`, `specializationOptions`, efectul de validare, `useMemo`);
+  - scos coloana „Specializare” din tabel și mesajul „Nu există medici pentru specializarea selectată”;
+  - tabelul nu mai stă în `overflow-x-auto` (regula globală `.overflow-x-auto table { min-width: 720px }`
+    forța 720px → scroll orizontal pe telefon), ci `w-full table-fixed`: pe telefon coloanele sunt
+    „Doctor” (flexibilă, trunchiată cu `truncate`) + „Acțiune” 190px; coloana „ID” e ascunsă sub 1024px
+    (`hidden lg:table-cell`) și rămâne pe desktop (80px / auto / 220px);
+  - rânduri compacte: celulele `px-3 py-2` pe telefon, butoanele „Program” / „Editează”
+    `min-h-10 px-2.5 py-1.5 text-sm`; înălțimea rândului 57px (era 73px);
+  - footer paginare compact: „Pagina 1 din 1 · 5 doctori” + „Anterioară” / „Următoare” (`min-h-10`);
+  - texte fără jargon: „Încărcăm lista de medici” (scos `/doctors`), „Verifică conexiunea la internet și
+    încearcă din nou.”, empty state „Nu există încă medici în clinică” + „Adaugă primul medic pentru a
+    putea seta programul și a primi programări.”.
+- **Fișiere:** `frontend/src/modules/doctors/DoctorsPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** local `tmp/src-backup-med-ux-116-20261219-134707.tar.gz`; frontend anterior pe server
+  `dist-next-20261219-114345`; `dist` → `dist-next-20261219-114800`.
+- **Verificare (comandă → output):** `tsc --noEmit` → exit 0; `npm run build` → `built in 5.83s`;
+  public `index-91GkAsPC.js` (200), `DoctorsPage-Y-8-JyRp.js` (200) — „Specializare” 0, `table-fixed` 1,
+  `w-[190px]` 1, „Anterioară” 1; serviciu `medreminder-app` `active`. Mobil pe prod (sesiune mockuită,
+  iframe 390×844, 5 doctori): tabel 373px (era 720px), `scrollWidth 390 = clientWidth 390` (fără scroll
+  orizontal); coloane „Doctor” 183px + „Acțiune” 190px; coloana ID `display: none`; rând 57px (era 73px);
+  textul „Proctologie” nu mai apare în pagină; antet tabel „ID · Doctor · Acțiune”. La 1280px: 80px /
+  662px / 220px, ID vizibil.
+

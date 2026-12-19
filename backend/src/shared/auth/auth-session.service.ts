@@ -7,14 +7,14 @@ export class AuthSessionService {
     private readonly expiresInSeconds: number,
   ) {}
 
-  sign(authContext: AuthContext): string {
+  sign(authContext: AuthContext, expiresInSeconds: number = this.expiresInSeconds): string {
     const payload: AuthTokenPayload = {
       ...authContext,
       sub: String(authContext.user_id),
     };
 
     return jwt.sign(payload, this.sessionSecret, {
-      expiresIn: this.expiresInSeconds,
+      expiresIn: expiresInSeconds,
     });
   }
 

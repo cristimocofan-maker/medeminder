@@ -15,6 +15,8 @@ import { AuthRepository } from "../repositories/auth.repository";
 import { ClinicsRepository } from "../../clinics/repositories/clinics.repository";
 
 export class AuthService {
+  /** MED-SAAS-011: platforma rămane conectată pîna la deconectare (30 de zile). */
+  private static readonly SUPERADMIN_SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
   constructor(
     private readonly authRepository: AuthRepository,
     private readonly clinicsRepository: ClinicsRepository,
@@ -53,7 +55,13 @@ export class AuthService {
       doctor_id: user.doctor_id ?? null,
     };
 
-    const accessToken = this.authSessionService.sign(authContext);
+    // MED-SAAS-011: o data autentificat in platforma, superadminul ramane conectat pina la
+    // deconectare — tokenul lui nu expira in obisnuitul 1h al conturilor de clinica.
+    const expiresInSeconds =
+      user.is_super_admin === true
+        ? AuthService.SUPERADMIN_SESSION_EXPIRES_IN_SECONDS
+        : this.authSessionExpiresInSeconds;
+    const accessToken = this.authSessionService.sign(authContext, expiresInSeconds);
 
     const clinic = await this.clinicsRepository.getByClinicId(user.clinic_id);
 
@@ -61,7 +69,7 @@ export class AuthService {
       throw new InvalidCredentialsException();
     }
 
-    return this.authMapper.toAuthLoginResponseDto(accessToken, this.authSessionExpiresInSeconds, user, clinic);
+    return this.authMapper.toAuthLoginResponseDto(accessToken, expiresInSeconds, user, clinic);
   }
 
   async authLogout(_authContext: AuthContext): Promise<AuthLogoutResponseDto> {

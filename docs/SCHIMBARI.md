@@ -3561,3 +3561,31 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   „Următoarea programare” (cu data/ora următoarei programări) și cardurile de locații filtrează
   lista.
 
+
+### 133. Platforma: sesiunea superadminului rămîne activă pînă la deconectare (`MED-SAAS-011`)
+
+- **Cererea utilizatorului (19.12.2026):** „odată autentificat în platformă, păstrează-i conexiunea
+  activă pînă la deconectare”.
+- **Constatare:** în producție `AUTH_SESSION_EXPIRES_IN_SECONDS` nu e setat, iar implicitul din
+  `env.config.ts` este **3600 s (1 oră)** cînd `NODE_ENV=production` — de aici deconectarea din
+  platformă după o oră.
+- **Ce s-a schimbat — backend:**
+  - `shared/auth/auth-session.service.ts`: `sign(authContext, expiresInSeconds?)` acceptă durata
+    sesiunii;
+  - `auth/services/auth.service.ts`: la login, dacă `user.is_super_admin === true` → token semnat
+    cu **30 de zile** (`SUPERADMIN_SESSION_EXPIRES_IN_SECONDS = 60*60*24*30`), iar
+    `expires_in_seconds` din răspuns raportează aceeași valoare; conturile de clinică rămîn pe
+    valoarea existentă (1 h în producție). Frontendul nu are timer de deconectare (doar tratează
+    401), deci nu e nevoie de altă schimbare.
+- **Fișiere:** `backend/src/shared/auth/auth-session.service.ts`,
+  `backend/src/modules/auth/services/auth.service.ts`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-saas-011.tar.gz` (`tmp/auth.service.pre-011.ts` din git HEAD
+  `6ca570b`); deploy-ul de backend face backup automat în `/root/backups/backend-dist-*`.
+- **Verificare (comandă → output):** `BE TSC OK`, `BE BUILD OK`; deploy `backend -> TS=20261219-161536`;
+  `systemctl is-active medreminder-app` → `active`; `grep -c SUPERADMIN_SESSION_EXPIRES_IN_SECONDS
+  .../dist/modules/auth/services/auth.service.js` → `2`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat:
+  login în `/platforma` cu contul de superadmin → `expires_in_seconds` în răspuns = `2592000`, iar
+  sesiunea ține și după >1 h fără să ceară parola din nou; la „Deconectare” tokenul se șterge din
+  browser (ca înainte).
+

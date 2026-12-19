@@ -1283,3 +1283,77 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
     secțiunea `# LISTA DE ORE`).
 - **Neacoperit:** paza `409 SLOT_NOT_OFFERED` nu a fost testata cu un hold real (ar fi scris date in
   productie — `voice_requests` / `appointment_holds`); verificata doar prin build + citirea codului.
+
+### 70. Conexiuni API pe LOCATIE (`MED-INTEG-005`) — MedSoft doar unde e configurat (Craiova)
+- **Ce / de ce:** sesizarea utilizatorului din 19.12.2026 („cred ca s-a intamplat ceva cu programul
+  medicilor, ca desi ex dr dudu avea program pe fiecare locatie, acum nu mai are”) + decizia:
+  „in programari trebuie aplicat calendarul din aplicatie, si sincronizarea cu medsoft care este
+  doar pentru craiova” si „ar trebui ca fiecare locatie sa aiba datele de conectare api (in
+  administrare nu trebuie sa vada clientul) si cand vom sti ce soft folosesc celelalte locatii sa
+  le conectam”.
+- **Cauza gasita (read-only):**
+  1. `doctor_schedules` era intact: dr. Cătălin Dudu (doctor_id 5) are 8 programe pe 7 locatii
+     (21.12 Drobeta 17-20 + Poiana Mare 19:30-23; 22.12 Craiova 18:40-22; 23.12 Slatina; 24.12
+     Târgu Jiu; 26.12 Alexandria + Roșiori) — ultima modificare 22.11.2026;
+  2. `AppointmentAvailabilityService.medsoftBusyIntervals` apela `medsoftBusyService.freeIntervals`
+     O SINGURA DATA pe zi si aplica „ocupat = fereastra - libere MedSoft” pe TOATE ferestrele
+     (toate locatiile). MedSoft intoarce `doctorSchedule` cu `location_id` (punctul lor de lucru:
+     1=Craiova, 2=Poiana Mare; `last_test_message`: „Conexiune OK. 2 punct(e) de lucru: Craiova (#1),
+     Poiana Mare (#2)”) si, in zilele fara program MedSoft (21.12, 23.12, 26.12), lista libera era
+     goala → toata fereastra devenea „ocupata” → 0 intervale pe locatiile respective;
+  3. `clinic_api_integrations` avea O conexiune pe clinica (clinic 2, medsoft, client_path `ktlmed`),
+     nu pe locatie — nu se putea spune „MedSoft doar la Craiova”.
+- **Ce am schimbat:**
+  - **BD (migrare `backend/sql/20261219_api_integrations_per_location.sql` + `_down.sql`):**
+    `clinic_api_integrations.location_id` (NOT NULL, FK `clinic_locations` ON DELETE CASCADE),
+    unic pe `(clinic_id, location_id, provider)`, index pe `location_id`; backfill: singurul rand
+    existent (clinic 2, medsoft) → locatia cu orasul Craiova = `location_id 2` „Proctohelp”;
+    migrarea se opreste daca rămâne vreun rand fara locatie (nu se ghiceste).
+  - **Backend superadmin:** queries/repository/service/controller/rute per locatie
+    (`/superadmin/clinics/:clinicId/locations/:locationId/integrations[/:provider[/test|/preview]]`),
+    plus `GET /superadmin/clinics/:clinicId/locations` (selectorul de locatii); validare ca locatia
+    apartine clinicii (`404 LOCATION_NOT_FOUND`); rutele rămân sub `authMiddleware` +
+    `superAdminMiddleware` (clientul nu vede datele de conectare).
+  - **MedSoft per locatie:** `MedsoftBusyService.freeIntervals(clinicId, medsoftDoctorId, date,
+    locationId)` caută conexiunea locatiei (cache pe `clinic:location:medsoftDoctor:data`);
+    `AppointmentAvailabilityService.medsoftBusyIntervals` aplica MedSoft DOAR ferestrelor cu
+    `location_id` care are integrare MedSoft activa; o locatie fara integrare rămâne pe calendarul
+    din aplicatie (programari + holds + Google Calendar). `MedsoftBusyQueryService` (blocurile
+    „Ocupat (MedSoft)” din agenda) la fel: fiecare fereastra isi ia liberele locatiei ei.
+  - **Frontend superadmin:** cardul „Conectare API” are selector de locatie si toate apelurile pe
+    locatia aleasa; nota „Datele de conectare se vad doar in platforma (superadmin). Clientul nu le
+    vede.”
+- **Backup-uri:** baza: `/root/backups/medreminder-20261219-075049-pre-integ-locatii.dump`;
+  dist backend vechi: `/root/backups/backend-dist-20261219-075503/`; frontend vechi rămâne pe disc
+  (`frontend/dist-next-20261218-172539`), symlink `dist -> dist-next-20261219-075503`.
+- **Fisiere:** `backend/sql/20261219_api_integrations_per_location.sql`, `..._down.sql`,
+  `backend/src/modules/superadmin/constants/superadmin.constants.ts`,
+  `.../repositories/clinic-integrations.queries.ts`, `.../repositories/clinic-integrations.repository.ts`,
+  `.../services/clinic-integrations.service.ts`, `.../controllers/clinic-integrations.controller.ts`,
+  `.../superadmin.routes.ts`, `.../types/clinic-integrations.types.ts`,
+  `backend/src/modules/superadmin/services/medsoft-busy.service.ts`,
+  `backend/src/modules/appointment-availability/services/appointment-availability.service.ts`,
+  `backend/src/modules/medsoft-busy/medsoft-busy.service.ts`,
+  `frontend/src/modules/superadmin/superadmin.api.ts`, `clinic-integrations.types.ts`,
+  `ClinicIntegrationsCard.tsx`, `docs/SCHIMBARI.md`.
+- **Verificare (comanda → output):**
+  - migrare: `UPDATE 1`; `select ... from clinic_api_integrations` → `4 | 2 | 2 | medsoft | t | ktlmed`;
+    constrângeri: `UNIQUE (clinic_id, location_id, provider)` + `FOREIGN KEY (location_id)`.
+  - `tsc --noEmit` backend → `exit=0`; `npm run build` frontend → `built in 16.90s`.
+  - deploy: `systemctl is-active medreminder-app medreminder-sms-worker` → active/active;
+    `https://med.agentok.ro/` → 200 cu `assets/index-tAUoCtiK.js` (si pe disc si public).
+  - `GET /voice/booking/availability?doctor_id=5&date=` (cheie tenant `proctohelp`, read-only):
+    21.12 → 5 intervale `17:00..17:20` loc. 36 (Drobeta); 22.12 → 5 intervale `20:35..20:55` loc. 2
+    (Craiova — MedSoft se aplica: liber 18:35-20:00 UTC = 20:35-22:00 RO); 23.12 → 5 intervale
+    `17:00..17:20` loc. 4 (Slatina); 26.12 → 5 intervale `10:00..10:20` loc. 5 (Alexandria);
+    toate `calendar_status: ok`, `has_more_slots: true`.
+  - serviciu integrari (Node, read-only): `locatii clinic 2: 2=Proctohelp (Craiova) | 35=Poiana
+    Mare | 3=Medical One | 4=Policlinica Lisimed | 5=Smart Medical Clinic (Alexandria) | 6=Smart
+    Medical Clinic Roșiori | 36=Policlinica Elixir`; loc. 2 → `configured=true active=true
+    path=ktlmed key=••••75b5`; loc. 3 si 35 → `configured=false`; loc. `999999` →
+    `Locatia nu apartine clinicii selectate.`; `app.use("/superadmin", ... authMiddleware,
+    superAdminMiddleware)` → ecranul e doar al platformei.
+- **Limita cunoscuta / de urmat:** legatura medicului cu softul extern rămâne o singura coloana
+  (`doctors.medsoft_doctor_id`); cand o a doua locatie foloseste un alt soft sau alt MedSoft, va
+  trebui o mapare medic <-> id extern PE LOCATIE (tabela noua). Deocamdata doar Craiova are
+  integrare, restul locatiilor merg pe calendarul din aplicatie.

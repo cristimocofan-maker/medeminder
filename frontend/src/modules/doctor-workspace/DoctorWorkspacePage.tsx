@@ -88,14 +88,14 @@ const StatTile = ({
 }): JSX.Element => (
   <button
     aria-pressed={active}
-    className={`rounded-[16px] border bg-white p-2 text-left transition ${
+    className={`min-w-0 overflow-hidden rounded-[16px] border bg-white p-1.5 text-left transition sm:p-2 ${
       active ? "border-vteal-500 ring-2 ring-vteal-500/30" : "border-cloud/70 hover:border-vteal-300"
     } `}
     onClick={onClick}
     type="button"
   >
     <p className={`text-[18px] font-medium leading-none tracking-[-0.03em] ${tone}`}>{value}</p>
-    <p className="mt-1 text-[14px] font-normal uppercase leading-[1.15] tracking-[0.04em] text-gunmetal/55">{label}</p>
+    <p className="mt-1 break-words text-[11px] font-normal uppercase leading-[1.1] tracking-[0.02em] text-gunmetal/55">{label}</p>
   </button>
 );
 
@@ -662,7 +662,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
             </button>
           ))}
           <button
-            className="rounded-[14px] border border-white/25 bg-white/15 px-2.5 py-1.5 text-left text-white transition active:bg-white/25 disabled:opacity-60"
+            className="col-span-2 rounded-[14px] border border-white/25 bg-white/15 px-2.5 py-1.5 text-left text-white transition active:bg-white/25 disabled:opacity-60 sm:col-span-1"
             data-testid="doctor-workspace-card-urmatoarea"
             disabled={urmatoarea === null}
             onClick={() => {
@@ -771,8 +771,8 @@ export const DoctorWorkspacePage = (): JSX.Element => {
         />
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2 px-4 lg:px-6">
-        <h2 className="whitespace-nowrap text-[16px] font-medium tracking-[-0.015em] text-ink">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 lg:px-6">
+        <h2 className="min-w-0 text-[16px] font-medium leading-tight tracking-[-0.015em] text-ink">
           {tab === "asteapta"
             ? "Așteaptă sosirea"
             : tab === "laCabinet"
@@ -838,7 +838,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
         )}
       </div>
 
-      <p className="mt-3 px-5 text-[14px] leading-snug text-subdued">
+      <p className="mt-3 px-4 text-[14px] leading-snug text-subdued lg:px-6">
         Ordinea este ora programării, ca rândurile să nu se schimbe când recepția preia pacienți. Lista se
         reîmprospătează automat la 30 de secunde.
       </p>

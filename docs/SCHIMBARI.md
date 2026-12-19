@@ -3589,3 +3589,25 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   sesiunea ține și după >1 h fără să ceară parola din nou; la „Deconectare” tokenul se șterge din
   browser (ca înainte).
 
+
+### 134. Zona medicului: încadrare corectă pe ecranul mobil (`MED-UX-066`)
+
+- **Cererea utilizatorului (19.12.2026):** „pagina de zona medicului nu se încadrează perfect în
+  ecranul mobil, probleme de responsivitate”.
+- **Ce s-a schimbat (`frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`):**
+  - casetele de flux (`StatTile`) nu mai ies din ecran: `min-w-0 overflow-hidden`, padding
+    `p-1.5 sm:p-2`, eticheta `break-words text-[11px] leading-[1.1] tracking-[0.02em]` (era 14px
+    uppercase cu tracking mare — „AȘTEAPTĂ”/„LA CABINET” depășeau cele 4 coloane pe 320–360px);
+  - rîndul de titlu al listei: `flex-wrap` și titlul fără `whitespace-nowrap` („Consultații
+    finalizate” + „Vezi toți (N)” depășeau pe ecrane mici);
+  - cardul „Următoarea programare” ocupă toată lățimea pe mobil (`col-span-2`, revine la 1 coloană
+    de la `sm`), ca textul cu data + pacientul să nu fie înghesuit în 2 coloane;
+  - nota de sub listă aliniată la același `px-4 lg:px-6` ca restul paginii.
+- **Backup:** `tmp/backup-med-ux-064.tar.gz` (fișierul dinainte de prima editare din această
+  serie); diff față de git HEAD `d2214a3`.
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.89s”; deploy `frontend/dist -> dist-next-20261219-161804` (`index-b0D8X_-d.js`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon (360px/320px): `/zona-medicului` nu are derulare orizontală — casetele de flux intră pe
+  ecran, titlul listei se rupe frumos, cardul „Următoarea programare” e pe toată lățimea.
+

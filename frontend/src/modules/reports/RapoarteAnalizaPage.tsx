@@ -121,8 +121,9 @@ const periodWindow = (period: Period): { from: Date; to: Date; label: string; pr
     };
   }
 
+  // MED-UX-072: „Luna aceasta” pornește de AZI — fără zile deja trecute în selecția implicită.
   return {
-    from: monthStart(today, 0),
+    from: today,
     to: monthStart(today, 1),
     label: monthLabel(today),
     previousLabel: monthLabel(monthStart(today, -1)),

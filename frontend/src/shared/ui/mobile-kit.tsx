@@ -205,7 +205,7 @@ export const Segmented = <TValue extends string>({
             active
               ? "bg-white font-medium text-vteal-900"
               : tone === "onDark"
-                ? "font-medium text-white/85"
+                ? "font-medium text-white"
                 : "font-medium text-gunmetal/70"
           }`}
           key={option.value}

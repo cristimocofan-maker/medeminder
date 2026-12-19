@@ -24,7 +24,7 @@ import { listAppointments } from "../appointments/appointments.api";
 import { listClinicLocations } from "../clinic-locations/clinic-locations.api";
 import { Avatar, CardList, FitText, GradientHeader, ListRow, OverlapCard, Pill } from "../../shared/ui/mobile-kit";
 // MED-TZ-003: ora României peste tot.
-import { roAddDays, roIsoWeekday, roStartOfDay, roTimeKey } from "../../shared/time/ro-time";
+import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay, roTimeKey } from "../../shared/time/ro-time";
 
 /**
  * MED-UI-010, ecranul 4 din mockup: profilul medicului cu taburile
@@ -126,24 +126,25 @@ export const DoctorProfilePage = (): JSX.Element => {
   const rangeWindow = useMemo(() => {
     const today = startOfDay(new Date());
 
+    // MED-UX-072: nicio fereastră implicită să nu pornească din zile deja trecute.
     if (range === "month") {
-      return {
-        from: new Date(today.getFullYear(), today.getMonth(), 1),
-        to: new Date(today.getFullYear(), today.getMonth() + 1, 1),
-      };
+      const [an, luna] = roDateKey(today).split("-").map(Number);
+      const lunaNoua = luna === 12 ? `${an + 1}-01-01` : `${an}-${String(luna + 1).padStart(2, "0")}-01`;
+
+      return { from: today, to: roStartOfDay(lunaNoua) };
     }
 
     if (range === "year") {
-      return { from: new Date(today.getFullYear(), 0, 1), to: new Date(today.getFullYear() + 1, 0, 1) };
+      const an = Number(roDateKey(today).slice(0, 4));
+
+      return { from: today, to: roStartOfDay(`${an + 1}-01-01`) };
     }
 
     if (range === "30d") {
       return { from: today, to: addDays(today, 30) };
     }
 
-    const monday = startOfWeek(today);
-
-    return { from: monday, to: addDays(monday, 7) };
+    return { from: today, to: addDays(today, 7) };
   }, [range]);
 
   const fetchWindow = async (from: Date, to: Date) => {
@@ -300,7 +301,7 @@ export const DoctorProfilePage = (): JSX.Element => {
 
   const maxWeekdayLoad = Math.max(
     ...[1, 2, 3, 4, 5, 6, 0].map(
-      (weekday) => activeAppointments.filter((a) => new Date(a.start_date_time).getDay() === weekday).length,
+      (weekday) => activeAppointments.filter((a) => roIsoWeekday(a.start_date_time) % 7 === weekday).length,
     ),
     1,
   );
@@ -700,7 +701,7 @@ export const DoctorProfilePage = (): JSX.Element => {
             <div className="mt-3 flex items-end justify-between gap-1.5">
               {[1, 2, 3, 4, 5, 6, 0].map((weekday) => {
                 const load = activeAppointments.filter(
-                  (appointment) => new Date(appointment.start_date_time).getDay() === weekday,
+                  (appointment) => roIsoWeekday(appointment.start_date_time) % 7 === weekday,
                 ).length;
 
                 return (

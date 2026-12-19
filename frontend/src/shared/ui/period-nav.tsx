@@ -31,10 +31,17 @@ export const periodWindow = (mode: PeriodMode, ancora: Date): { from: Date; to: 
   if (mode === "luna") {
     const [an, luna] = roDateKey(ancora).split("-").map(Number);
     const lunaNoua = luna === 12 ? `${an + 1}-01-01` : `${an}-${String(luna + 1).padStart(2, "0")}-01`;
+    const inceput = roStartOfDay(`${an}-${String(luna).padStart(2, "0")}-01`);
+    const sfarsit = roStartOfDay(lunaNoua);
+    const azi = startOfDay(new Date());
+
+    // MED-UX-072: luna curentă pornește de AZI (fără selecție implicită pe zile deja trecute);
+    // lunile din trecut/viitor rămîn complete.
+    const from = inceput < azi && sfarsit > azi ? azi : inceput;
 
     return {
-      from: roStartOfDay(`${an}-${String(luna).padStart(2, "0")}-01`),
-      to: roStartOfDay(lunaNoua),
+      from,
+      to: sfarsit,
       label: new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", month: "2-digit", year: "numeric" }).format(ancora),
     };
   }
@@ -83,13 +90,18 @@ export const PeriodNav = ({
 }): JSX.Element => {
   const today = useMemo(() => startOfDay(new Date()), []);
 
-  /** Banda de zile (luni → duminica) din saptamana zilei de referinta. */
+  /**
+   * Banda de zile din săptămîna zilei de referință. MED-UX-072: dacă săptămîna conține ziua de azi,
+   * banda pornește de AZI — nu mai afișează zile deja trecute ca selecție implicită.
+   */
   const zileleSaptamanii = useMemo(() => {
     const zileDeLuni = roIsoWeekday(ancora) - 1;
     const luni = addDays(ancora, -zileDeLuni);
+    const duminica = addDays(luni, 6);
+    const inceput = today >= luni && today <= duminica ? today : luni;
 
-    return Array.from({ length: 7 }, (_, index) => addDays(luni, index));
-  }, [ancora]);
+    return Array.from({ length: 7 }, (_, index) => addDays(inceput, index));
+  }, [ancora, today]);
 
   const literaZilei = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "short" });
 
@@ -117,7 +129,7 @@ export const PeriodNav = ({
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-2 text-[14px] font-normal text-white/85">
+      <div className="mt-4 flex items-center justify-between gap-2 text-[14px] font-normal text-white">
         <span className="min-w-0 truncate capitalize">{label}</span>
         {trailing === undefined ? null : <span className="shrink-0">{trailing}</span>}
       </div>

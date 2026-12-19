@@ -59,7 +59,8 @@ export const roStartOfDay = (value: string | number | Date): Date => {
   const first = naive - roOffsetMs(naive);
   const second = naive - roOffsetMs(first);
 
-  return new Date(naive - second);
+  // `second` este chiar momentul UTC al miezului nopții românesc (nu se scade încă o dată!).
+  return new Date(second);
 };
 
 /**

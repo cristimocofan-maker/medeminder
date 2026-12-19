@@ -3853,3 +3853,60 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   este centrată sub selector; (3) „Locații” — se vede intervalul `19.12 – 25.12.2026`; (4) pe 22.12
   blocul MedSoft apare 15:00–18:35, nu 15:00–20:00.
 
+
+### 141. Reparat `roStartOfDay` (dădea 01.01.1970!) + selectoarele Zi/Săptămînă/Lună pornesc de azi peste tot + contrast pe antetul verde (`MED-TZ-004`, `MED-UX-072`)
+
+- **Reclamațiile utilizatorului (19.12.2026):**
+  1. „pe Locații am intervalul 01.01–01.01.1970 în loc să am selectorul de zi / săpt / lună începînd de
+     azi. mă iei la mișto?”; „probabil de asta am și 0 programări”;
+  2. „și oricum este de 2 ori, odată sub textul Locații și încă o dată sub numele clinicilor”;
+  3. „la admin proctohelp selecția pe săptămînă se face tot în urmă. Verifică toate zonele pe toate
+     conturile unde mai sînt selectoare de săptămînă / lună, să nu mai fie nicăieri selecție implicită
+     pe zile anterioare zilei”;
+  4. „modifică font gri închis pe fundal verde închis”.
+- **Cauza erorii 01.01.1970 (introdusă în #140):** `roStartOfDay` făcea două corecții de fus și apoi
+  **mai scădea încă o dată** offsetul: `new Date(naive - second)` în loc de `new Date(second)`. Rezultatul
+  era `1970-01-01T02:00Z` pentru orice zi → toate ferestrele trimise la API erau în 1970 (de aici
+  „0 programări” pe toate locațiile) și toate datele afișate erau 01.01.1970. Reparat:
+  `return new Date(second)`.
+  - Verificat pe bundle-ul publicat (`tmp/ro-time-deployed.mjs`, importat în Node):
+    `roStartOfDay(new Date())` → `2026-12-18T22:00:00.000Z` (19.12 00:00 RO); `roAddDays(..., 6)` →
+    `2026-12-24T22:00:00.000Z` (25.12); peste trecerea la ora de iarnă `roAddDays('2026-10-25', 1)` →
+    `2026-10-25T22:00:00.000Z` (26.10, nu 25.10); `roLocalInputToIso('2026-12-29T19:15')` →
+    `2026-12-29T17:15:00.000Z`.
+- **Locații (`MED-UX-071`):** s-a scos rîndul dublat cu intervalul; în antet a intrat `PeriodNav`
+  (Zi / Săptămînă / Lună, implicit „Săptămînă” pornind de azi), fereastra și eticheta vin din
+  `periodWindow`, iar filtrele/cardurile rămîn neschimbate.
+- **Selecții implicite fără zile trecute (`MED-UX-072`), peste tot:**
+  - `shared/ui/period-nav.tsx` — `periodWindow("luna")` pornește de AZI cînd luna conține ziua de azi
+    (lunile din trecut/viitor rămîn complete); banda de 7 zile pornește de azi cînd săptămîna conține
+    ziua de azi (înainte: luni–duminică cu zile trecute);
+  - `AcasaPage` — fereastra proprie (luni–duminică / 1..31) înlocuită cu `periodWindow` (săptămîna și
+    luna curentă pornesc de azi);
+  - `ProgramariMobilePage` — vederea „Lună” pornește de azi și banda arată zilele rămase din lună;
+  - `DoctorProfilePage` — „Săptămîna aceasta”, „Luna aceasta”, „Anul acesta” pornesc de azi;
+  - `DoctorWeekProgramPage` — săptămîna curentă (offset 0) pornește de azi; zilele își iau ziua
+    săptămînii din data reală (`roIsoWeekday`);
+  - `RapoarteAnalizaPage` — „Luna aceasta” pornește de azi (rămîn explicite: „Ultimele 7/30 zile”,
+    „Luna trecută”);
+  - `DoctorDaysOffPicker`, `FollowUpDateField`, `date-quick-picker`, `DoctorProfilePage` (încărcare pe
+    zile) — zilele săptămînii / numerele zilei nu mai vin din `getDay()/getDate()/getMonth()` (fusul
+    telefonului), ci din `roIsoWeekday` / `roDateKey`.
+- **Contrast pe antetul verde:** `Segmented` (Zi / Săptămînă / Lună) inactiv trece de la
+  `text-white/85` la `text-white`, iar rîndul perioadei din `PeriodNav` la `text-white` — fără text
+  gri pe fundal verde închis.
+- **Fișiere:** `frontend/src/shared/time/ro-time.ts`, `shared/ui/period-nav.tsx`,
+  `shared/ui/mobile-kit.tsx`, `shared/ui/date-quick-picker.tsx`, `app/AcasaPage.tsx`,
+  `modules/reception/ProgramariMobilePage.tsx`, `modules/reports/LocatiiPage.tsx`,
+  `modules/reports/RapoarteAnalizaPage.tsx`, `modules/team/DoctorProfilePage.tsx`,
+  `modules/team/DoctorWeekProgramPage.tsx`, `modules/doctor-schedules/DoctorDaysOffPicker.tsx`,
+  `modules/appointments/components/FollowUpDateField.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-tz-003.tar.gz` (starea dinainte de #141 e în git `1b89e71`).
+- **Verificare (comandă → output):** `tsc --noEmit` → `FE TSC exit=0`, `npm run build` →
+  „built in 5.54s”; deploy `frontend -> TS=20261219-170957`; testul bundle-ului publicat în Node
+  (vezi mai sus).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon/desktop: Locații are Zi / Săptămînă / Lună (implicit Săptămînă: 19.12 – 25.12.2026, fără
+  rînd dublat), același comportament pe Acasă / Finanțe / Programări / Zona medicului / profil medic /
+  program săptămînal.
+

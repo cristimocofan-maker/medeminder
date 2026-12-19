@@ -5,7 +5,7 @@ import { useToast } from "../../shared/ui/toast-provider";
 import { addDoctorDayOff, deleteDoctorDayOff, getDoctorDaysOff } from "./doctor-days-off.api";
 import { buildNonWorkingCalendar, getNonWorkingDays } from "./non-working-days.api";
 // MED-TZ-003: ora României peste tot.
-import { roAddDays, roDateKey, roStartOfDay } from "../../shared/time/ro-time";
+import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay } from "../../shared/time/ro-time";
 
 /**
  * MED-SCHED-OFF-002: selector de zile libere / concediu cu bifare multiplă.
@@ -59,13 +59,14 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
     () =>
       Array.from({ length: dayCount }, (_, offset) => {
         const date = addDays(periodStart, offset);
+        const cheie = toIsoDate(date);
 
         return {
-          dateValue: toIsoDate(date),
+          dateValue: cheie,
           date,
-          weekdayLabel: WEEKDAY_SHORT[date.getDay()],
-          dayNumber: String(date.getDate()).padStart(2, "0"),
-          monthLabel: MONTH_SHORT[date.getMonth()],
+          weekdayLabel: WEEKDAY_SHORT[roIsoWeekday(date) % 7],
+          dayNumber: cheie.slice(8, 10),
+          monthLabel: MONTH_SHORT[Number(cheie.slice(5, 7)) - 1],
         };
       }),
     [periodStart, dayCount],
@@ -204,7 +205,7 @@ export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX
           const isSelected = selected.has(day.dateValue);
           const isSaved = savedDays.has(day.dateValue);
           const ziInchisaInClinica = nonWorkingCalendar.isClosed(day.dateValue, null);
-          const esteWeekend = day.date.getDay() === 0 || day.date.getDay() === 6;
+          const esteWeekend = roIsoWeekday(day.dateValue) >= 6;
           const textStare = isSelected
             ? "concediu"
             : isSaved

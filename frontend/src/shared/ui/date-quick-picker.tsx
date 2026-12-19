@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 // MED-TZ-003: zilele se calculează în ora României, nu în fusul telefonului.
-import { roAddDays, roDateKey, roStartOfDay } from "../time/ro-time";
+import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay } from "../time/ro-time";
 
 /**
  * MED-UX-052: alegere rapidă a unui interval de date, cu o bandă orizontală de zile.
@@ -171,9 +171,9 @@ export const DateQuickPicker = ({
               onClick={() => handleDay(day.iso)}
               type="button"
             >
-              <span className="text-xl font-medium leading-none">{day.date.getDate()}</span>
+              <span className="text-xl font-medium leading-none">{roDateKey(day.date).slice(8, 10)}</span>
               <span className="text-[14px] font-normal uppercase tracking-[0.12em] opacity-80">
-                {WEEKDAYS_RO[day.date.getDay()]}
+                {WEEKDAYS_RO[roIsoWeekday(day.date) % 7]}
               </span>
               <span
                 aria-hidden="true"

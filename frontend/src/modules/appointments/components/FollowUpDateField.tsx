@@ -9,7 +9,7 @@ import { scheduleOccursOn } from "../../doctor-schedules/schedule-occurrence";
 import { buildNonWorkingCalendar, getNonWorkingDays } from "../../doctor-schedules/non-working-days.api";
 import { getDoctorDaysOff } from "../../doctor-schedules/doctor-days-off.api";
 // MED-TZ-003: ora României peste tot.
-import { roAddDays, roDateKey, roStartOfDay } from "../../../shared/time/ro-time";
+import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay } from "../../../shared/time/ro-time";
 
 interface FollowUpDateFieldProps {
   doctorId: number | null;
@@ -97,9 +97,9 @@ export const FollowUpDateField = ({
       return {
         iso: toIsoDate(date),
         isToday: toIsoDate(date) === toIsoDate(today),
-        label: WEEKDAY_LABELS[date.getDay()],
-        dayNumber: String(date.getDate()).padStart(2, "0"),
-        monthLabel: String(date.getMonth() + 1).padStart(2, "0"),
+        label: WEEKDAY_LABELS[roIsoWeekday(date) % 7],
+        dayNumber: roDateKey(date).slice(8, 10),
+        monthLabel: roDateKey(date).slice(5, 7),
       };
     });
   }, [value]);

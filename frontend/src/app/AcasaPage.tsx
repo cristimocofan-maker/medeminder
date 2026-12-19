@@ -11,7 +11,7 @@ import { listMessages } from "../modules/messages/messages.api";
 import { getOverviewReport } from "../modules/reports/reports.api";
 import { useNewVoiceRequestsCount } from "../modules/voice-requests/use-new-voice-requests-count";
 import { CardList, FitText, GradientHeader, KpiTile, ListRow, Pill, SectionTitle } from "../shared/ui/mobile-kit";
-import { PeriodNav } from "../shared/ui/period-nav";
+import { PeriodNav, periodWindow } from "../shared/ui/period-nav";
 // MED-TZ-003: ora României peste tot.
 import { roAddDays, roDateKey, roStartOfDay, roTimeKey } from "../shared/time/ro-time";
 
@@ -82,35 +82,15 @@ export const AcasaPage = (): JSX.Element => {
   const [perioada, setPerioada] = useState<"zi" | "saptamana" | "luna">("zi");
   const [ancora, setAncora] = useState<Date>(() => startOfDay(new Date()));
 
-  const perioadaRange = useMemo(() => {
-    if (perioada === "luna") {
-      return {
-        from: new Date(ancora.getFullYear(), ancora.getMonth(), 1),
-        to: new Date(ancora.getFullYear(), ancora.getMonth() + 1, 0),
-      };
-    }
-
-    if (perioada === "saptamana") {
-      const zileDeLuni = (ancora.getDay() + 6) % 7;
-      const luni = addDays(ancora, -zileDeLuni);
-      return { from: luni, to: addDays(luni, 6) };
-    }
-
-    return { from: ancora, to: ancora };
-  }, [perioada, ancora]);
-
-  const etichetaPerioada = useMemo(() => {
-    if (perioada === "luna") {
-      return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", month: "2-digit", year: "numeric" }).format(ancora);
-    }
-
-    if (perioada === "saptamana") {
-      const scurt = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit" });
-      return `${scurt.format(perioadaRange.from)} - ${scurt.format(perioadaRange.to)}`;
-    }
-
-    return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "long", day: "2-digit", month: "2-digit" }).format(ancora);
-  }, [perioada, ancora, perioadaRange]);
+  // MED-UX-072: fereastra perioadei vine din `periodWindow` (aceeași regulă ca peste tot):
+  // săptămîna și luna curentă pornesc de AZI, nu de luni / de pe 1 ale lunii.
+  const perioadaFereastra = useMemo(() => periodWindow(perioada, ancora), [perioada, ancora]);
+  // `perioadaRange.to` rămîne ultima zi INCLUSĂ (așa e folosit mai jos).
+  const perioadaRange = useMemo(
+    () => ({ from: perioadaFereastra.from, to: addDays(perioadaFereastra.to, -1) }),
+    [perioadaFereastra],
+  );
+  const etichetaPerioada = perioadaFereastra.label;
 
   /**
    * MED-UX-118: programările din perioada aleasă (Zi / Săptămână / Lună, cu ziua mutată din săgeți).

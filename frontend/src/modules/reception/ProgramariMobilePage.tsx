@@ -299,7 +299,12 @@ export const ProgramariMobilePage = (): JSX.Element => {
       return isCurrentWeek ? todayStart : monday;
     }
 
-    return new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+    // MED-UX-072: luna curentă pornește de AZI (fără zile deja trecute în selecția implicită).
+    const lunaStart = roStartOfDay(`${roDateKey(selectedDate).slice(0, 8)}01`);
+    const aziStart = startOfDay(new Date());
+    const esteLunaCurenta = roDateKey(aziStart).slice(0, 7) === roDateKey(selectedDate).slice(0, 7);
+
+    return esteLunaCurenta ? aziStart : lunaStart;
   }, [selectedDate, view]);
 
   const rangeEnd = useMemo(() => {
@@ -311,7 +316,10 @@ export const ProgramariMobilePage = (): JSX.Element => {
       return addDays(rangeStart, 7);
     }
 
-    return new Date(rangeStart.getFullYear(), rangeStart.getMonth() + 1, 1);
+    const [an, luna] = roDateKey(rangeStart).split("-").map(Number);
+    const lunaNoua = luna === 12 ? `${an + 1}-01-01` : `${an}-${String(luna + 1).padStart(2, "0")}-01`;
+
+    return roStartOfDay(lunaNoua);
   }, [rangeStart, view]);
 
   const appointmentsQuery = useQuery({
@@ -413,13 +421,15 @@ export const ProgramariMobilePage = (): JSX.Element => {
   );
 
   const dayList = useMemo(
-    () =>
-      Array.from(
-        {
-          length: view === "month" ? new Date(rangeStart.getFullYear(), rangeStart.getMonth() + 1, 0).getDate() : 7,
-        },
-        (_value, index) => addDays(ribbonStart, index),
-      ),
+    () => {
+      // MED-UX-072: în luna curentă lista pornește de azi; numărul de zile rimare din ziua de start.
+      const [an, luna] = roDateKey(rangeStart).split("-").map(Number);
+      const zileLuna = new Date(Date.UTC(an, luna, 0)).getUTCDate();
+      const ziStart = Number(roDateKey(rangeStart).slice(8, 10));
+      const length = view === "month" ? Math.max(1, zileLuna - ziStart + 1) : 7;
+
+      return Array.from({ length }, (_value, index) => addDays(ribbonStart, index));
+    },
     [ribbonStart, rangeStart, view],
   );
 

@@ -22,7 +22,6 @@ import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay } from "../../shared/t
  * colorată, intervale orare pe fiecare zi și rezumat (ore / locații / zile).
  */
 
-const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 const WEEKDAY_FULL = ["Duminică", "Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă"] as const;
 
 /** Culori distincte pentru legenda locațiilor (teal / mov / portocaliu / albastru). */
@@ -99,9 +98,16 @@ export const DoctorWeekProgramPage = (): JSX.Element => {
   };
 
   const days = useMemo(() => {
-    const monday = addDays(startOfWeek(new Date()), weekOffset * 7);
+    // MED-UX-072: săptămîna curentă (offset 0) pornește de AZI — fără zile deja trecute;
+    // săptămînile din trecut / viitor rămîn luni → duminică.
+    const azi = roStartOfDay(new Date());
+    const inceput = weekOffset === 0 ? azi : addDays(startOfWeek(azi), weekOffset * 7);
 
-    return WEEKDAY_ORDER.map((weekday, index) => ({ weekday, date: addDays(monday, index) }));
+    return Array.from({ length: 7 }, (_value, index) => {
+      const date = addDays(inceput, index);
+
+      return { weekday: roIsoWeekday(date) % 7, date };
+    });
   }, [weekOffset]);
 
   /** Locațiile care apar în programul medicului (nu toate locațiile clinicii). */
@@ -330,7 +336,7 @@ export const DoctorWeekProgramPage = (): JSX.Element => {
             // MED-SCHED-REC-001: apare doar in zilele in care programul chiar are loc
             // (săptămânal / din N în N săptămâni / lunar), nu in fiecare aceeasi zi a săptămânii.
             const daySchedules = visibleSchedules.filter((schedule) => scheduleOccursOn(schedule, toIsoDateValue(day.date)));
-            const isToday = day.date.toDateString() === new Date().toDateString();
+            const isToday = roDateKey(day.date) === roDateKey(new Date());
             const isEditingDay = editing !== null && editing.weekday === isoTai;
             const addLocationId = enabledLocationIds[0] ?? doctorLocationIds[0];
 

@@ -6,39 +6,26 @@ import { useNavigate } from "react-router-dom";
 import { listAppointments } from "../appointments/appointments.api";
 import { listClinicLocations, type ClinicLocation } from "../clinic-locations/clinic-locations.api";
 import { FilterChip, GradientHeader, OverlapCard } from "../../shared/ui/mobile-kit";
-// MED-TZ-003: ora României peste tot.
-import { roAddDays, roStartOfDay } from "../../shared/time/ro-time";
+// MED-UX-071: aceeași navigare pe perioade ca pe Acasă / Finanțe (Zi / Săptămînă / Lună).
+import { PeriodNav, periodWindow, startOfDay } from "../../shared/ui/period-nav";
+import type { PeriodMode } from "../../shared/ui/period-nav";
 
 /**
  * MED-UI-010: "Programari - Locatii" din mockup: fiecare punct de lucru cu
  * numarul de programari, pacientii unici si incasarile din perioada afisata.
  */
 
-// MED-TZ-003: zilele se calculează în ora României, nu în fusul telefonului.
-const startOfDay = (value: Date): Date => roStartOfDay(value);
-const addDays = (value: Date, days: number): Date => roAddDays(value, days);
-
 const formatMoney = (value: number): string =>
   new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 0 }).format(value);
-
-const ziScurta = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit" });
-const ziLunga = new Intl.DateTimeFormat("ro-RO", {
-  timeZone: "Europe/Bucharest",
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
 
 export const LocatiiPage = (): JSX.Element => {
   const { openMobileMenu } = useMobileMenu();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<number | "all">("all");
-
-  const today = useMemo(() => startOfDay(new Date()), []);
-  const inSevenDays = useMemo(() => addDays(today, 7), [today]);
-  // MED-TZ-003 + cererea utilizatorului (19.12.2026): intervalul selectat se vede pe ecran.
-  // Fereastra citită e [azi, azi + 7 zile) — 7 zile calendaristice, ultima zi e azi + 6.
-  const intervalLabel = `${ziScurta.format(today)} – ${ziLunga.format(addDays(today, 6))}`;
+  // MED-UX-071: perioada se alege ca peste tot — implicit „Săptămînă” pornind de azi.
+  const [periodMode, setPeriodMode] = useState<PeriodMode>("saptamana");
+  const [ancora, setAncora] = useState<Date>(() => startOfDay(new Date()));
+  const window = useMemo(() => periodWindow(periodMode, ancora), [periodMode, ancora]);
 
   const locationsQuery = useQuery({
     queryKey: ["locatii-page"],
@@ -47,13 +34,13 @@ export const LocatiiPage = (): JSX.Element => {
   });
 
   const appointmentsQuery = useQuery({
-    queryKey: ["locatii-programari", today.toISOString()],
+    queryKey: ["locatii-programari", window.from.toISOString(), window.to.toISOString()],
     queryFn: async () => {
       const response = await listAppointments({
         page: 1,
         page_size: 300,
-        start_date_time_from: today.toISOString(),
-        start_date_time_to: inSevenDays.toISOString(),
+        start_date_time_from: window.from.toISOString(),
+        start_date_time_to: window.to.toISOString(),
         sort_by: "start_date_time",
         sort_direction: "asc",
       });
@@ -128,11 +115,19 @@ export const LocatiiPage = (): JSX.Element => {
         onMenu={openMobileMenu}
         eyebrow="Programări"
         title="Locații"
-        subtitle={`${intervalLabel} · ${totalAppointments} ${totalAppointments === 1 ? "programare" : "programări"} · ${formatMoney(totalMoney)} lei`}
-        overlap
-      />
+        subtitle={`${totalAppointments} ${totalAppointments === 1 ? "programare" : "programări"} · ${formatMoney(totalMoney)} lei`}
+        tight
+      >
+        <PeriodNav
+          ancora={ancora}
+          label={window.label}
+          mode={periodMode}
+          onAncoraChange={setAncora}
+          onModeChange={setPeriodMode}
+        />
+      </GradientHeader>
 
-      <div className="relative z-10 -mt-6 px-4 lg:px-6">
+      <div className="mt-3 px-4 lg:px-6">
         <OverlapCard className="!p-2.5">
           <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <FilterChip active={selected === "all"} label="Toate" onClick={() => setSelected("all")} />
@@ -145,12 +140,6 @@ export const LocatiiPage = (): JSX.Element => {
               />
             ))}
           </div>
-          <p
-            className="mt-2 flex items-center justify-center gap-1.5 text-[14px] font-normal text-subdued"
-            data-testid="locatii-interval"
-          >
-            {intervalLabel}
-          </p>
         </OverlapCard>
       </div>
 

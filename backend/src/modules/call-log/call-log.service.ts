@@ -1,8 +1,17 @@
 import type { DatabaseClient } from "../../shared/types/database.types";
 import { callReminderStatusQuery, callSmsStatusQuery } from "../superadmin/repositories/call-tracking.queries";
-import { listCallSummary, type CallSummaryResult } from "../superadmin/services/call-summary.service";
+import {
+  listCallSummary,
+  type CallSummaryItem,
+  type CallSummaryResult,
+} from "../superadmin/services/call-summary.service";
 import { listElevenLabsPhoneNumbers } from "../superadmin/services/voice-agents.service";
-import { callLogQuery, clinicVoiceAgentsQuery } from "./call-log.queries";
+import {
+  callLogQuery,
+  callPatientPhoneByAppointmentQuery,
+  callPatientPhoneByVoiceRequestQuery,
+  clinicVoiceAgentsQuery,
+} from "./call-log.queries";
 
 export interface CallLogEntry {
   kind: "inbound" | "outbound";
@@ -186,6 +195,78 @@ export class CallLogService {
       };
     }
 
-    return listCallSummary(from, to, page, pageSize, (appointmentIds) => this.listTracking(appointmentIds), agentIds);
+    const rezultat = await listCallSummary(
+      from,
+      to,
+      page,
+      pageSize,
+      (appointmentIds) => this.listTracking(appointmentIds),
+      agentIds,
+    );
+
+    // MED-CALLS-LOG-006: în listă interesează telefonul PACIENTULUI (cel lăsat la programare sau
+    // la cerere), nu numărul apelantului. Se completează din bază, o singură interogare pe listă.
+    return { ...rezultat, items: await this.withPatientPhone(clinicId, rezultat.items) };
+  }
+
+  /**
+   * MED-CALLS-LOG-006: telefonul pacientului pentru fiecare apel, în ordine:
+   *  1. programarea din apel → fișa pacientului (`patients.phone_number`);
+   *  2. cererea vocală din apel → `voice_requests.caller_phone` (numărul lăsat de pacient).
+   * Dacă niciuna nu există (ex. apel abandonat), rămâne `null` și pagina arată numărul apelantului.
+   */
+  private async withPatientPhone(clinicId: number, items: CallSummaryItem[]): Promise<CallSummaryItem[]> {
+    const appointmentIds = [
+      ...new Set(items.map((item) => item.appointment_id).filter((id): id is number => id !== null)),
+    ];
+    const voiceRequestIds = [
+      ...new Set(items.map((item) => item.voice_request_id).filter((id): id is number => id !== null)),
+    ];
+
+    if (appointmentIds.length === 0 && voiceRequestIds.length === 0) {
+      return items.map((item) => ({ ...item, patient_phone: null }));
+    }
+
+    const [dupaProgramare, dupaCerere] = await Promise.all([
+      appointmentIds.length === 0
+        ? Promise.resolve({ rows: [] as Array<{ appointment_id: number | string; phone_number: string | null }> })
+        : this.databaseClient.query<{ appointment_id: number | string; phone_number: string | null }>(
+            callPatientPhoneByAppointmentQuery,
+            [clinicId, appointmentIds],
+          ),
+      voiceRequestIds.length === 0
+        ? Promise.resolve({ rows: [] as Array<{ voice_request_id: number | string; caller_phone: string | null }> })
+        : this.databaseClient.query<{ voice_request_id: number | string; caller_phone: string | null }>(
+            callPatientPhoneByVoiceRequestQuery,
+            [clinicId, voiceRequestIds],
+          ),
+    ]);
+
+    const telefonProgramare = new Map<number, string>();
+    const telefonCerere = new Map<number, string>();
+
+    for (const row of dupaProgramare.rows) {
+      const telefon = (row.phone_number ?? "").trim();
+
+      if (telefon !== "") {
+        telefonProgramare.set(Number(row.appointment_id), telefon);
+      }
+    }
+
+    for (const row of dupaCerere.rows) {
+      const telefon = (row.caller_phone ?? "").trim();
+
+      if (telefon !== "") {
+        telefonCerere.set(Number(row.voice_request_id), telefon);
+      }
+    }
+
+    return items.map((item) => ({
+      ...item,
+      patient_phone:
+        (item.appointment_id === null ? undefined : telefonProgramare.get(item.appointment_id)) ??
+        (item.voice_request_id === null ? undefined : telefonCerere.get(item.voice_request_id)) ??
+        null,
+    }));
   }
 }

@@ -2,6 +2,26 @@
  * MED-CALLS-LOG-003: agenții vocali ai clinicii (provider ElevenLabs) + numărul de telefon al
  * clinicii — ca să știm ce conversații din ElevenLabs sunt ale clinicii.
  */
+/**
+ * MED-CALLS-LOG-006: telefonul pacientului, pe cele două căi prin care îl avem:
+ *  1. programarea făcută în apel → fișa pacientului (`patients.phone_number`);
+ *  2. cererea vocală creată în apel → `voice_requests.caller_phone` (numărul lăsat de pacient).
+ */
+export const callPatientPhoneByAppointmentQuery = `
+  SELECT a.appointment_id, p.phone_number
+  FROM appointments a
+  INNER JOIN patients p ON p.patient_id = a.patient_id
+  WHERE a.clinic_id = $1
+    AND a.appointment_id = ANY($2::bigint[]);
+`;
+
+export const callPatientPhoneByVoiceRequestQuery = `
+  SELECT vr.voice_request_id, vr.caller_phone
+  FROM voice_requests vr
+  WHERE vr.clinic_id = $1
+    AND vr.voice_request_id = ANY($2::bigint[]);
+`;
+
 export const clinicVoiceAgentsQuery = `
   SELECT
     cva.agent_id,

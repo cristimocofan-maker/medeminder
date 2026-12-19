@@ -12,7 +12,7 @@ import {
   PhoneOutgoing,
   XCircle,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { CardList, GradientHeader, SectionTitle } from "../../shared/ui/mobile-kit";
 import { listClinicCalls, type ClinicCallItem } from "./calls.api";
 
@@ -62,24 +62,92 @@ const stareDinApi = (stare: "sent" | "failed" | "pending" | null): StareIconita 
   return stare === "failed" ? "eroare" : "inexistent";
 };
 
-/** MED-CALLS-LOG-003: o iconiță de acțiune, în stilul de pe /platforma/apeluri (verde/roșu/galben/gri). */
+/**
+ * MED-CALLS-LOG-003: o iconiță de acțiune, în stilul de pe /platforma/apeluri (verde/roșu/galben/gri).
+ * MED-CALLS-LOG-007: este buton — la atingere/click arată dedesubt ce reprezintă (pe mobil `title`
+ * nu se vede, deci explicația trebuie să fie text vizibil).
+ */
 const Iconita = ({
   icon: Icon,
   label,
   stare,
+  activ = false,
+  onClick,
 }: {
   icon: typeof CheckCircle2;
   label: string;
   stare: StareIconita;
+  activ?: boolean;
+  onClick?: () => void;
 }): JSX.Element => (
-  <span
+  <button
+    aria-expanded={activ}
     aria-label={label}
-    className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border ${STARE_CSS[stare]}`}
+    className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border ${STARE_CSS[stare]} ${
+      activ ? "ring-2 ring-vteal-500/50" : ""
+    }`}
+    onClick={onClick}
     title={label}
+    type="button"
   >
     <Icon className="h-4 w-4" />
-  </span>
+  </button>
 );
+
+/**
+ * MED-CALLS-LOG-006: în listă interesează telefonul PACIENTULUI (cel lăsat la programare sau la
+ * cerere), nu numărul apelantului. Dacă nu îl avem (ex. apel abandonat), rămâne numărul apelantului.
+ */
+const TelefonApel = ({ apel, compact = false }: { apel: ClinicCallItem; compact?: boolean }): JSX.Element => {
+  const pacient = (apel.patient_phone ?? "").trim();
+  const apelant = (apel.caller_number ?? "").trim();
+  const telPacient = telHref(pacient);
+  const telApelant = telHref(apelant);
+  const clasaLink = compact
+    ? "inline-flex items-center gap-1 text-[14px] tabular-nums text-vteal-700 underline decoration-vteal-300 decoration-dotted underline-offset-4 hover:text-vteal-900"
+    : "inline-flex min-h-10 items-center gap-1.5 py-1 text-[14px] font-medium tabular-nums text-vteal-700 underline decoration-vteal-300 decoration-dotted underline-offset-4 active:bg-vteal-100/60";
+  const marimeIcon = compact ? "h-3 w-3" : "h-3.5 w-3.5";
+
+  if (telPacient !== null) {
+    return (
+      <>
+        <a aria-label={`Sună la pacientul ${pacient}`} className={clasaLink} href={telPacient}>
+          <Phone className={marimeIcon} strokeWidth={2.2} />
+          {pacient}
+        </a>
+        {apelant !== "" && apelant !== pacient ? (
+          <span className="block text-[14px] font-normal tabular-nums text-gunmetal/55">
+            apelant:{" "}
+            {telApelant === null ? (
+              apelant
+            ) : (
+              <a className="underline decoration-dotted underline-offset-2" href={telApelant}>
+                {apelant}
+              </a>
+            )}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+
+  if (telApelant !== null) {
+    return (
+      <span className="text-[14px] font-normal tabular-nums text-gunmetal/60">
+        apelant:{" "}
+        <a aria-label={`Sună la apelant ${apelant}`} className={clasaLink} href={telApelant}>
+          {apelant}
+        </a>
+      </span>
+    );
+  }
+
+  return (
+    <span className="text-[14px] font-normal tabular-nums text-gunmetal/55">
+      {pacient !== "" ? pacient : apelant !== "" ? apelant : compact ? "—" : "Număr necunoscut"}
+    </span>
+  );
+};
 
 /**
  * MED-CALLS-LOG-003: ce a rămas după apel (cererea utilizatorului, 19.12.2026:
@@ -178,6 +246,13 @@ const APELURI_PE_PAGINA = 25;
  */
 export const ApeluriPage = (): JSX.Element => {
   const [pagina, setPagina] = useState(1);
+  // MED-CALLS-LOG-007: explicația iconiței atinse (id = `conversație:iconiță` sau
+  // `conversație:rezultat`); se închide la o a doua atingere sau la altă iconiță.
+  const [explicatie, setExplicatie] = useState<{ id: string; text: string } | null>(null);
+  const comutaExplicatia = (id: string, text: string): void =>
+    setExplicatie((curent) => (curent !== null && curent.id === id ? null : { id, text }));
+  const explicatiaApelului = (conversationId: string): string | null =>
+    explicatie !== null && explicatie.id.startsWith(`${conversationId}:`) ? explicatie.text : null;
   // MED-CALLS-LOG-003: aceeași fereastră ca la platformă — ultimele 30 de zile.
   const perioada = useMemo(() => {
     const azi = new Date();
@@ -242,6 +317,7 @@ export const ApeluriPage = (): JSX.Element => {
                   const start = new Date(apel.started_at);
                   const rezultat = rezultatOf(apel);
                   const IconRezultat = rezultat.icon;
+                  const explicatieApel = explicatiaApelului(apel.conversation_id);
 
                   return (
                     <div className="border-b border-cloud/60 px-3 py-2.5 last:border-b-0" key={apel.conversation_id}>
@@ -265,33 +341,37 @@ export const ApeluriPage = (): JSX.Element => {
                         </span>
                       </div>
                       <p className="mt-0.5 text-[14px] font-medium tabular-nums text-[#33454C]">
-                        {telHref(apel.caller_number) === null ? (
-                          apel.caller_number === null || apel.caller_number === "" ? "Număr necunoscut" : apel.caller_number
-                        ) : (
-                          <a
-                            aria-label={`Sună la ${apel.caller_number}`}
-                            className="inline-flex min-h-10 items-center gap-1.5 py-1 text-[14px] font-medium tabular-nums text-vteal-700 underline decoration-vteal-300 decoration-dotted underline-offset-4 active:bg-vteal-100/60"
-                            href={telHref(apel.caller_number) ?? undefined}
-                          >
-                            <Phone className="h-3.5 w-3.5" strokeWidth={2.2} />
-                            {apel.caller_number}
-                          </a>
-                        )}
+                        <TelefonApel apel={apel} />
                       </p>
                       <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <span
+                        <button
+                          aria-expanded={explicatie?.id === `${apel.conversation_id}:rezultat`}
                           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-[3px] text-[14px] font-normal ${rezultat.css}`}
+                          onClick={() => comutaExplicatia(`${apel.conversation_id}:rezultat`, rezultat.title)}
                           title={rezultat.title}
+                          type="button"
                         >
                           <IconRezultat className="h-4 w-4" />
                           {rezultat.labelMobil}
-                        </span>
+                        </button>
                         <span className="flex items-center gap-1">
-                          {iconiteOf(apel).map((pas) => (
-                            <Iconita icon={pas.icon} key={pas.label} label={pas.label} stare={pas.stare} />
+                          {iconiteOf(apel).map((pas, index) => (
+                            <Iconita
+                              activ={explicatie?.id === `${apel.conversation_id}:${index}`}
+                              icon={pas.icon}
+                              key={pas.label}
+                              label={pas.label}
+                              onClick={() => comutaExplicatia(`${apel.conversation_id}:${index}`, pas.label)}
+                              stare={pas.stare}
+                            />
                           ))}
                         </span>
                       </div>
+                      {explicatieApel === null ? null : (
+                        <p className="mt-1.5 rounded-lg bg-[#F2F7F7] px-2 py-1.5 text-[14px] font-normal leading-snug text-[#33454C]">
+                          {explicatieApel}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -303,7 +383,7 @@ export const ApeluriPage = (): JSX.Element => {
               <thead>
                 <tr className="border-b border-cloud/70 bg-[#F7F8F4]">
                   <th className={`${headClass} text-left`}>Data</th>
-                  <th className={`${headClass} text-left`}>Apelant</th>
+                  <th className={`${headClass} text-left`}>Pacient</th>
                   <th className={`${headClass} text-right`}>Durata</th>
                   <th className={`${headClass} text-left`}>Rezultat</th>
                   <th className={`${iconHead} w-[132px]`}>Acțiuni</th>
@@ -314,57 +394,66 @@ export const ApeluriPage = (): JSX.Element => {
                   const start = new Date(apel.started_at);
                   const rezultat = rezultatOf(apel);
                   const IconRezultat = rezultat.icon;
+                  const explicatieApel = explicatiaApelului(apel.conversation_id);
 
                   return (
-                    <tr className="border-b border-cloud/50 last:border-b-0" key={apel.conversation_id}>
-                      <td className="whitespace-nowrap px-2 py-1.5 text-[14px] font-normal tabular-nums text-ink">
-                        <span className="inline-flex items-center gap-1">
-                          {apel.direction === "outbound" ? (
-                            <PhoneOutgoing className="h-3 w-3 text-[#8A5A12]" strokeWidth={2.2} />
-                          ) : (
-                            <PhoneIncoming className="h-3 w-3 text-vteal-600" strokeWidth={2.2} />
-                          )}
-                          {ora.format(start)}
-                        </span>
-                        <span className="block pl-[16px] text-[14px] font-normal tabular-nums text-gunmetal/50">
-                          {ziua.format(start)}
-                          {start.getFullYear() === new Date().getFullYear() ? "" : `.${String(start.getFullYear()).slice(2)}`}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-1.5 text-[14px] tabular-nums text-[#33454C]">
-                        {telHref(apel.caller_number) === null ? (
-                          apel.caller_number === null || apel.caller_number === "" ? "—" : apel.caller_number
-                        ) : (
-                          <a
-                            aria-label={`Sună la ${apel.caller_number}`}
-                            className="inline-flex items-center gap-1 text-[14px] tabular-nums text-vteal-700 underline decoration-vteal-300 decoration-dotted underline-offset-4 hover:text-vteal-900"
-                            href={telHref(apel.caller_number) ?? undefined}
+                    <Fragment key={apel.conversation_id}>
+                      <tr className="border-b border-cloud/50 last:border-b-0">
+                        <td className="whitespace-nowrap px-2 py-1.5 text-[14px] font-normal tabular-nums text-ink">
+                          <span className="inline-flex items-center gap-1">
+                            {apel.direction === "outbound" ? (
+                              <PhoneOutgoing className="h-3 w-3 text-[#8A5A12]" strokeWidth={2.2} />
+                            ) : (
+                              <PhoneIncoming className="h-3 w-3 text-vteal-600" strokeWidth={2.2} />
+                            )}
+                            {ora.format(start)}
+                          </span>
+                          <span className="block pl-[16px] text-[14px] font-normal tabular-nums text-gunmetal/50">
+                            {ziua.format(start)}
+                            {start.getFullYear() === new Date().getFullYear() ? "" : `.${String(start.getFullYear()).slice(2)}`}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-1.5 text-[14px] tabular-nums text-[#33454C]">
+                          <TelefonApel apel={apel} compact />
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-1.5 text-right text-[14px] tabular-nums text-[#33454C]">
+                          {formatDurata(apel.duration_secs)}
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-1.5">
+                          <button
+                            aria-expanded={explicatie?.id === `${apel.conversation_id}:rezultat`}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-[2px] text-[14px] font-normal ${rezultat.css}`}
+                            onClick={() => comutaExplicatia(`${apel.conversation_id}:rezultat`, rezultat.title)}
+                            title={rezultat.title}
+                            type="button"
                           >
-                            <Phone className="h-3 w-3" strokeWidth={2.2} />
-                            {apel.caller_number}
-                          </a>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-1.5 text-right text-[14px] tabular-nums text-[#33454C]">
-                        {formatDurata(apel.duration_secs)}
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-1.5">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-[2px] text-[14px] font-normal ${rezultat.css}`}
-                          title={rezultat.title}
-                        >
-                          <IconRezultat className="h-3.5 w-3.5" />
-                          {rezultat.label}
-                        </span>
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <span className="flex items-center justify-center gap-1">
-                          {iconiteOf(apel).map((pas) => (
-                            <Iconita icon={pas.icon} key={pas.label} label={pas.label} stare={pas.stare} />
-                          ))}
-                        </span>
-                      </td>
-                    </tr>
+                            <IconRezultat className="h-3.5 w-3.5" />
+                            {rezultat.label}
+                          </button>
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <span className="flex items-center justify-center gap-1">
+                            {iconiteOf(apel).map((pas, index) => (
+                              <Iconita
+                                activ={explicatie?.id === `${apel.conversation_id}:${index}`}
+                                icon={pas.icon}
+                                key={pas.label}
+                                label={pas.label}
+                                onClick={() => comutaExplicatia(`${apel.conversation_id}:${index}`, pas.label)}
+                                stare={pas.stare}
+                              />
+                            ))}
+                          </span>
+                        </td>
+                      </tr>
+                      {explicatieApel === null ? null : (
+                        <tr className="border-b border-cloud/50 last:border-b-0">
+                          <td className="px-2 pb-2 text-[14px] font-normal text-[#33454C]" colSpan={5}>
+                            {explicatieApel}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
                 </tbody>

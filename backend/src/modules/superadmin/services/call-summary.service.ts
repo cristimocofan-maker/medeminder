@@ -30,6 +30,13 @@ export interface CallSummaryItem {
   agent_id: string;
   agent_name: string;
   caller_number: string | null;
+  /**
+   * MED-CALLS-LOG-006: telefonul pacientului (cel lăsat la programare / cerere), completat de
+   * apelantul listei (`CallLogService`). Poate lipsi (apel abandonat, fără cerere în bază).
+   */
+  patient_phone?: string | null;
+  /** MED-CALLS-LOG-006: cererea vocală creată în apel (dacă agentul a chemat `creeaza_solicitare`). */
+  voice_request_id: number | null;
   outcome: CallOutcome;
   outcome_label: string;
   error_code: string | null;
@@ -445,6 +452,11 @@ export const listCallSummary = async (
     const smsTool = events.find((event) => event.name === "trimite_sms");
     const callbackInregistrat = events.some((event) =>
       event.ok && (event.name === "creeaza_solicitare" || event.voice_request_id !== null));
+    // MED-CALLS-LOG-006: cererea vocală creată în apel, ca pagina clinicii să poată arăta
+    // telefonul pacientului (nu numărul apelantului).
+    const cerere = events.find(
+      (event) => event.ok && event.voice_request_id !== null && event.name === "creeaza_solicitare",
+    ) ?? events.find((event) => event.ok && event.voice_request_id !== null);
 
     const tracking = buildCallTracking({
       appointmentId,
@@ -467,6 +479,7 @@ export const listCallSummary = async (
       agent_id: item.agent_id,
       agent_name: numeAgent.get(item.agent_id) ?? item.agent_id,
       caller_number: detaliu?.caller_number ?? null,
+      voice_request_id: cerere?.voice_request_id ?? null,
       outcome: detectat.outcome,
       outcome_label: CALL_OUTCOME_LABELS[detectat.outcome],
       error_code: detectat.error_code,

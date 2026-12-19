@@ -52,6 +52,13 @@ export interface ClinicCallItem {
   agent_id: string;
   agent_name: string;
   caller_number: string | null;
+  /**
+   * MED-CALLS-LOG-006: telefonul pacientului (cel lăsat la programare sau la cerere).
+   * `null` = apel fără programare și fără cerere în bază (ex. abandon) — rămâne `caller_number`.
+   */
+  patient_phone?: string | null;
+  /** MED-CALLS-LOG-006: cererea vocală creată în apel (dacă există). */
+  voice_request_id?: number | null;
   outcome: ClinicCallOutcome;
   outcome_label: string;
   error_code: string | null;

@@ -2432,3 +2432,63 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   răspuns din nou `browserType.connectOverCDP: Timeout 30000ms exceeded`); `href`-ul generat de
   `telHref` a fost verificat doar în bundle-ul publicat și prin tipurile TypeScript.
 
+
+### 97. Apeluri: telefonul PACIENTULUI (nu al apelantului) + explicație la click pe iconițe (`MED-CALLS-LOG-006` / `-007`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026: „in aceasta lista de apeluri apare doar
+  tel apelant (care nu prea ne intereseaza) ar fi mai ok telefon pacient. daca l-am luat” + „si o
+  explicatie cand dai click pe iconita cu ce reprezinta”.
+- **Sursa telefonului pacientului (verificată pe producție, 19.12.2026, `CallLogService.calls(2,
+  "2026-11-20", "2026-12-19", 1, 25)`):** apelurile au `caller_number = 0351430076` (numărul de pe
+  care se sună), dar în bază avem:
+  - programarea din apel → `appointments.patient_id` → `patients.phone_number` (apel 10:38,
+    programare 156 → `+40765336227`; apel 10:21, programare 155 → `+40727332908`);
+  - cererea vocală creată în apel (`voice_requests.caller_phone`), identificată prin
+    `voice_request_id` din rezultatul uneltei `creeaza_solicitare` (apel 12:17 → cerere 254 →
+    `+40765336227`; 13:20 → cerere 255 → `+40744750998`; 13:40 → cerere 256 → `+40771567803`).
+- **Backend:**
+  - `call-summary.service.ts`: `CallSummaryItem` are în plus `voice_request_id` (din evenimentele
+    uneltei `creeaza_solicitare`) și `patient_phone?`;
+  - `call-log.service.ts` + `call-log.queries.ts`: `withPatientPhone` completează `patient_phone`
+    pentru toată pagina cu două interogări (`appointments`+`patients` după `appointment_id`;
+    `voice_requests.caller_phone` după `voice_request_id`); ordinea: programare → cerere → `null`;
+  - **efect secundar asumat:** pe `/platforma/apeluri` câmpurile noi apar doar ca `null` (platforma
+    nu apelează `withPatientPhone`); restul răspunsului e neschimbat.
+- **Frontend (`ApeluriPage.tsx`, `calls.api.ts`):**
+  - `ClinicCallItem` are `patient_phone?` și `voice_request_id?`;
+  - componenta `TelefonApel`: afișează **telefonul pacientului** ca link `tel:` (iconiță telefon);
+    dedesubt, doar dacă diferă, `apelant: 0351430076` (tot link `tel:`); dacă pacientul nu are
+    telefon în bază (apel abandonat), rămâne `apelant: …`; coloana din tabel se numește acum
+    „Pacient”;
+  - `Iconita` este buton: la click/atingere deschide sub rând explicația iconiței
+    (ex. „Programare în agendă (ID 156)”, „Cerință înregistrată pentru recepție”, „SMS de confirmare
+    trimis”, „Reminder programat (se trimite înainte de programare)”, iar pentru iconițele gri
+    „Apelul nu s-a finalizat cu o programare în agendă” / „Fără cerință pentru recepție” / „Nu s-a
+    trimis SMS” / „Fără reminder”); pastila de rezultat (Programare reușită / Cerere reușită /
+    Abandon) se deschide la fel, cu `outcome_label`;
+  - o a doua atingere pe aceeași iconiță închide explicația; `aria-expanded` + `aria-label` pe buton.
+- **Fișiere:** `backend/src/modules/superadmin/services/call-summary.service.ts`,
+  `backend/src/modules/call-log/{call-log.service.ts,call-log.queries.ts}`,
+  `frontend/src/modules/calls/{ApeluriPage.tsx,calls.api.ts}`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-calls-006.tar.gz` (conține `tmp/ApeluriPage.pre-006.tsx` — versiunea
+  din git HEAD `f27079a`); backend vechi pe server: `/root/backups/backend-dist-20261219-140944`;
+  frontend vechi: `frontend/dist-next-20261219-140303`.
+- **Verificare (comandă → output):**
+  - `backend: tsc -p tsconfig.json --noEmit` → `BACKEND TSC OK`; build → în
+    `dist/modules/call-log/call-log.service.js` apare `callPatientPhoneByAppointmentQuery`;
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.47s”;
+  - deploy: backend `TS=20261219-140944` (`systemctl is-active` → `active/active`), frontend
+    `dist-next-20261219-141023`, bundle `assets/ApeluriPage-DjtQ5Miq.js` conține „apelant:”;
+  - serviciul real pe producție (script read-only `tmp/diag-call-log-phone.js`): 45 apeluri,
+    primele 8 rânduri: 13:40 `caller_number 0351430076` / `patient_phone +40771567803`
+    (cerere 256); 13:20 `+40744750998` (cerere 255); 12:17 `+40765336227` (cerere 254); 10:38
+    `+40765336227` (programare 156); 10:21 `+40727332908` (programare 155); apelurile fără cerere
+    și fără programare au `patient_phone: null` (rămâne numărul apelantului).
+- **Neacoperit:** (1) browserul integrat a răspuns de trei ori
+  `browserType.connectOverCDP: Timeout 30000ms exceeded`, deci nu am putut vedea cardul și
+  explicația în DOM; de confirmat pe telefon: `/apeluri` → telefonul pacientului sus, „apelant:”
+  dedesubt, click pe o iconiță → textul explicației sub rând. (2) Backendul publicat include și
+  starea intermediară a lucrului început la #94 (`day_state`/`schedule_windows` în răspunsul de
+  disponibilitate + `day_status` pe calea „fără dată”) — compilează și e aditivă, dar restul
+  (calea cu dată, grupul, prefetch-ul, testele, promptul) rămâne de terminat și de publicat.
+

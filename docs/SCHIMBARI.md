@@ -2685,3 +2685,39 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   bara celor 3 pași pe un singur rând; în zona „Ora”, locațiile apar ca un rând derulabil de
   carduri, iar cardul ales devine albastru.
 
+
+### 103. Zona „Ora”: fără legendă, fără „Toate locațiile”, doar intervalele libere pe zile (`MED-UX-WIZ-005` / `-006`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026 (cu captură din wizard): „nu are ce cauta
+  toate locatiile … si nici informatiile de deasupra. avem nevoie doar de intervalele libere” +
+  „indiferent de cine le ocupa”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - **scoase din zona „Ora”:** legenda „disponibil / indisponibil (ocupat în MedSoft sau în afara
+    programului)”, textul „Medicul lucrează în N locații. Alege locația ca să vezi disponibilitatea
+    ei.” și cardul „Toate locațiile”;
+  - **locație unică, mereu aleasă:** dacă selecția curentă nu este o locație a medicului (ex.
+    „all” rămas în `localStorage`), se alege automat locația principală — Craiova dacă medicul
+    lucrează acolo, altfel prima din listă; cardurile locațiilor rămân (nume + oraș, cel activ
+    albastru);
+  - **grila cu zile × ore a fost înlocuită cu lista intervalelor LIBERE:** pentru fiecare zi cu
+    locuri se afișează ziua (ex. „Marți 22.12”) și butoanele orelor libere; celulele ocupate
+    (MedSoft, Google, programări, hold-uri) nu se mai afișează deloc; zilele fără niciun loc liber
+    nu apar; dacă nu e niciun loc în perioadă → „Nu sunt intervale libere în perioada selectată.”;
+  - `availabilityTimeLabels` / `availabilitySlotsByDay` (memorii pentru vechea grilă) au fost
+    scoase.
+- **Ce NU s-a schimbat:** calculul intervalelor libere — rămâne cel de dinainte (program, recurență,
+    zile nelucrătoare, zile libere, programări, hold-uri, Google busy, MedSoft busy); „indiferent de
+    cine le ocupă” se referă la **afișare** (nu se mai explică cine ocupă), nu la calcul.
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-006.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-006.tsx`
+  — versiunea din git HEAD `1d0b4ce`); frontend anterior pe server:
+  `frontend/dist-next-20261219-143400`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.50s”;
+  - deploy: `frontend/dist -> dist-next-20261219-143733`; pe producție
+    `grep -rl 'Nu sunt intervale libere' frontend/dist/assets/AppointmentsWizardPage-*.js` →
+    `assets/AppointmentsWizardPage-q22LcK5j.js`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/programari/nou_1` → zona „Ora” → doar cardurile locațiilor (fără „Toate locațiile” și
+  fără legendă) → lista zilelor cu orele libere.
+

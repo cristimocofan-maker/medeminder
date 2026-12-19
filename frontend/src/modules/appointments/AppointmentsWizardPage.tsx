@@ -760,6 +760,31 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     setScheduleLocationId(prefillLocationId);
   }, [prefillLocationId]);
 
+  /**
+   * MED-UX-WIZ-005: nu mai exista cardul „Toate locațiile” — se lucreaza pe o singura locatie.
+   * Daca selectia curenta nu este o locatie a medicului (ex. „all” din localStorage), se alege
+   * locatia principala (Craiova daca medicul lucreaza acolo, altfel prima din lista).
+   */
+  useEffect(() => {
+    if (doctorLocations.length === 0) {
+      return;
+    }
+
+    const esteValida =
+      scheduleLocationId !== "all" &&
+      doctorLocations.some((locatie) => locatie.location_id === scheduleLocationId);
+
+    if (esteValida) {
+      return;
+    }
+
+    const principala =
+      doctorLocations.find((locatie) => (locatie.city ?? locatie.name).toLowerCase().includes("craiova")) ??
+      doctorLocations[0];
+
+    setScheduleLocationId(principala.location_id);
+  }, [doctorLocations, scheduleLocationId]);
+
   useEffect(() => {
     if (prefillDoctorId === null || allDoctors.length === 0) {
       return;
@@ -991,46 +1016,11 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     [availabilityDays],
   );
 
-  /**
-   * MED-UI-037: coloanele grilei. Cu pas de 5 minute (ca la MedSoft) o zi de 4 ore are 48 de
-   * coloane si nu incape pe ecran; cand sunt prea multe, aratam din 15 in 15 minute.
-   */
-  const availabilityTimeLabels = useMemo(() => {
-    const seenLabels = new Set<string>();
-    const orderedLabels: string[] = [];
-
-    visibleAvailabilityDays.forEach((day) => {
-      day.allSlots.forEach((slot) => {
-        if (seenLabels.has(slot.label)) {
-          return;
-        }
-
-        seenLabels.add(slot.label);
-        orderedLabels.push(slot.label);
-      });
-    });
-
-    if (orderedLabels.length <= 24) {
-      return orderedLabels;
-    }
-
-    const pas = orderedLabels.length > 44 ? 30 : 15;
-    const rare = orderedLabels.filter((label) => Number(label.split(":")[1] ?? "0") % pas === 0);
-
-    return rare.length > 0 ? rare : orderedLabels;
-  }, [visibleAvailabilityDays]);
-
-  const availabilitySlotsByDay = useMemo(() => {
-    return new Map(
-      visibleAvailabilityDays.map((day) => [
-        day.value,
-        {
-          all: new Map(day.allSlots.map((slot) => [slot.label, slot])),
-          available: new Map(day.availableSlots.map((slot) => [slot.label, slot])),
-        },
-      ]),
-    );
-  }, [visibleAvailabilityDays]);
+  /** MED-UX-WIZ-006: doar zilele care AU intervale libere — restul nu se mai afiseaza. */
+  const zileCuIntervale = useMemo(
+    () => visibleAvailabilityDays.filter((day) => day.availableSlots.length > 0),
+    [visibleAvailabilityDays],
+  );
 
   useEffect(() => {
     if (prefillStart === "" || prefillEnd === "") {
@@ -1671,34 +1661,11 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                       </div>
                     ) : (
                       <div className="min-w-0 space-y-4">
-                        {/* MED-SLOT-009: legenda programatorului — celulele gri sunt indisponibile. */}
-                        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] font-normal text-slate-500">
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="h-3 w-3 rounded-[4px] border border-[#CFE9E3] bg-[#F1F8F6]" />
-                            disponibil
-                          </span>
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="h-3 w-3 rounded-[4px] border border-[#E3E5DE] bg-[#F3F4F1]" />
-                            indisponibil (ocupat în MedSoft sau în afara programului)
-                          </span>
-                        </p>
                         {doctorLocations.length > 1 ? (
-                          <div className="rounded-2xl border border-[#E3E5DE] bg-white px-3 py-2.5">
-                            <p className="text-[14px] font-normal text-slate-700">
-                              Medicul lucrează în {doctorLocations.length} locații. Alege locația ca să vezi
-                              disponibilitatea ei.
-                            </p>
-                            {/* MED-UX-WIZ-003: locatiile sunt carduri clickabile (nu lista derulantă),
-                                derulabile orizontal ca sa rămână compacte. */}
-                            <div className="mt-2 flex snap-x gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin] sm:flex-wrap">
-                              <button
-                                className={`shrink-0 snap-start rounded-xl border px-3 py-1.5 text-left text-[14px] font-medium transition ${scheduleLocationId === "all" ? "border-primary bg-primary text-white" : "border-[#D6DEDE] bg-white text-slate-700"}`}
-                                data-testid="wizard-locatie-toate"
-                                onClick={() => setScheduleLocationId("all")}
-                                type="button"
-                              >
-                                Toate locațiile
-                              </button>
+                          <div className="rounded-2xl border border-[#E3E5DE] bg-white p-2.5">
+                            {/* MED-UX-WIZ-005: doar cardurile locatiilor (fara „Toate locațiile”, fara
+                                legenda și fara textul explicativ) — ecranul arata direct intervalele libere. */}
+                            <div className="flex snap-x gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin] sm:flex-wrap">
                               {doctorLocations.map((locatie) => {
                                 const activa = scheduleLocationId === locatie.location_id;
                                 const oras = (locatie.city ?? "").trim();
@@ -1779,99 +1746,58 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                           <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-4 py-10 text-sm text-slate-500">
                             Medicul nu are program activ în perioada selectată.
                           </div>
-                        ) : availabilityTimeLabels.length === 0 ? (
+                        ) : zileCuIntervale.length === 0 ? (
                           <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-4 py-10 text-sm text-slate-500">
-                            Nu există sloturi reale în perioada selectată.
+                            Nu sunt intervale libere în perioada selectată.
                           </div>
                         ) : (
-                          <div className="min-w-0 overflow-x-auto rounded-[24px] border border-[#d7ebe8] bg-[linear-gradient(180deg,#ffffff_0%,#f5fbfa_100%)] p-2 [scrollbar-width:thin]">
-                            {/* MED-UI-038: pe mobil grila se deruleaza in card, nu iese din pagina. */}
-                            <div
-                              className="grid w-full grid-cols-1 gap-1"
-                              style={{
-                                gridTemplateColumns: `96px repeat(${availabilityTimeLabels.length}, minmax(48px, 1fr))`,
-                                minWidth: `${96 + availabilityTimeLabels.length * 48}px`,
-                              }}
-                            >
-                              <div className="sticky left-0 z-20 flex min-h-[44px] items-center rounded-[16px] border border-white/80 bg-white/95 px-2.5 lg:min-h-[48px]">
-                                <div>
-                                  <p className="text-sm font-medium uppercase tracking-[0.18em] text-slate-500">Zi</p>
-                                  <p className="mt-0.5 text-sm font-medium text-slate-600">Program</p>
-                                </div>
-                              </div>
+                          <div className="min-w-0 space-y-1.5 rounded-[24px] border border-[#d7ebe8] bg-[linear-gradient(180deg,#ffffff_0%,#f5fbfa_100%)] p-2">
+                            {/* MED-UX-WIZ-006: se afiseaza DOAR intervalele libere, grupate pe zile.
+                                Celulele ocupate (MedSoft, Google, programari, hold-uri) nu se mai
+                                afiseaza deloc — nu conteaza cine le ocupa. */}
+                            {zileCuIntervale.map((day) => {
+                              const monthLabel = day.display.startsWith(day.dayNumber)
+                                ? day.display.slice(day.dayNumber.length).trim()
+                                : day.display;
 
-                              {availabilityTimeLabels.map((timeLabel) => (
+                              return (
                                 <div
-                                  className="flex min-h-[44px] items-center justify-center rounded-[16px] border border-white/80 bg-white/95 px-1 text-center text-sm font-medium text-slate-700 lg:min-h-[48px]"
-                                  key={`wizard-header-${timeLabel}`}
+                                  className="rounded-[18px] border border-white/80 bg-white/95 p-2"
+                                  key={`wizard-row-${day.value}`}
                                 >
-                                  {timeLabel}
-                                </div>
-                              ))}
-
-                              {visibleAvailabilityDays.map((day) => {
-                                const monthLabel = day.display.startsWith(day.dayNumber)
-                                  ? day.display.slice(day.dayNumber.length).trim()
-                                  : day.display;
-
-                                return (
-                                  <div className="contents" key={`wizard-row-${day.value}`}>
-                                    <div
-                                      className={`sticky left-0 z-10 flex min-h-[50px] items-center rounded-[16px] border px-2.5 text-left lg:min-h-[58px] ${selectedSlot?.day_value === day.value ? "border-primary/20 bg-primary/10 text-primary" : day.isToday ? "border-[#cfd9d8] bg-[#f2f5f5] text-slate-700" : "border-white/80 bg-white/95 text-slate-600"}`}
-                                    >
-                                      <div>
-                                        <span className="block text-sm font-medium">{day.title}</span>
-                                        <span className="mt-0.5 block text-sm opacity-80">
-                                          {day.dayNumber} {monthLabel}
-                                        </span>
-                                        {locationNameOf(day.schedule?.location_id ?? null) === null ? null : (
-                                          <span className="mt-0.5 block max-w-[130px] truncate text-[14px] font-normal opacity-70">
-                                            {locationNameOf(day.schedule?.location_id ?? null)}
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    {availabilityTimeLabels.map((timeLabel) => {
-                                      const daySlots = availabilitySlotsByDay.get(day.value);
-                                      const availableSlot = daySlots?.available.get(timeLabel) ?? null;
-                                      const scheduledSlot = daySlots?.all.get(timeLabel) ?? null;
-                                      const highlightedSlot = availableSlot ?? scheduledSlot;
+                                  <p className="text-sm font-medium text-slate-700">
+                                    {day.title}
+                                    <span className="ml-1.5 font-normal text-slate-500">
+                                      {day.dayNumber} {monthLabel}
+                                    </span>
+                                  </p>
+                                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                    {day.availableSlots.map((slot) => {
                                       const isSelectedSlot =
-                                        highlightedSlot !== null &&
-                                        selectedSlot?.start_date_time === highlightedSlot.start &&
-                                        selectedSlot.end_date_time === highlightedSlot.end;
-
-                                      if (availableSlot !== null) {
-                                        return (
-                                          <button
-                                            className={`min-h-[50px] rounded-[16px] border px-1 text-sm font-medium transition lg:min-h-[58px] ${isSelectedSlot ? "border-[#2e7e8f] bg-[#2e7e8f] text-white" : "border-[#d6dede] bg-[#eef2f2] text-slate-700 hover:border-[#bcc9c9] hover:bg-[#e4ebeb]"}`}
-                                            key={`${day.value}-${timeLabel}`}
-                                            onClick={() => {
-                                              void handleSelectSlot(
-                                                day.value,
-                                                availableSlot,
-                                                day.schedule?.location_id ?? null,
-                                              );
-                                            }}
-                                            type="button"
-                                          >
-                                            {availableSlot.label}
-                                          </button>
-                                        );
-                                      }
+                                        selectedSlot?.start_date_time === slot.start &&
+                                        selectedSlot.end_date_time === slot.end;
 
                                       return (
-                                        <div
-                                          className={`min-h-[50px] rounded-[16px] border lg:min-h-[58px] ${scheduledSlot !== null ? "border-[#d7dfdf] bg-[#edf1f1]" : "border-[#eef2f2] bg-[#f7f9f9]"}`}
-                                          key={`${day.value}-${timeLabel}`}
-                                        />
+                                        <button
+                                          className={`min-h-[44px] min-w-[64px] rounded-[14px] border px-2 text-sm font-medium transition ${isSelectedSlot ? "border-[#2e7e8f] bg-[#2e7e8f] text-white" : "border-[#d6dede] bg-[#eef2f2] text-slate-700 hover:border-[#bcc9c9] hover:bg-[#e4ebeb]"}`}
+                                          key={`${day.value}-${slot.start}`}
+                                          onClick={() => {
+                                            void handleSelectSlot(
+                                              day.value,
+                                              slot,
+                                              day.schedule?.location_id ?? null,
+                                            );
+                                          }}
+                                          type="button"
+                                        >
+                                          {slot.label}
+                                        </button>
                                       );
                                     })}
                                   </div>
-                                );
-                              })}
-                            </div>
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </div>

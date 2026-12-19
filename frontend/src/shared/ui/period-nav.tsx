@@ -36,10 +36,10 @@ export const periodWindow = (mode: PeriodMode, ancora: Date): { from: Date; to: 
   }
 
   if (mode === "saptamana") {
-    const zileDeLuni = (ancora.getDay() + 6) % 7;
-    const luni = addDays(ancora, -zileDeLuni);
+    // MED-UX-067: „săptămâna” = de azi următoarele 7 zile (nu luni-duminică cu zile trecute).
+    const start = startOfDay(ancora);
 
-    return { from: luni, to: addDays(luni, 7), label: `${scurt.format(luni)} - ${scurt.format(addDays(luni, 6))}` };
+    return { from: start, to: addDays(start, 7), label: `${scurt.format(start)} - ${scurt.format(addDays(start, 6))}` };
   }
 
   return {

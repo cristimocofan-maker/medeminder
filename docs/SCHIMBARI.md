@@ -3611,3 +3611,45 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon (360px/320px): `/zona-medicului` nu are derulare orizontală — casetele de flux intră pe
   ecran, titlul listei se rupe frumos, cardul „Următoarea programare” e pe toată lățimea.
 
+
+### 135. Zona medicului: MedSoft pe toată perioada aleasă + filtrare pe locație, „Săptămâna” = 7 zile de azi, contrast mărit (`MED-UX-067`)
+
+- **Cererile utilizatorului (19.12.2026):** „pe «Săptămâna asta» pe locația Proctohelp nu afișează
+  nimic, deși sunt programări cel puțin din MedSoft; verifică informațiile pe toate locațiile și
+  toate programările” + „intervalul de săptămână este de azi următoarele 7 zile, nu avem ce căuta pe
+  14.12” + „fă contrastul mai puternic între text și carduri, este foarte șters”.
+- **Cauze găsite:**
+  1. `useMedsoftBusy(new Date(), 1, doctorId)` — blocurile „Ocupat (MedSoft)” se cereau **doar pentru
+     ziua curentă**, indiferent de perioada aleasă (de aceea „Săptămâna asta” era goală);
+  2. blocurile MedSoft **nu aveau locația**, deci nu puteau fi filtrate pe locație (erau ascunse la
+     filtrare sau arătate greșit);
+  3. `periodWindow("saptamana")` lua luni–duminica săptămânii calendaristice (includea zile trecute,
+     ex. 14.12).
+- **Ce s-a schimbat — backend (`medsoft-busy.service.ts`):** `MedsoftBusyBlock` are acum
+  `location_id` (locația ferestrei din care vine blocul), trimis mai departe la `buildBlock`.
+- **Ce s-a schimbat — frontend:**
+  - `use-medsoft-busy.ts`: `MedsoftBusyBlock.location_id?: number | null`;
+  - `DoctorWorkspacePage.tsx`: `useMedsoftBusy(interval.from, zileDinInterval, doctorId)` (1 zi pentru
+    „Azi”/„Mâine”, 7 pentru săptămână, pînă la 31 pentru lună), iar blocurile se filtrează după
+    locația selectată (`block.location_id === locatieFiltru`);
+  - `shared/ui/period-nav.tsx`: `periodWindow("saptamana", ancora)` = `from = ancora (00:00)`,
+    `to = +7 zile`, etichetă `zz.ll - zz.ll` — se aplică peste tot unde se foloseşte `PeriodNav`
+    (Acasă, Finanțe, Cereri, Zona medicului);
+  - contrast: `tailwind.config.ts` → `subdued` `#6E8189` → `#47585E` (≈3.8:1 → ≈7:1 pe alb);
+    în Zona medicului: etichetele casetelor `text-gunmetal/80 font-medium`, „Dr./locația”
+    `text-gunmetal/85`, butoanele `text-gunmetal/80–/90`, cardurile cu `border-[#C9D6D4]` +
+    `shadow` fin (înainte `border-cloud/70`).
+- **Fișiere:** `backend/src/modules/medsoft-busy/medsoft-busy.service.ts`,
+  `frontend/src/modules/appointments/use-medsoft-busy.ts`,
+  `frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`,
+  `frontend/src/shared/ui/period-nav.tsx`, `frontend/tailwind.config.ts`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-064.tar.gz` (wizardul/dr. workspace dinainte de serie); restul în
+  git (diff față de `2811a3e`).
+- **Verificare (comandă → output):** `FE TSC OK`, `BE TSC OK` (anterior), `BE BUILD OK`,
+  „built in 5.56s”; deploy `frontend -> dist-next-20261219-162101`,
+  `backend -> TS=20261219-162102`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/zona-medicului` → „Săptămâna asta” (arată următoarele 7 zile, cu blocurile MedSoft) →
+  cardul locației Proctohelp → apar și programările din aplicație și blocurile „Ocupat (MedSoft)”
+  doar pentru locația aleasă; textul secundar mai închis la culoare.
+

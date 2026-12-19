@@ -16,6 +16,8 @@ export interface MedsoftBusyBlock {
   doctor_name: string;
   start_date_time: string;
   end_date_time: string;
+  /** MED-UX-067: locatia fereastrei din care vine blocul (pentru filtrarea pe locatii). */
+  location_id: number | null;
   /** Eticheta afisata in agenda (nu contine date de pacient). */
   label: string;
 }
@@ -178,14 +180,16 @@ export class MedsoftBusyQueryService {
 
           for (const interval of acoperit) {
             if (interval.start > cursor) {
-              blocuri.push(this.buildBlock(idMedic, medic.name, Math.max(cursor, windowStart), interval.start));
+              blocuri.push(
+                this.buildBlock(idMedic, medic.name, Math.max(cursor, windowStart), interval.start, fereastra.locationId),
+              );
             }
 
             cursor = Math.max(cursor, interval.end);
           }
 
           if (cursor < windowEnd) {
-            blocuri.push(this.buildBlock(idMedic, medic.name, Math.max(cursor, windowStart), windowEnd));
+            blocuri.push(this.buildBlock(idMedic, medic.name, Math.max(cursor, windowStart), windowEnd, fereastra.locationId));
           }
         }
       }
@@ -221,12 +225,19 @@ export class MedsoftBusyQueryService {
     return semn * (ore * 60 + minute);
   }
 
-  private buildBlock(doctorId: number, doctorName: string, startMs: number, endMs: number): MedsoftBusyBlock {
+  private buildBlock(
+    doctorId: number,
+    doctorName: string,
+    startMs: number,
+    endMs: number,
+    locationId: number | null,
+  ): MedsoftBusyBlock {
     return {
       doctor_id: doctorId,
       doctor_name: doctorName,
       start_date_time: new Date(startMs).toISOString(),
       end_date_time: new Date(endMs).toISOString(),
+      location_id: locationId,
       label: "Ocupat (MedSoft)",
     };
   }

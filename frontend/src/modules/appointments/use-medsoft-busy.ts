@@ -8,6 +8,8 @@ export interface MedsoftBusyBlock {
   doctor_name: string;
   start_date_time: string;
   end_date_time: string;
+  /** MED-UX-067: locația fereastrei din care vine blocul. */
+  location_id?: number | null;
   label: string;
 }
 

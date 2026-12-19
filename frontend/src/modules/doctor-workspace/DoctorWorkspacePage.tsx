@@ -88,14 +88,14 @@ const StatTile = ({
 }): JSX.Element => (
   <button
     aria-pressed={active}
-    className={`min-w-0 overflow-hidden rounded-[16px] border bg-white p-1.5 text-left transition sm:p-2 ${
-      active ? "border-vteal-500 ring-2 ring-vteal-500/30" : "border-cloud/70 hover:border-vteal-300"
+    className={`min-w-0 overflow-hidden rounded-[16px] border bg-white p-1.5 text-left shadow-[0_1px_2px_rgba(11,58,72,0.10)] transition sm:p-2 ${
+      active ? "border-vteal-500 ring-2 ring-vteal-500/30" : "border-[#C9D6D4] hover:border-vteal-400"
     } `}
     onClick={onClick}
     type="button"
   >
     <p className={`text-[18px] font-medium leading-none tracking-[-0.03em] ${tone}`}>{value}</p>
-    <p className="mt-1 break-words text-[11px] font-normal uppercase leading-[1.1] tracking-[0.02em] text-gunmetal/55">{label}</p>
+    <p className="mt-1 break-words text-[11px] font-medium uppercase leading-[1.1] tracking-[0.02em] text-gunmetal/80">{label}</p>
   </button>
 );
 
@@ -316,19 +316,28 @@ export const DoctorWorkspacePage = (): JSX.Element => {
   /**
    * MED-SLOT-011: si medicul vede ca ziua are programari in MedSoft (fara nume de pacient).
    * Blocurile apar doar in tabul „Toți”, ca filtrele de flux sa rămână corecte.
+   * MED-UX-067: se cer pentru toată perioada aleasă (azi / mâine / săptămâna / luna), nu doar azi,
+   * si se filtrează dupa locația selectată.
    */
-  const medsoftBusyQuery = useMedsoftBusy(new Date(), 1, doctorId);
-  const medsoftItems = medsoftBusyQuery.blocks.map((block, index) => ({
-    appointment_id: -(index + 1),
-    patient_display_name: "",
-    doctor_display_name: block.doctor_name,
-    start_date_time: block.start_date_time,
-    end_date_time: block.end_date_time,
-    checked_in_at: null,
-    in_cabinet_at: null,
-    results_finalized_at: null,
-    appointment_status: "Ocupat",
-  })) as unknown as AppointmentListItem[];
+  const zileMedsoft = Math.min(
+    31,
+    Math.max(1, Math.round((interval.to.getTime() - interval.from.getTime()) / 86_400_000)),
+  );
+  const medsoftBusyQuery = useMedsoftBusy(interval.from, zileMedsoft, doctorId);
+  const medsoftItems = medsoftBusyQuery.blocks
+    .filter((block) => locatieFiltru === null || block.location_id === locatieFiltru)
+    .map((block, index) => ({
+      appointment_id: -(index + 1),
+      patient_display_name: "",
+      doctor_display_name: block.doctor_name,
+      start_date_time: block.start_date_time,
+      end_date_time: block.end_date_time,
+      location_id: block.location_id ?? null,
+      checked_in_at: null,
+      in_cabinet_at: null,
+      results_finalized_at: null,
+      appointment_status: "Ocupat",
+    })) as unknown as AppointmentListItem[];
   const renderedList =
     tab === "toti"
       ? [...visible, ...medsoftItems].sort(
@@ -367,7 +376,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
           <span className="text-[14px] font-normal tabular-nums text-[#3D4B57]">
             {formatTime(appointment.start_date_time)}–{formatTime(appointment.end_date_time)}
           </span>
-          <span className="text-[14px] font-normal text-gunmetal/60">— fără nume —</span>
+          <span className="text-[14px] font-normal text-gunmetal/80">— fără nume —</span>
           <span className="ml-auto rounded-full bg-[#E7EAF0] px-2 py-[1px] text-[14px] font-normal text-[#4A5568]">
             Ocupat
           </span>
@@ -383,7 +392,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
         : Math.max(0, Math.floor((Date.now() - new Date(appointment.checked_in_at).getTime()) / 60_000));
 
     return (
-      <div className="rounded-[20px] border border-cloud/70 bg-white p-3" key={appointment.appointment_id}>
+      <div className="rounded-[20px] border border-[#C9D6D4] bg-white p-3 shadow-[0_1px_3px_rgba(11,58,72,0.10)]" key={appointment.appointment_id}>
         <div className="flex items-start gap-2.5">
           <span className="w-10 shrink-0 pt-0.5">
             <span className="block text-[14px] font-medium leading-none tabular-nums text-ink">
@@ -415,7 +424,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
 
             <span className="mt-0.5 block">
               <FitText
-                className="font-normal leading-snug text-gunmetal/65"
+                className="font-normal leading-snug text-gunmetal/85"
                 maxSize={14}
                 minSize={9}
                 text={
@@ -442,7 +451,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
                 </>
               ) : (
                 <>
-                  <Headset className="h-3 w-3 text-gunmetal/40" strokeWidth={2.2} />
+                  <Headset className="h-3 w-3 text-gunmetal/70" strokeWidth={2.2} />
                   Recepție
                 </>
               )}
@@ -524,7 +533,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
            */}
           <details className="relative ml-auto">
             <summary
-              className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-cloud bg-white px-2.5 py-1 text-[14px] font-normal text-gunmetal/70 transition select-none hover:border-primary/40"
+              className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-[#C9D6D4] bg-white px-2.5 py-1 text-[14px] font-normal text-gunmetal/90 transition select-none hover:border-primary/40"
               title="Mai multe actiuni"
             >
               ···
@@ -547,7 +556,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
 
               {appointment.checked_in_at === null ? null : (
                 <button
-                  className="inline-flex items-center justify-center gap-1 rounded-full border border-cloud bg-white px-2.5 py-1 text-[14px] font-normal text-gunmetal/60 transition active:bg-cloud/40 disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-1 rounded-full border border-cloud bg-white px-2.5 py-1 text-[14px] font-normal text-gunmetal/80 transition active:bg-cloud/40 disabled:opacity-60"
                   disabled={checkInMutation.isPending || undoCheckInMutation.isPending}
                   onClick={() => undoCheckInMutation.mutate(appointment.appointment_id)}
                   type="button"
@@ -802,7 +811,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
         {appointmentsQuery.isPending ? (
           [0, 1, 2].map((key) => <div className="h-[104px] animate-pulse rounded-[20px] bg-white/70" key={key} />)
         ) : appointmentsQuery.isError ? (
-          <div className="rounded-[20px] border border-cloud/70 bg-white px-4 py-6 text-center">
+          <div className="rounded-[20px] border border-[#C9D6D4] bg-white px-4 py-6 text-center shadow-[0_1px_3px_rgba(11,58,72,0.10)]">
             <p className="text-[14px] font-medium text-ink">Nu am putut încărca programările</p>
             <p className="mt-1 text-[14px] text-subdued">Verifică conexiunea cu serverul și încearcă din nou.</p>
             <button
@@ -815,7 +824,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
             </button>
           </div>
         ) : visible.length === 0 ? (
-          <div className="rounded-[20px] border border-cloud/70 bg-white px-4 py-6 text-center">
+          <div className="rounded-[20px] border border-[#C9D6D4] bg-white px-4 py-6 text-center shadow-[0_1px_3px_rgba(11,58,72,0.10)]">
             <p className="text-[14px] font-medium text-ink">
               {tab === "asteapta"
                 ? "Toți pacienții au fost preluați"

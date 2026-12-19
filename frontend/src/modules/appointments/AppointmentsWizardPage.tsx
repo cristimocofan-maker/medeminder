@@ -653,21 +653,25 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   }, [allDoctors, normalizedDoctorSearchValue, selectedSpecializationId]);
 
   const normalizedPatientSearchValue = patientSearchValue.trim().toLocaleLowerCase();
+  const cifreCautarePacient = patientSearchValue.replace(/\D/g, "");
   const filteredPatients = useMemo(() => {
     const baseItems = patients.filter((patient) => {
       if (normalizedPatientSearchValue === "") {
         return true;
       }
 
+      // MED-UX-WIZ-021: căutarea după telefon compară cifrele („+40744750998” = „0744750998”).
       return (
         patient.patient_display_name.toLocaleLowerCase().includes(normalizedPatientSearchValue) ||
         patient.phone_number.includes(patientSearchValue.trim()) ||
+        (cifreCautarePacient.length >= 3 &&
+          phoneMatchKey(patient.phone_number).includes(cifreCautarePacient.slice(-9))) ||
         (patient.cnp ?? "").includes(patientSearchValue.trim())
       );
     });
 
     return baseItems.slice(0, 8);
-  }, [normalizedPatientSearchValue, patientSearchValue, patients]);
+  }, [cifreCautarePacient, normalizedPatientSearchValue, patientSearchValue, patients]);
 
   const exactPhoneMatch = useMemo(() => {
     const normalizedPhone = phoneMatchKey(newPatientDraft.phone_number);
@@ -842,6 +846,10 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     if (prefillPhone === "" && prefillName === "") {
       return;
     }
+
+    // MED-UX-WIZ-021: venind din cerere, căutarea în lista de pacienți nu are rost — pacientul
+    // se caută automat după telefon. Lista rămîne la un clic („Caută în pacienții existenți”).
+    setPatientListHidden(true);
 
     if (prefillPhone !== "") {
       setPatientSearchValue((curent) => (curent === "" ? prefillPhone : curent));
@@ -1855,22 +1863,44 @@ export const AppointmentsWizardPage = (): JSX.Element => {
             {currentStep === "patient" ? (
               <div className="space-y-3">
                 <BackButton label="Înapoi la oră" onClick={() => setCurrentStep("schedule")} />
+                {patientListHidden && selectedPatient !== null ? (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2"
+                    data-testid="wizard-pacient-gasit"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-[14px] text-emerald-900">
+                      Pacient găsit după telefon:{" "}
+                      <span className="font-medium">{selectedPatient.patient_display_name}</span> ·{" "}
+                      {selectedPatient.phone_number}
+                    </span>
+                    <button
+                      className="shrink-0 rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-[13px] font-normal text-emerald-800"
+                      onClick={() => {
+                        setSelectedPatientId(null);
+                        setPatientListHidden(false);
+                      }}
+                      type="button"
+                    >
+                      Schimbă pacientul
+                    </button>
+                  </div>
+                ) : null}
                 <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
                   {patientListHidden ? null : (
                   <div
                     className={`${sosesteDinCerere && patientMode === "new" ? "order-2" : "order-1"} min-w-0 rounded-2xl p-3 lg:order-2 ${patientMode === "existing" ? "bg-[#F2F7F6]" : ""}`}
                   >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="text-[14px] font-normal uppercase tracking-[0.18em] text-slate-600">
-                        Pacient existent
-                      </p>
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded-full bg-[#EDF0E8] px-2 py-0.5 text-[14px] font-normal text-[#5C6A6E]">
+                    {/* MED-UX-WIZ-021: antet pe două rînduri — titlul nu se mai rupe în 3 rînduri
+                        și butonul „Adaugă pacient” nu mai iese din ecran pe telefon. */}
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+                      <p className="whitespace-nowrap text-[15px] font-medium text-slate-700">Pacient existent</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="whitespace-nowrap rounded-full bg-[#EDF0E8] px-2 py-0.5 text-[13px] font-normal text-[#5C6A6E]">
                           {filteredPatients.length} {filteredPatients.length === 1 ? "pacient" : "pacienți"}
                         </span>
                         {/* MED-UX-WIZ-014: buton vizibil în dreapta, deasupra listei. */}
                         <button
-                          className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[13px] font-medium text-white transition hover:bg-primary/90"
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-primary px-2.5 py-1 text-[13px] font-medium text-white transition hover:bg-primary/90"
                           data-testid="wizard-adauga-pacient"
                           onClick={() => {
                             setPatientMode("new");
@@ -1892,24 +1922,17 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                       </div>
                     ) : (
                       <>
-                        <label
-                          className="flex items-center justify-between gap-2 text-[14px] font-normal uppercase tracking-[0.18em] text-slate-600"
-                          htmlFor="wizard-patient-search"
-                        >
-                          <span>Caută</span>
-                        </label>
-                        <div className="relative mt-2">
-                          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                          <input
-                            className="input-base pl-11"
-                            id="wizard-patient-search"
-                            onChange={(event) => setPatientSearchValue(event.target.value)}
-                            placeholder="Caută după nume, telefon sau CNP"
-                            value={patientSearchValue}
-                          />
-                        </div>
+                        <FloatField
+                          autoComplete="off"
+                          hint="nume, telefon sau CNP"
+                          id="wizard-patient-search"
+                          label="Caută pacient"
+                          onChange={(value) => setPatientSearchValue(value)}
+                          type="search"
+                          value={patientSearchValue}
+                        />
 
-                        <div className="mt-3 max-h-[460px] overflow-y-auto rounded-xl border border-[#E9ECE5] bg-white">
+                        <div className="mt-2 max-h-[460px] overflow-y-auto rounded-xl border border-[#E9ECE5] bg-white">
                           {filteredPatients.length === 0 ? (
                             <div className="px-3 py-6 text-[14px] text-[#5C6A6E]">
                               Nu am găsit pacienți pentru filtrarea curentă.
@@ -1982,6 +2005,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                   </div>
                   )}
 
+                  {patientListHidden && selectedPatientId !== null ? null : (
                   <div
                     className={`${sosesteDinCerere && patientMode === "new" ? "order-1" : "order-2"} min-w-0 rounded-2xl p-3 lg:order-1 ${patientListHidden ? "lg:col-span-2" : ""} ${patientMode === "new" ? "bg-[#F2F7F6]" : ""}`}
                     onFocus={() => setPatientMode("new")}
@@ -2112,6 +2136,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                       </div>
                     ))}
                   </div>
+                  )}
                 </div>
 
                 <div className="rounded-[30px] border border-slate-200 bg-white p-4">

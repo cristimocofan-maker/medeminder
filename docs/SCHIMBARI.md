@@ -3200,3 +3200,35 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/cereri` → „Preia” → apare meniul cu Programează / Apelează / Închide cererea; la
   „Închide cererea” apare cîmpul de notă și cererea iese din listă.
 
+
+### 120. Wizard, pasul „Pacient”: antet lizibil + zona „Pacient existent” ascunsă cînd se vine din cerere (`MED-UX-WIZ-021`)
+
+- **Cererile utilizatorului (19.12.2026, două capturi):** „asta arată semi dezastru” (antetul
+  „PACIENT EXISTENT / 0 pacienți / CAUTĂ” se rupea în 3 rînduri, pilula pe 2 rînduri, butonul
+  „Adaugă pacient” tăiat la marginea ecranului) și „de fapt toată zona asta nu își are rost”
+  (căutarea pre-completată cu telefonul din cerere nu găsea pe nimeni + lista inutilă cînd pacientul
+  vine din cerere).
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - antetul panoului: titlu pe un rînd, fără uppercase/tracking, pilula și butonul
+    `whitespace-nowrap`, `flex-wrap` — nu se mai rup și nu mai iese nimic din ecran;
+  - eticheta „Caută” și iconița au fost înlocuite cu un `FloatField` „Caută pacient”
+    (`hint="nume, telefon sau CNP"`);
+  - căutarea după telefon compară **cifrele** (ultimele 9) — „+40744750998” găsește „0744750998”
+    (înainte `includes` pe text nu găsea nimic);
+  - venind din cerere (`phone`/`name` în URL / prefill din sesiune) → `patientListHidden` devine
+    `true`: zona „Pacient existent” (listă + căutare) **nu se mai afișează**; rămîne doar formularul
+    „Pacient nou” pe toată lățimea, cu butonul „Caută în pacienții existenți” pentru cine vrea lista;
+  - dacă telefonul din cerere corespunde unui pacient din clinică, acesta e preselectat și apare
+    cardul verde **„Pacient găsit după telefon: Nume · telefon”** (`data-testid="wizard-pacient-gasit"`)
+    cu buton „Schimbă pacientul” (readuce lista); formularul de pacient nou nu se mai afișează în
+    acest caz.
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-022.tar.gz` (`tmp/AppointmentsWizardPage.pre-022.tsx` din git
+  HEAD `9af61a6`); frontend anterior pe server: `frontend/dist-next-20261219-153209`.
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.53s”; deploy `frontend/dist -> dist-next-20261219-153314`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/cereri` → „Programează” → pasul „Pacient” fără zona „Pacient existent”; dacă telefonul
+  există în clinică apare cardul verde cu pacientul găsit; „Schimbă pacientul” readuce lista și
+  căutarea găsește după telefon scris cu sau fără `+40`.
+

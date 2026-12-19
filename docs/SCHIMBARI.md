@@ -2238,3 +2238,64 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   nu există cont cu parolă cunoscută); serviciul `/medsoft-busy` a fost verificat direct pe
   producție, read-only (cifrele de mai sus).
 
+
+### 92. Managerul clinicii își alege singur dacă este și medic (`MED-RBAC-005`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „ca manager de clinica as sa pot selecta si
+  functia medic. (exista deja, dar vreau nu credca ca este alocat corect unui cont. Doar managerul
+  poate alege daca este si medic, nu este obligatoriu)". Comutatorul „Manager / Medic" exista deja în
+  meniu (`MainLayout.tsx`), dar pornea doar dacă `users.doctor_id` era completat — iar valoarea se
+  putea pune doar din baza de date.
+- **Stare producție (citit 19.12.2026, read-only):** `users.doctor_id` există (integer, NULL, FK
+  `users_doctor_fk` → `doctors(doctor_id)` ON DELETE SET NULL); contul `admin@proctohelp.ro`
+  (administrator) are `doctor_id = 5` (Cătălin Dudu); `receptie@proctohelp.ro` are `doctor_id` NULL;
+  medicii clinicii 2: 5, 7, 8, 10, 110.
+- **Ce s-a schimbat (backend):**
+  - endpoint nou `PATCH /auth/me/doctor`, corp `{ "doctor_id": 5 | null }` (cheia e obligatorie,
+    valoarea poate fi `null` = managerul nu este medic);
+  - `AuthService.authMeDoctor` (`backend/src/modules/auth/services/auth.service.ts`): doar contul cu
+    rol manager (`resolveClinicRole(...) === "administrator"`) și care nu e cont de platformă;
+    medicul ales trebuie să existe și să fie activ în clinica contului (`getDoctorInClinic`), altfel
+    `VALIDATION_ERROR`; se actualizează doar rândul contului propriu
+    (`UPDATE users SET doctor_id=… WHERE user_id=$1 AND clinic_id=$2`);
+  - 403 `FORBIDDEN` „Doar managerul clinicii poate alege dacă este și medic." pentru medic, recepție,
+    platformă.
+- **Ce s-a schimbat (frontend):**
+  - `frontend/src/auth/auth-context.tsx`: `refreshSession()` expus (recitește `/auth/me`), ca sesiunea
+    să capete noul `doctor_id` fără relogare;
+  - card nou `ManagerDoctorLinkCard` în Setări → Date clinică (`ClinicSettingsPage.tsx`): bifă
+    „Sunt și medic în clinică" + select „Medicul din spatele contului" (doar medicii activi), buton
+    „Salvează" activ doar dacă s-a schimbat ceva; apare doar pentru rolul manager (ceilalți nu văd
+    cardul); scrie „Contul nu este legat de niciun medic." / „Legat acum de: Dr. …".
+- **Ce NU s-a schimbat:** eticheta contului (`users.user_role_label`) rămâne „administrator"; nu se
+  pot lega alte conturi (fiecare manager își alege doar contul lui).
+- **Fișiere:** `backend/src/modules/auth/{auth.routes.ts,constants/auth.constants.ts,dto/auth-me-doctor.request.dto.ts,validators/auth.validator.ts,repositories/auth.queries.ts,repositories/auth.repository.ts,services/auth.service.ts,controllers/auth.controller.ts}`,
+  `backend/tests/auth/manager-doctor.unit.test.ts`,
+  `frontend/src/auth/auth-context.tsx`,
+  `frontend/src/modules/clinic-settings/{ManagerDoctorLinkCard.tsx,ClinicSettingsPage.tsx}`,
+  `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-rbac-005.tar.gz` (fișierele de mai sus, înainte de modificare);
+  backend-ul vechi în producție: `/root/backups/backend-dist-20261219-123606`; frontend-ul vechi:
+  `frontend/dist-next-20261219-122102`.
+- **Verificare:**
+  - `backend: tsc -p tsconfig.json` → fără erori; `jest --config ..\tmp\jest.unit.config.js
+    --testMatch "**/tests/auth/manager-doctor.unit.test.ts"` → „Tests: 4 passed, 4 total”;
+    suita unitară existentă → „Test Suites: 5 passed, Test Suites: 59 passed”.
+  - deploy: backend `TS=20261219-123606` (`systemctl is-active` → active/active; `grep meDoctor`
+    în `dist/modules/auth/auth.routes.js` → linia 15), frontend `dist-next-20261219-123616`.
+  - producție HTTP: `PATCH /api/auth/me/doctor` fără token → `HTTP 401 UNAUTHORIZED`; cu token
+    invalid → `HTTP 401 „Sesiunea a expirat…”` (ruta există și e protejată de auth);
+    bundle public: `assets/ClinicSettingsPage-BoxMl7zc.js` conține `manager-is-doctor` și
+    `/auth/me/doctor`.
+  - browser (producție, sesiune mockuită de manager fără `doctor_id`, iframe 390px):
+    cardul apare cu bifa nebifată și butonul „Salvează" dezactivat → după bifare apare selectul cu
+    medicii („Alege medicul…", Cătălin Dudu, Bică Marius, Oana Dudu) → după „Salvează" toast „Contul
+    este legat de medicul ales” + „În meniu apare comutatorul „Manager / Medic”.”, cardul scrie
+    „Legat acum de: Dr. Cătălin Dudu.”, în meniu apar butoanele „Manager” și „Medic” → click pe
+    „Medic” duce pe `/zona-medicului` („ZONA MEDICULUI · Pacienții mei …”), „Manager” revine pe `/`.
+  - screenshot-uri: `tmp/manager-medic-390.png`, `tmp/manager-medic-dupa-390.png`,
+    `tmp/manager-mod-medic-390.png`.
+- **Neacoperit:** fluxul nu a fost rulat cu contul real de producție (nu avem parola contului de
+  manager); API-ul a fost mockuit în browser, iar ruta reală a fost verificată doar pe partea de auth
+  (401). Niciun rând din producție nu a fost modificat pentru test.
+

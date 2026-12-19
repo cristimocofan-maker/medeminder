@@ -122,47 +122,67 @@ export const DoctorsPage = (): JSX.Element | null => {
 
       <div className="panel overflow-hidden">
         {/* MED-UX-116: fără coloana / filtrul de specializare; rânduri compacte care intră în ecranul telefonului. */}
-        <table className="w-full table-fixed border-collapse">
-          <thead className="bg-slate-50">
-            <tr>
-              <th className="hidden px-4 py-3 text-left text-sm font-medium text-slate-500 lg:table-cell lg:w-20 lg:py-4">
-                ID
-              </th>
-              <th className="px-3 py-2 text-left text-sm font-medium text-slate-500 lg:px-4 lg:py-4">Doctor</th>
-              <th className="w-[190px] px-3 py-2 text-right text-sm font-medium text-slate-500 lg:w-[220px] lg:px-4 lg:py-4">
-                Acțiune
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {doctorsItems.map((doctor) => (
-              <tr className="border-t border-slate-100" key={doctor.doctor_id}>
-                <td className="hidden px-4 py-4 text-sm font-medium text-ink lg:table-cell">
-                  {doctor.doctor_id}
-                </td>
-                <td className="truncate px-3 py-2 text-sm text-ink lg:px-4 lg:py-4">
-                  {doctor.doctor_display_name}
-                </td>
-                <td className="px-3 py-2 text-right lg:px-4 lg:py-4">
-                  <div className="flex justify-end gap-1.5">
-                    <Link
-                      className="button-secondary inline-flex min-h-10 whitespace-nowrap px-2.5 py-1.5 text-sm"
-                      to={`/doctori/${doctor.doctor_id}/program`}
-                    >
-                      Program
-                    </Link>
-                    <Link
-                      className="button-secondary inline-flex min-h-10 whitespace-nowrap px-2.5 py-1.5 text-sm"
-                      to={`/doctori/${doctor.doctor_id}`}
-                    >
-                      Editează
-                    </Link>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {/* MED-UX-117: nume + specializare pe același rând, „Activ” și „CAS” pe un rând; pe telefon
+            fiecare medic are două rânduri (nume · specializare; apoi starea + butoanele). */}
+        <div className="hidden items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-500 lg:grid lg:grid-cols-[56px_minmax(0,1fr)_148px_172px]">
+          <span>ID</span>
+          <span>Doctor</span>
+          <span>Status</span>
+          <span className="text-right">Acțiune</span>
+        </div>
+
+        <ul className="divide-y divide-slate-100">
+          {doctorsItems.map((doctor) => (
+            <li
+              className="flex flex-col gap-1.5 px-3 py-2 lg:grid lg:grid-cols-[56px_minmax(0,1fr)_148px_172px] lg:items-center lg:gap-2 lg:px-4 lg:py-3"
+              key={doctor.doctor_id}
+            >
+              <span className="hidden text-sm font-medium text-ink lg:inline">{doctor.doctor_id}</span>
+
+              <p className="min-w-0 truncate text-sm text-ink">
+                <span className="font-medium">{doctor.doctor_display_name}</span>
+                {doctor.specialization_display_name === undefined ||
+                doctor.specialization_display_name === "" ? null : (
+                  <span className="text-slate-500"> · {doctor.specialization_display_name}</span>
+                )}
+              </p>
+
+              <div className="flex items-center gap-1.5 lg:contents">
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[14px] font-normal ${
+                      doctor.is_active ? "bg-[#E4F6EE] text-[#12654C]" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {doctor.is_active ? "Activ" : "Inactiv"}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[14px] font-normal ${
+                      doctor.accepts_cas === true ? "bg-vteal-100 text-vteal-800" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {doctor.accepts_cas === true ? "CAS" : "Fără CAS"}
+                  </span>
+                </span>
+
+                <span className="ml-auto flex shrink-0 gap-1.5 lg:ml-0 lg:justify-end">
+                  <Link
+                    className="button-secondary inline-flex min-h-10 whitespace-nowrap px-2.5 py-1.5 text-sm"
+                    to={`/doctori/${doctor.doctor_id}/program`}
+                  >
+                    Program
+                  </Link>
+                  <Link
+                    className="button-secondary inline-flex min-h-10 whitespace-nowrap px-2.5 py-1.5 text-sm"
+                    to={`/doctori/${doctor.doctor_id}`}
+                  >
+                    Editează
+                  </Link>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
 
         <div className="flex flex-col gap-3 border-t border-slate-100 px-3 py-3 md:flex-row md:items-center md:justify-between md:px-6 md:py-4">
           <p className="text-sm text-slate-500">

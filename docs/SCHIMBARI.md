@@ -2101,3 +2101,46 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   textul „Proctologie” nu mai apare în pagină; antet tabel „ID · Doctor · Acțiune”. La 1280px: 80px /
   662px / 220px, ID vizibil.
 
+
+
+### 89. `/doctori` + serviciile medicului: nume cu specializarea pe același rând, „Activ”/„CAS” pe un rând, serviciu cu preț pe același rând (`MED-UX-117`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026: „hai si pe pagina doctori compacteaza nume
+  medic,. si specializare pe acelasi rand activi si cas pe unr rand”, „paoi compacteaza si lista pre
+  serviicii pret / 1 ramd”.
+- **Ce s-a schimbat (`DoctorsPage.tsx`):**
+  - tabelul de pe `/doctori` a fost înlocuit cu o listă responsive; pe telefon fiecare medic are
+    2 rânduri: rândul 1 = **nume · specializare** (o singură linie, trunchiată cu `…`), rândul 2 =
+    pastilele **Activ/Inactiv** și **CAS/Fără CAS** + butoanele „Program”/„Editează” (aceeași linie);
+  - pe desktop rămâne grilă cu 4 coloane: `[56px minmax(0,1fr) 148px 172px]` = ID / Doctor (nume ·
+    specializare) / Status (cele două pastile) / Acțiune; antetul are aceleași lățimi, deci coloanele
+    sunt aliniate;
+  - rând 82px pe telefon (era 57px cu o singură linie), 64px pe desktop; fără scroll orizontal
+    (`scrollWidth 390 = innerWidth 390`).
+- **Ce s-a schimbat (`components/DoctorServicesOverrides.tsx`, pagina `/doctori/:id`):**
+  - fiecare serviciu moștenit: pe telefon **numele serviciului și prețul stau pe același rând** (prețul
+    în pastilă, în dreapta), iar pe rândul 2 stau durata (`30 min`), comutatorul `Da/Nu` și butonul de
+    personalizare; descrierea se vede doar pe desktop (`xl`);
+  - butonul are etichetă scurtă pe telefon („Personalizează” / „Revino la implicit”) și eticheta
+    completă pe desktop („Setează pentru medic”);
+  - cardul de serviciu: 93px pe telefon (era 131px — butonul cădea pe un al 3-lea rând);
+  - serviciile exclusive: nume + preț pe același rând pe telefon, durata și butoanele pe rândul 2;
+  - pe desktop (`xl`) grilele rămân exact cele de dinainte
+    (`minmax(0,1fr) 160px 124px 112px auto`).
+- **Fișiere:** `frontend/src/modules/doctors/DoctorsPage.tsx`,
+  `frontend/src/modules/doctors/components/DoctorServicesOverrides.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/src-backup-med-ux-117-20261219-135758.tar.gz` — versiunile de dinainte, luate din
+  git HEAD `d8c17dc`; pe server frontend anterior `dist-next-20261219-115438`; `dist` →
+  `dist-next-20261219-115752`.
+- **Verificare (comandă → output):** `tsc --noEmit` → exit 0; `npm run build` → `built in 5.80s`;
+  public `index-BM0aPCTb.js`, `DoctorSchedulePage-hkMH9JuZ.js`. Mobil pe prod (sesiune mockuită, iframe
+  390×844): `/doctori` — 5 rânduri de 82px, text „Dr. Andrei Popescu 1 · Proctologie” apoi
+  „Activ | CAS | Program | Editează”; `scrollWidth 390 = innerWidth 390`. `/doctori/5` — card serviciu
+  93px: rândul 1 „Consultație proctologică … 150 lei”, rândul 2 „30 min · Da · Personalizează”
+  (buton 125px, marginea dreaptă 349 = marginea rândului). Desktop (iframe 1280): `/doctori` — antet
+  ID x=321 / Doctor x=389 / Status x=907 / Acțiune x=1067, rând ID x=321 / nume x=385 / „Activ CAS”
+  x=911 / butoane x=1067, rând 64px; `/doctori/5` — grid `minmax(0,1fr) 160px 124px 112px auto`, rând
+  60px.
+- **Neacoperit:** verificarea s-a făcut cu date mock în browser (nu pe datele reale ale clinicii);
+  salvarea personalizărilor de servicii nu a fost apăsată (nu era nevoie — doar layout schimbat).
+

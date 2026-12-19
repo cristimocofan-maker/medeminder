@@ -1783,3 +1783,38 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   `api_schema_neschimbat: true`, `name_neschimbat: true`, `error_mode_neschimbat: true`.
 - **Neacoperit:** nu am făcut un apel real nou; de confirmat cu un apel din fixul clinicii că agentul
   pune întrebarea exact în forma cerută și că rezervarea trece cu numărul spus.
+
+### 81. Agent vocal: „Vă mai pot ajuta cu ceva?” o singură dată pe apel (`MED-VOICE-UX-111`)
+
+- **Ce / de ce:** observația utilizatorului din 19.12.2026: „agentul insista de prea multe ori va mai
+  pot ajuta cu ceva? in ultimul apel.” În apelul `conv_1301ma6y3884ee5amwt2c9zr7axe` (19.12.2026
+  10:38 UTC, 227 s, de pe 0351430076 — apel în care **programarea s-a confirmat** după fixul #79/#80)
+  întrebarea a apărut de **5 ori** (129 s, 139 s, 153 s, 167 s, 205 s), de fiecare dată după câte un
+  răspuns informativ; și în apelul `conv_4001ma6syfk0fbtrysbx933g53n4` tot de 5 ori.
+- **Ce am schimbat (promptul agentului live `agent_6501m6rsr4t4f3xtvjmbas9mzp5j`, verificat că are
+  +40351060014):** 3 înlocuiri (15.648 → **16.383** caractere):
+  - pasul 8 din flux: „Întrebarea se pune O SINGURĂ DATĂ în tot apelul: NU o adaugi după răspunsurile
+    informative și NU o repeți după ce pacientul pune altă întrebare.”
+  - `# DACĂ PACIENTUL REFUZĂ`: după o întrebare informativă (preț, asigurare, program, adresă, orașe,
+    medici) răspunzi și te oprești — fără „Vă mai pot ajuta cu ceva?” / „…cu altceva?”;
+  - `# ÎNCHEIEREA APELULUI`: „Vă mai pot ajuta cu ceva?” se spune O SINGURĂ DATĂ în tot apelul —
+    după confirmarea programării (sau după notarea solicitării); dacă apelul e doar informativ, o
+    dată la final; dacă pacientul pune altă întrebare, răspunzi și NU o mai repeți.
+- **Ce am schimbat (backend):** `voice-booking.service.ts`, `note_ro` din `finalize` (răspunsul după
+  `confirma_programare`): „Intreaba «Va mai pot ajuta cu ceva?» O SINGURA DATA in tot apelul, dupa
+  aceasta confirmare, si ASTEPTA raspunsul; daca ai intrebat deja in acest apel, nu mai repeta
+  intrebarea. … si nu adauga intrebarea dupa raspunsurile informative (pret, asigurare, program,
+  adresa).”
+- **Backup-uri:** agent: `/root/backups/agent-live-backup-20261219104627.json`; backend anterior:
+  `/root/backups/backend-dist-20261219-104649`.
+- **Fișiere:** `backend/src/modules/voice-booking/services/voice-booking.service.ts`,
+  `docs/agent-vocal-proctohelp-prompt-live-2026-12-19.txt` (snapshot actualizat), `docs/SCHIMBARI.md`.
+- **Verificare (comandă → output):** PATCH agent HTTP 200 → `prompt_identic: true` (16.383),
+  `regula_odata: true`, `fara_vechiul_text: true`, `tool_ids_neschimbate: true`,
+  `llm_neschimbat: true`, `first_message_neschimbat: true`, `language_neschimbata: true`;
+  `tsc -p tsconfig.json` fără erori; `jest` → `Test Suites: 4 passed, Tests: 55 passed`; după deploy
+  `medreminder-app` + `medreminder-sms-worker` → `active / active`; în
+  `dist/.../voice-booking.service.js`: „Intreaba «Va mai pot ajuta cu ceva?» O SINGURA DATA in tot
+  apelul…”.
+- **Neacoperit:** nu am un apel real nou după acest PATCH; de confirmat la următorul apel (întrebarea
+  trebuie să apară o singură dată, după confirmare).

@@ -3492,8 +3492,11 @@ export class VoiceBookingService {  constructor(
       next_action: "ask_more_help",
       note_ro:
         "Nu vorbi despre SMS si nu spune ca ai trimis ceva: confirmarea pleaca automat, dupa apel. " +
-        "Intreaba «Va mai pot ajuta cu ceva?» si ASTEPTA raspunsul. Cheama end_call abia dupa ce pacientul " +
-        "spune ca nu mai vrea sau isi ia la revedere. Nu inchide in aceeasi replica in care ai pus intrebarea.",
+        "Intreaba «Va mai pot ajuta cu ceva?» O SINGURA DATA in tot apelul, dupa aceasta confirmare, si " +
+        "ASTEPTA raspunsul; daca ai intrebat deja in acest apel, nu mai repeta intrebarea. " +
+        "Cheama end_call abia dupa ce pacientul spune ca nu mai vrea sau isi ia la revedere. " +
+        "Nu inchide in aceeasi replica in care ai pus intrebarea si nu adauga intrebarea dupa " +
+        "raspunsurile informative (pret, asigurare, program, adresa).",
     };
   }
 

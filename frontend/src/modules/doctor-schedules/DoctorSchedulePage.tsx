@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Select } from "../../shared/ui/select";
 import { AxiosError } from "axios";
 import { AlertCircle, ArrowLeft, LoaderCircle, Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getDoctorById } from "../doctors/doctors.api";
-import { getDoctorSchedules, upsertDoctorSchedule } from "./doctor-schedules.api";
+import { listClinicLocations, type ClinicLocation } from "../clinic-locations/clinic-locations.api";
+import { listLocationSpecializations } from "../clinic-locations/clinic-locations.api";
+import { getDoctorSchedules, upsertDoctorSchedule, deleteDoctorSchedule } from "./doctor-schedules.api";
 import type { DoctorScheduleDay, UpsertDoctorSchedulePayload } from "./doctor-schedules.types";
 import { useToast } from "../../shared/ui/toast-provider";
 import type { ApiErrorResponse } from "../../shared/types/api";
@@ -26,28 +29,46 @@ const weekdayLabels = [
   { value: 7, label: "Duminică" },
 ] as const;
 
+/**
+ * MED-UX-106: orele din program se aleg din 5 in 5 minute, nu din 30 in 30.
+ * Programele reale pot incepe la orice multiplu de 5 (ex. dr. Dudu: 18:40 si 18:25, pasul grilei 5 min).
+ * Cu lista din 30 in 30, o asemenea ora nu exista intre optiuni: selectorul aparea gol si nu se putea alege.
+ */
+const TIME_OPTIONS_STEP_MINUTES = 5;
+
 const buildTimeOptions = (): string[] => {
   const timeOptions: string[] = [];
 
-  for (let totalMinutes = 0; totalMinutes < 24 * 60; totalMinutes += 30) {
+  for (let totalMinutes = 0; totalMinutes < 24 * 60; totalMinutes += TIME_OPTIONS_STEP_MINUTES) {
     timeOptions.push(formatMinutesAsTime(totalMinutes));
   }
 
   return timeOptions;
 };
 
-const durationOptions = Array.from({ length: 6 }, (_value, index) => String((index + 1) * 10));
+/** Pastreaza ora salvata in lista chiar daca nu se incadreaza in pasul standard (date vechi). */
+const withCurrentTime = (timeOptions: string[], currentTime: string): string[] => {
+  if (currentTime === "" || timeOptions.includes(currentTime)) {
+    return timeOptions;
+  }
+
+  return [...timeOptions, currentTime].sort((left, right) => left.localeCompare(right));
+};
+
+/** Duratele de consultatie oferite in program (5 si 15 minute sunt cerute explicit de clinici). */
+const DURATION_MINUTES_OPTIONS = ["5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "60"];
 
 const defaultInactiveStartTime = "09:00";
 const defaultInactiveEndTime = "10:00";
 
+/** Locatia aleasa ultima data se pastreaza, ca programul sa nu"sara"pe alta locatie dupa refresh. */
+const LOCATION_STORAGE_KEY = "medreminder.program.locatie";
 
 const buildDayState = (schedule: DoctorScheduleDay | undefined): DayFormState => {
   return {
     start_time: schedule?.start_time ?? "",
     end_time: schedule?.end_time ?? "",
-    appointment_duration_minutes:
-      schedule === undefined ? "30" : String(schedule.appointment_duration_minutes),
+    appointment_duration_minutes: schedule === undefined ? "30" : String(schedule.appointment_duration_minutes),
     is_active: schedule?.is_active ?? false,
   };
 };
@@ -57,11 +78,7 @@ const isDayStateComplete = (dayState: DayFormState | undefined): boolean => {
     return false;
   }
 
-  if (
-    dayState.start_time === "" ||
-    dayState.end_time === "" ||
-    dayState.appointment_duration_minutes.trim() === ""
-  ) {
+  if (dayState.start_time === "" || dayState.end_time === "" || dayState.appointment_duration_minutes.trim() === "") {
     return false;
   }
 
@@ -158,7 +175,10 @@ const getSlotDensityMessage = (durationMinutes: number, slotsCount: number): str
   return "Durata selectată păstrează un echilibru bun între numărul de consultații și timpul alocat fiecărui pacient.";
 };
 
-const areDayStatesEqual = (leftDayState: DayFormState | undefined, rightDayState: DayFormState | undefined): boolean => {
+const areDayStatesEqual = (
+  leftDayState: DayFormState | undefined,
+  rightDayState: DayFormState | undefined,
+): boolean => {
   if (leftDayState === undefined || rightDayState === undefined) {
     return leftDayState === rightDayState;
   }
@@ -181,7 +201,51 @@ export const DoctorSchedulePage = (): JSX.Element => {
   const [dirtyWeekdays, setDirtyWeekdays] = useState<number[]>([]);
   const [globalDurationMinutes, setGlobalDurationMinutes] = useState("30");
   const [initialGlobalDurationMinutes, setInitialGlobalDurationMinutes] = useState("30");
+  /** MED-LOC-001: programul se tine separat pe fiecare locatie a clinicii. */
+  const [locationId, setLocationId] = useState<number | null>(null);
   const timeOptions = useMemo(() => buildTimeOptions(), []);
+
+  // durata curenta poate fi si o valoare veche (ex. 12 min), ca sa nu dispara din lista
+  const durationOptions = useMemo(() => {
+    const valori = new Set(DURATION_MINUTES_OPTIONS);
+
+    if (globalDurationMinutes !== "") {
+      valori.add(globalDurationMinutes);
+    }
+
+    return Array.from(valori).sort((left, right) => Number(left) - Number(right));
+  }, [globalDurationMinutes]);
+
+  const locationsQuery = useQuery({
+    queryKey: ["clinic-locations"],
+    queryFn: listClinicLocations,
+  });
+
+  useEffect(() => {
+    if (locationId !== null || locationsQuery.data === undefined) {
+      return;
+    }
+
+    const active = locationsQuery.data.filter((locatie: ClinicLocation) => locatie.is_active);
+    const salvat = window.localStorage.getItem(LOCATION_STORAGE_KEY);
+    const salvatId = salvat === null ? null : Number(salvat);
+    const preferata = locationsQuery.data.find(
+      (locatie: ClinicLocation) => locatie.location_id === salvatId && locatie.is_active,
+    );
+    const prima = preferata ?? active[0] ?? locationsQuery.data[0];
+
+    if (prima !== undefined) {
+      setLocationId(prima.location_id);
+    }
+  }, [locationId, locationsQuery.data]);
+
+  useEffect(() => {
+    if (locationId === null) {
+      return;
+    }
+
+    window.localStorage.setItem(LOCATION_STORAGE_KEY, String(locationId));
+  }, [locationId]);
 
   const doctorQuery = useQuery({
     queryKey: ["doctor", doctorId],
@@ -189,11 +253,42 @@ export const DoctorSchedulePage = (): JSX.Element => {
     enabled: doctorId !== null && Number.isInteger(doctorId) && doctorId > 0,
   });
 
-  const schedulesQuery = useQuery({
-    queryKey: ["doctor-schedules", doctorId],
-    queryFn: async () => getDoctorSchedules(doctorId as number),
-    enabled: doctorId !== null && Number.isInteger(doctorId) && doctorId > 0,
+  /** MED-LOC-002: o locatie poate oferi doar o parte din specializarile clinicii. */
+  const locationSpecializationsQuery = useQuery({
+    queryKey: ["location-specializations", locationId],
+    queryFn: async () => listLocationSpecializations(locationId as number),
+    enabled: locationId !== null,
   });
+
+  const specializationNeoferita = useMemo(() => {
+    const doctor = doctorQuery.data;
+    const rows = locationSpecializationsQuery.data?.specializations;
+
+    if (doctor === undefined || rows === undefined) {
+      return null;
+    }
+
+    const row = rows.find((item) => item.specialization_id === doctor.specialization_id);
+
+    if (row === undefined || row.is_offered) {
+      return null;
+    }
+
+    return row.specialization_name;
+  }, [doctorQuery.data, locationSpecializationsQuery.data]);
+
+  const schedulesQuery = useQuery({
+    queryKey: ["doctor-schedules", doctorId, locationId],
+    queryFn: async () => getDoctorSchedules(doctorId as number, locationId ?? undefined),
+    enabled: doctorId !== null && Number.isInteger(doctorId) && doctorId > 0 && locationId !== null,
+  });
+
+  // la schimbarea locatiei formularul se goleste imediat (altfel s-ar salva orele altei locatii)
+  useEffect(() => {
+    setFormStateByWeekday({});
+    setInitialFormStateByWeekday({});
+    setDirtyWeekdays([]);
+  }, [locationId]);
 
   useEffect(() => {
     if (schedulesQuery.data === undefined) {
@@ -207,10 +302,14 @@ export const DoctorSchedulePage = (): JSX.Element => {
     });
 
     setFormStateByWeekday(
-      Object.fromEntries(weekdayLabels.map((weekday) => [weekday.value, buildDayState(scheduleMap.get(weekday.value))])),
+      Object.fromEntries(
+        weekdayLabels.map((weekday) => [weekday.value, buildDayState(scheduleMap.get(weekday.value))]),
+      ),
     );
     setInitialFormStateByWeekday(
-      Object.fromEntries(weekdayLabels.map((weekday) => [weekday.value, buildDayState(scheduleMap.get(weekday.value))])),
+      Object.fromEntries(
+        weekdayLabels.map((weekday) => [weekday.value, buildDayState(scheduleMap.get(weekday.value))]),
+      ),
     );
     setDirtyWeekdays([]);
 
@@ -221,8 +320,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
     const nextGlobalDurationMinutes = firstConfiguredSchedule?.appointment_duration_minutes ?? "30";
     setGlobalDurationMinutes(nextGlobalDurationMinutes);
     setInitialGlobalDurationMinutes(nextGlobalDurationMinutes);
-
-  }, [schedulesQuery.data]);
+  }, [schedulesQuery.data, locationId]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -240,19 +338,19 @@ export const DoctorSchedulePage = (): JSX.Element => {
       return Promise.all(
         weekdaysToSave.map(async (weekday) => {
           const dayState = formStateByWeekday[weekday];
-          const initialDayState = initialFormStateByWeekday[weekday];
-          const fallbackStartTime = initialDayState?.start_time !== "" && initialDayState !== undefined
-            ? initialDayState.start_time
-            : defaultInactiveStartTime;
-          const fallbackEndTime = initialDayState?.end_time !== "" && initialDayState !== undefined
-            ? initialDayState.end_time
-            : defaultInactiveEndTime;
           const isActive = !isDayStateBlank(dayState) && isDayStatePersistable(dayState);
+
+          // ziua a fost golita: stergem programul de pe locatie (nu salvam un interval inventat)
+          if (!isActive) {
+            return deleteDoctorSchedule(doctorId as number, weekday, locationId as number);
+          }
+
           const payload: UpsertDoctorSchedulePayload = {
-            start_time: isActive ? dayState.start_time : fallbackStartTime,
-            end_time: isActive ? dayState.end_time : fallbackEndTime,
+            location_id: locationId as number,
+            start_time: dayState.start_time,
+            end_time: dayState.end_time,
             appointment_duration_minutes: Number(globalDurationMinutes),
-            is_active: isActive,
+            is_active: true,
           };
 
           return upsertDoctorSchedule(doctorId as number, weekday, payload);
@@ -272,7 +370,8 @@ export const DoctorSchedulePage = (): JSX.Element => {
       setInitialFormStateByWeekday((currentState) => {
         return Object.fromEntries(
           weekdayLabels.map((weekday) => {
-            const dayState = formStateByWeekday[weekday.value] ?? currentState[weekday.value] ?? buildDayState(undefined);
+            const dayState =
+              formStateByWeekday[weekday.value] ?? currentState[weekday.value] ?? buildDayState(undefined);
 
             return [
               weekday.value,
@@ -403,7 +502,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
       <section className="panel p-6 md:p-8">
         <div className="flex items-center gap-3 text-primary">
           <LoaderCircle className="h-5 w-5 animate-spin" />
-          <span className="font-semibold">Încărcăm programul real al doctorului</span>
+          <span className="font-medium">Încărcăm programul real al doctorului</span>
         </div>
         <p className="mt-3">Preluăm exclusiv datele reale din `/doctor-schedules/:doctor_id`.</p>
       </section>
@@ -422,7 +521,14 @@ export const DoctorSchedulePage = (): JSX.Element => {
           </div>
         </div>
         <div className="mt-6 flex flex-col gap-3 md:flex-row">
-          <button className="button-primary" onClick={() => { void doctorQuery.refetch(); void schedulesQuery.refetch(); }} type="button">
+          <button
+            className="button-primary"
+            onClick={() => {
+              void doctorQuery.refetch();
+              void schedulesQuery.refetch();
+            }}
+            type="button"
+          >
             Reîncearcă
           </button>
           <Link className="button-secondary inline-flex gap-2" to="/doctori">
@@ -436,69 +542,75 @@ export const DoctorSchedulePage = (): JSX.Element => {
 
   return (
     <section className="space-y-4">
-      <div className="sticky top-3 z-10 rounded-[28px] border border-slate-200 bg-white/95 p-4 shadow-panel backdrop-blur">
+      <div className="sticky top-3 z-10 rounded-[28px] border border-slate-200 bg-white p-4 ">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="max-w-3xl">
-            <span className="badge-soft">Program</span>
-            <h2 className="mt-3">{pageTitle}</h2>
+          <div className="flex items-start gap-2">
+            <Link
+              aria-label="Înapoi la doctori"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-accent/50 hover:text-primary"
+              title="Înapoi la doctori"
+              to="/doctori"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <div className="min-w-0 max-w-3xl">
+              <span className="badge-soft">Program</span>
+              <h2 className="mt-3">{pageTitle}</h2>
+            </div>
           </div>
 
           <div className="flex flex-col gap-3 xl:items-end">
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <button
-                className="button-primary gap-2"
-                disabled={!hasDirtyWeekdays || hasInvalidDirtyWeekday || mutation.isPending}
-                onClick={() => mutation.mutate()}
-                type="button"
-              >
-                <Save className="h-5 w-5" />
-                {mutation.isPending ? "Salvăm..." : "Salvează toate modificările"}
-              </button>
-            </div>
-            <Link className="button-secondary inline-flex gap-2" to="/doctori">
-              <ArrowLeft className="h-5 w-5" />
-              Înapoi la doctori
-            </Link>
-            <p className="text-sm text-slate-500">
-              {hasDirtyWeekdays
-                ? hasInvalidDirtyWeekday
-                  ? "Completează toate zilele modificate înainte de salvare."
-                  : `${dirtyWeekdays.length} zile modificate local.`
-                : "Nu există modificări locale."}
-            </p>
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
+              Locație
+              <Select
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"
+                onChange={(next) => setLocationId(Number(next))}
+                options={(locationsQuery.data ?? []).map((locatie) => ({
+                  value: String(locatie.location_id),
+                  label: `${locatie.name}${locatie.city === null ? "" : ` · ${locatie.city}`}${locatie.is_active ? "" : " (inactiva)"}`,
+                }))}
+                value={locationId === null ? "" : String(locationId)}
+              />
+            </label>
+            {specializationNeoferita === null ? null : (
+              <p className="max-w-md rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[14px] font-normal text-amber-700">
+                Atentie: specializarea {specializationNeoferita} nu este oferita la aceasta locatie. Bifeaz-o din Setari
+                - Locatii daca medicul lucreaza aici.
+              </p>
+            )}
           </div>
         </div>
       </div>
 
       <div className="rounded-[28px] border border-primary/10 bg-gradient-to-r from-primarySoft via-white to-emerald-50 p-4">
-        <div className="rounded-[24px] border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-[24px] border border-slate-200 bg-white p-4">
           <div className="space-y-4">
             <div>
-              <h3 className="text-base font-semibold text-ink">Program pe zile</h3>
-              <p className="mt-2 text-sm text-slate-600">Configurezi fiecare zi separat, cu interval orar și durată a consultației.</p>
+              <h3 className="text-base font-medium text-ink">Program pe zile</h3>
+              <p className="mt-2 text-sm text-slate-600">
+                Configurezi fiecare zi separat, cu interval orar și durată a consultației.
+              </p>
             </div>
 
             <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <label className="text-sm font-semibold text-ink" htmlFor="global-duration-minutes">
+              <label className="text-sm font-medium text-ink" htmlFor="global-duration-minutes">
                 Durată consultație
               </label>
-              <select
+              <Select
                 className="input-base w-auto min-w-[120px] rounded-2xl px-4 py-2"
                 id="global-duration-minutes"
-                onChange={(event) => handleGlobalDurationChange(event.target.value)}
-                value={globalDurationMinutes}
-              >
-                {durationOptions.map((durationOption) => (
-                  <option key={`global-duration-${durationOption}`} value={durationOption}>
-                    {durationOption} min
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => handleGlobalDurationChange(next)}
+                options={durationOptions.map((durationOption) => ({
+                  value: String(durationOption),
+                  label: `${durationOption} min`,
+                }))}
+                value={String(globalDurationMinutes)}
+              />
             </div>
 
             <div className="hidden rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 lg:grid lg:grid-cols-[140px_minmax(0,1fr)] lg:items-center lg:gap-4">
-              <span className="text-sm font-semibold text-slate-500">Zi</span>
-              <span className="text-sm font-semibold text-slate-500">Interval</span>
+              <span className="text-sm font-medium text-slate-500">Zi</span>
+              <span className="text-sm font-medium text-slate-500">Interval</span>
             </div>
 
             <div className="space-y-3">
@@ -506,40 +618,40 @@ export const DoctorSchedulePage = (): JSX.Element => {
                 const dayState = formStateByWeekday[weekday.value] ?? buildDayState(undefined);
 
                 return (
-                  <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm" key={weekday.value}>
-                    <div className="grid gap-3 lg:grid-cols-[140px_minmax(0,1fr)] lg:items-center">
+                  <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3" key={weekday.value}>
+                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[140px_minmax(0,1fr)] lg:items-center">
                       <div>
-                        <p className="text-sm font-semibold text-ink">{weekday.label}</p>
+                        <p className="text-sm font-medium text-ink">{weekday.label}</p>
                       </div>
 
                       <div>
-                        <p className="mb-2 text-sm font-semibold text-slate-500 lg:hidden">Interval</p>
+                        <p className="mb-2 text-sm font-medium text-slate-500 lg:hidden">Interval</p>
                         <div className="flex flex-wrap items-center gap-2">
-                          <select
+                          <Select
                             className="input-base w-auto min-w-[120px] rounded-2xl px-4 py-2"
-                            onChange={(event) => handleFieldChange(weekday.value, { start_time: event.target.value })}
+                            onChange={(next) => handleFieldChange(weekday.value, { start_time: next })}
+                            options={[
+                              { value: "", label: "Liber" },
+                              ...withCurrentTime(timeOptions, dayState.start_time).map((timeOption) => ({
+                                value: timeOption,
+                                label: timeOption,
+                              })),
+                            ]}
                             value={dayState.start_time}
-                          >
-                            <option value="">Liber</option>
-                            {timeOptions.map((timeOption) => (
-                              <option key={`${weekday.value}-start-${timeOption}`} value={timeOption}>
-                                {timeOption}
-                              </option>
-                            ))}
-                          </select>
+                          />
 
-                          <select
+                          <Select
                             className="input-base w-auto min-w-[120px] rounded-2xl px-4 py-2"
-                            onChange={(event) => handleFieldChange(weekday.value, { end_time: event.target.value })}
+                            onChange={(next) => handleFieldChange(weekday.value, { end_time: next })}
+                            options={[
+                              { value: "", label: "Liber" },
+                              ...withCurrentTime(timeOptions, dayState.end_time).map((timeOption) => ({
+                                value: timeOption,
+                                label: timeOption,
+                              })),
+                            ]}
                             value={dayState.end_time}
-                          >
-                            <option value="">Liber</option>
-                            {timeOptions.map((timeOption) => (
-                              <option key={`${weekday.value}-end-${timeOption}`} value={timeOption}>
-                                {timeOption}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </div>
                       </div>
                     </div>
@@ -548,6 +660,28 @@ export const DoctorSchedulePage = (): JSX.Element => {
               })}
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* MED-UX-078: salveaza jos, la indemana degetului mare; pe mobil sta deasupra barei de navigare. */}
+      <div className="sticky bottom-20 z-20 rounded-[20px] border border-slate-200 bg-white p-2.5 lg:bottom-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <p className="text-[14px] font-normal text-slate-500">
+            {hasDirtyWeekdays
+              ? hasInvalidDirtyWeekday
+                ? "Completează toate zilele modificate înainte de salvare."
+                : `${dirtyWeekdays.length} zile modificate local.`
+              : "Nu există modificări locale."}
+          </p>
+          <button
+            className="button-primary min-h-12 w-full gap-2 px-4 text-sm sm:ml-auto sm:w-auto"
+            disabled={!hasDirtyWeekdays || hasInvalidDirtyWeekday || mutation.isPending || locationId === null}
+            onClick={() => mutation.mutate()}
+            type="button"
+          >
+            <Save className="h-4 w-4" />
+            {mutation.isPending ? "Salvăm..." : "Salvează modificările"}
+          </button>
         </div>
       </div>
     </section>

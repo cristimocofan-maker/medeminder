@@ -1357,3 +1357,25 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   (`doctors.medsoft_doctor_id`); cand o a doua locatie foloseste un alt soft sau alt MedSoft, va
   trebui o mapare medic <-> id extern PE LOCATIE (tabela noua). Deocamdata doar Craiova are
   integrare, restul locatiilor merg pe calendarul din aplicatie.
+
+### 71. Program medic: orele se aleg din 5 in 5 minute (`MED-UX-106`)
+- **Ce / de ce:** sesizarea utilizatorului din 19.12.2026 — „aici https://med.agentok.ro/doctori/5/program
+  pare o probleme de selectarea orelor sau afisarea lor”.
+- **Cauza:** `DoctorSchedulePage.tsx` construia lista de ore din 30 in 30 de minute
+  (`buildTimeOptions`, `totalMinutes += 30`), iar `Select` afiseaza eticheta doar daca `value`
+  exista intre optiuni (`selectat?.label ?? ""`). In `doctor_schedules` (clinic 2) exista ore care
+  nu sunt multiple de 30 — **18:40** (marti, loc. 2) si **18:25** (vineri, loc. 2) la dr. Dudu
+  (doctor 5, pasul grilei 5 min) — asa ca selectoarele apareau goale si ora nu se putea alege.
+  Verificat in baza: toate orele din `doctor_schedules` (toate clinicile) sunt multiple de 5
+  (`18:25` si `18:40` sunt singurele care nu sunt multiple de 30); pasul grilei medicilor clinic 2:
+  5, 5, 15, 30, 20 minute.
+- **Ce am schimbat:** `frontend/src/modules/doctor-schedules/DoctorSchedulePage.tsx`:
+  `TIME_OPTIONS_STEP_MINUTES = 5` (lista 00:00..23:55) + `withCurrentTime(...)` care pastreaza in
+  lista si o valoare salvata care nu s-ar incadra in pas (date vechi), sortata cronologic.
+- **Fisiere:** `frontend/src/modules/doctor-schedules/DoctorSchedulePage.tsx`, `docs/SCHIMBARI.md`.
+- **Verificare (comanda → output):** `npm run build` (frontend) → `built in 5.40s`;
+  dupa deploy: `https://med.agentok.ro/` → `assets/index-BFw1Bf9L.js`;
+  bundle publicat `assets/DoctorSchedulePage-wCioUtyI.js` → `de=5` si
+  `for(let n=0;n<1440;n+=de)` (inainte: `+=30`, zero ocurente `+=30` acum);
+  `curl` pe chunk → `200`. Frontend: `dist -> dist-next-20261219-080047`
+  (anteriorul `dist-next-20261219-075503` rămâne pe disc pentru rollback); backend neschimbat.

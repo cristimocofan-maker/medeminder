@@ -212,11 +212,9 @@ export const ScheduleGrid = ({
             </div>
 
             {hasAvailableSlots ? (
-              // MED-UX-WIZ-010: butonul „Alege primul slot liber” este vizibil și usor de atins.
+              // MED-UX-WIZ-026: butonul „Alege primul slot liber” este vizibil și usor de atins;
+              // fără textul explicativ dinauntru (ducea acelasi lucru).
               <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[14px] font-normal text-[#5C6A6E]">
-                  Selectează un interval sau alege automat primul liber.
-                </p>
                 <button
                   className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-2 text-[14px] font-medium text-white transition hover:bg-[#0b3a48] sm:w-auto"
                   onClick={onPickFirstAvailable}

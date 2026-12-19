@@ -1382,62 +1382,9 @@ export const AppointmentsWizardPage = (): JSX.Element => {
         newPatientDuplicates.length === 0));
 
   /**
-   * MED-UX-WIZ-017: butonul de finalizare este inactiv pana cand lipsesc date; utilizatorul
-   * trebuie sa vada CE lipsește, nu doar un buton stins.
+   * MED-UX-059: nu mai există mesaje explicative la finalizare — rămîne un singur buton
+   * („Adaugă programarea”, în bara lipită jos), activ doar cînd datele sînt complete.
    */
-  const missingForSubmit = useMemo((): string | null => {
-    if (selectedDoctorId === null) {
-      return "Alege medicul.";
-    }
-
-    if (selectedSlot === null) {
-      return "Alege o oră din program.";
-    }
-
-    if (activeHold === null) {
-      return "Rezervă din nou ora — temporizarea a expirat.";
-    }
-
-    if (patientMode === "existing") {
-      return selectedPatientId === null ? "Alege un pacient din listă sau creează unul nou." : null;
-    }
-
-    if (newPatientDraft.patient_display_name.trim() === "") {
-      return "Scrie numele pacientului.";
-    }
-
-    if (newPatientDraft.phone_number.trim() === "") {
-      return "Scrie telefonul pacientului.";
-    }
-
-    if (newPatientDraft.city.trim() === "") {
-      return "Scrie orașul.";
-    }
-
-    if (newPatientDraft.cnp.trim() !== "" && derivedNewPatientDemographics === null) {
-      return "CNP-ul nu este valid (13 cifre, prima cifră 1-9).";
-    }
-
-    if (newPatientDuplicates.length > 0) {
-      return `Există deja un pacient cu ${
-        newPatientDuplicates[0].reason === "CNP" ? "acest CNP" : "acest număr de telefon"
-      } — folosește-l pe cel existent.`;
-    }
-
-    return null;
-  }, [
-    activeHold,
-    derivedNewPatientDemographics,
-    newPatientDraft.city,
-    newPatientDraft.cnp,
-    newPatientDraft.patient_display_name,
-    newPatientDraft.phone_number,
-    newPatientDuplicates.length,
-    patientMode,
-    selectedDoctorId,
-    selectedPatientId,
-    selectedSlot,
-  ]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -2139,28 +2086,6 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                   value={appointmentNotes}
                 />
 
-                {/* MED-UX-WIZ-017: finalizarea, la capatul formularului, ca ultim pas al fluxului. */}
-                <div className="min-w-0 rounded-[30px] border border-[#E3E5DE] bg-white p-4">
-                  {missingForSubmit === null ? null : (
-                    <p className="mb-2 text-[14px] text-[#8A5A12]" data-testid="wizard-missing-hint">
-                      {missingForSubmit}
-                    </p>
-                  )}
-                  <button
-                    className="button-primary min-h-11 w-full justify-center gap-2 text-[15px]"
-                    data-testid="wizard-finalizeaza"
-                    disabled={!canSubmit || mutation.isPending}
-                    onClick={() => setIsConfirmVisible(true)}
-                    type="button"
-                  >
-                    {mutation.isPending ? (
-                      <LoaderCircle className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Save className="h-4 w-4" />
-                    )}
-                    Finalizează programarea
-                  </button>
-                </div>
               </div>
             ) : null}
           </>
@@ -2177,11 +2102,6 @@ export const AppointmentsWizardPage = (): JSX.Element => {
         {holdError !== null ? (
           <p className="mb-2 text-[14px] font-normal text-red-600" data-testid="wizard-hold-error">
             {holdError}
-          </p>
-        ) : null}
-        {currentStep === "patient" && missingForSubmit !== null ? (
-          <p className="mb-2 text-[14px] font-normal text-[#8A5A12]" data-testid="wizard-missing-hint-sus">
-            {missingForSubmit}
           </p>
         ) : null}
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
@@ -2227,33 +2147,6 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                 type="button"
               >
                 Alege data programării
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            ) : null}
-
-            {currentStep === "schedule" ? (
-              <button
-                className="button-primary min-h-0 w-full justify-center gap-2 px-4 py-2 text-[14px] lg:w-auto"
-                onClick={() => {
-                  if (selectedSlot !== null) {
-                    setCurrentStep("patient");
-                    return;
-                  }
-
-                  // MED-UX-WIZ-024: fără oră aleasă, butonul ia automat primul interval liber și
-                  // continuă (handleSelectSlot face rezervarea temporară și sare la „Pacient”).
-                  for (const day of visibleAvailabilityDays) {
-                    const slot = day.availableSlots[0];
-
-                    if (slot !== undefined) {
-                      void handleSelectSlot(day.value, slot, day.schedule?.location_id ?? null);
-                      return;
-                    }
-                  }
-                }}
-                type="button"
-              >
-                Continuă la pacient
                 <ArrowRight className="h-4 w-4" />
               </button>
             ) : null}

@@ -3340,3 +3340,41 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: pasul „Ora” — cardurile de locație mici, fără bară de scroll, orașul sub denumire; bara
   de jos fără mesajul galben, „Continuă la pacient” activ și duce mai departe.
 
+
+### 124. Wizard: un singur buton de finalizare, fără mesaje explicative (`MED-UX-WIZ-025`)
+
+- **Cererile utilizatorului (19.12.2026):** „aici care nu își are rostul; elimină și explicații, să
+  rămână 1 care merge” (captură cu „Finalizează programarea” în panou + „Adaugă programarea” în bara
+  lipită jos, plus mesajele „Scrie CNP-ul…/Scrie orașul.”).
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - eliminat panoul cu butonul „Finalizează programarea” (`wizard-finalizeaza`) de la capătul
+    pasului „Pacient” — rămîne un singur buton de finalizare: **„Adaugă programarea”** din bara
+    lipită jos (deschide confirmarea, apoi salvează);
+  - eliminate mesajele explicative `wizard-missing-hint` și `wizard-missing-hint-sus` și memo-ul
+    `missingForSubmit` care le alimenta;
+  - butonul rămîne activ doar cînd datele sînt complete (`canSubmit`), fără text suplimentar.
+- **Backup:** `tmp/backup-med-ux-wiz-025.tar.gz` (`tmp/AppointmentsWizardPage.pre-025.tsx` din git
+  HEAD `fa476d2`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.65s”; deploy `frontend/dist -> dist-next-20261219-154517`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: pasul „Pacient” are un singur buton de finalizare („Adaugă programarea”, în bara de jos),
+  fără mesaje galbene.
+
+
+### 125. Wizard, pasul „Ora”: scos butonul „Continuă la pacient” și textul explicativ (`MED-UX-WIZ-026`)
+
+- **Cererea utilizatorului (19.12.2026):** „aici la fel, «Continuă la pacient» nu are rost”.
+- **Ce s-a schimbat:**
+  - `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`: eliminat butonul „Continuă la
+    pacient” din bara lipită jos pentru pasul „Ora” — alegerea unei ore sau „Alege primul slot liber”
+    face deja rezervarea temporară și trece automat la pasul „Pacient”;
+  - `frontend/src/modules/patients/components/ScheduleGrid.tsx`: eliminat textul „Selectează un
+    interval sau alege automat primul liber.” de lîngă butonul „Alege primul slot liber”.
+- **Backup:** `tmp/backup-med-ux-wiz-025.tar.gz` (wizardul din git HEAD `fa476d2`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.58s”; deploy `frontend/dist -> dist-next-20261219-154559` (`index-CXhHsC8h.js`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: pasul „Ora” — fără butonul „Continuă la pacient” și fără textul explicativ; un clic pe
+  o oră sau pe „Alege primul slot liber” duce direct la „Pacient”.
+

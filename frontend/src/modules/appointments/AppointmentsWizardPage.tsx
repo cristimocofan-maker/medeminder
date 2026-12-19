@@ -1027,30 +1027,34 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   );
 
   /**
-   * MED-UX-WIZ-009/010/011: zilele pentru `ScheduleGrid` (exact componenta din reprogramare):
-   * urmatoarele 5 zile din perioada afisata, fiecare cu starea ei — „N libere”, „ocupat”,
-   * „fără program”, „zi liberă” sau „închis”.
+   * MED-UX-WIZ-012: se afiseaza DOAR zilele care AU locuri libere (urmatoarele 5) — operatorul
+   * programeaza rapid si nu trebuie sa caute printre zile ocupate / fara program / zi libera.
+   * (Componenta `ScheduleGrid` stie si eticheta „ocupat”/„fără program”, dar aici nu trimitem
+   * astfel de zile.)
    */
   const scheduleGridDays = useMemo(
     () =>
-      availabilityDays.slice(0, 5).map((day) => {
-        const monthLabel = day.display.startsWith(day.dayNumber)
-          ? day.display.slice(day.dayNumber.length).trim()
-          : day.display;
-        const libere = new Set(day.availableSlots.map((slot) => slot.start));
+      availabilityDays
+        .filter((day) => day.dayState === "free")
+        .slice(0, 5)
+        .map((day) => {
+          const monthLabel = day.display.startsWith(day.dayNumber)
+            ? day.display.slice(day.dayNumber.length).trim()
+            : day.display;
 
-        return {
-          dateValue: day.value,
-          dateLabel: `${day.title} ${day.dayNumber} ${monthLabel}`.trim(),
-          state: day.dayState,
-          slots: day.allSlots.map((slot) => ({
-            start: slot.start,
-            end: slot.end,
-            label: slot.label,
-            state: (libere.has(slot.start) ? "available" : "unavailable") as "available" | "unavailable",
-          })),
-        };
-      }),
+          // Doar orele libere ale zilei — cele ocupate nu se mai afiseaza.
+          return {
+            dateValue: day.value,
+            dateLabel: `${day.title} ${day.dayNumber} ${monthLabel}`.trim(),
+            state: "free" as const,
+            slots: day.availableSlots.map((slot) => ({
+              start: slot.start,
+              end: slot.end,
+              label: slot.label,
+              state: "available" as const,
+            })),
+          };
+        }),
     [availabilityDays],
   );
 

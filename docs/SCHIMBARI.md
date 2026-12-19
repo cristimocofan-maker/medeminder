@@ -2892,3 +2892,27 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/programari/nou_1` → zona „Ora”: carduri „ocupat” / „fără program” / „zi liberă” /
   „N libere” și fără cadre suprapuse.
 
+
+### 110. Zona „Ora”: se afișează doar zilele cu locuri libere (fără „ocupat”/„fără program”) (`MED-UX-WIZ-012`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „pai afiseaza-mi ziele cand e liber, nu sa
+  vad ca sunt ocupate, trebuie sa programez rapid..... nu sa stau sa caut zile”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - `scheduleGridDays` filtrează din nou pe `dayState === "free"` și taie la primele 5 zile —
+    cardurile „ocupat”, „fără program”, „zi liberă”, „închis” nu mai ajung în wizard;
+  - în ziua afișată se trimit doar orele **libere** (`day.availableSlots`), nu și cele ocupate
+    (tăiate) — operatorul vede direct ce poate alege;
+  - `ScheduleGrid` păstrează suportul pentru celelalte stări (folosit de reprogramare, unde
+    cardurile arată „ocupat”/„zi liberă”/„fără program”).
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-013.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-013.tsx`
+  — versiunea din git HEAD `5ca806f`); frontend anterior pe server:
+  `frontend/dist-next-20261219-145502`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.64s”;
+  - deploy: `frontend/dist -> dist-next-20261219-145646`, bundle
+    `assets/AppointmentsWizardPage-DW1HLxqf.js`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/programari/nou_1` → zona „Ora” → doar zile cu locuri libere și, în ziua aleasă, doar
+  orele libere.
+

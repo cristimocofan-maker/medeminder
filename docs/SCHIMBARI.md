@@ -2852,3 +2852,43 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
   telefon: `/programari/nou_1` → zona „Ora” → 5 carduri de zi + butonul „Alege primul slot liber”.
 
+
+### 109. Carduri de zi: „zi liberă” ≠ „fără program” ≠ „ocupat” + fără card în card în card în wizard (`MED-UX-WIZ-011`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026 (cu capturi): „pe aceste carduri as vrea sa
+  faci diferenta intre zi libere, fara program, si ocupat” și „avem 3-4 paddinguri … respecta
+  regulile simple … peste tot nu mai inventa card in card in card”.
+- **Cardurile de zi (`frontend/src/modules/patients/components/ScheduleGrid.tsx`):**
+  - `ScheduleGridDay` are acum `state?: "free" | "booked" | "no_schedule" | "day_off" | "closed"`;
+    eticheta cardului: **„N libere”** / **„ocupat”** (program, dar plin — gri-albăstrui) /
+    **„fără program”** (medicul nu are program — gri) / **„zi liberă”** (concediu — bej) /
+    **„închis”** (sărbătoare / închidere clinică — bej); fără `state` rămâne comportamentul vechi;
+  - starea vine din apelanți:
+    - `AppointmentsWizardPage.tsx`: `AvailabilityDay.dayState` calculat în `availabilityDays`
+      (`doctorDaysOffSet` → `day_off`, `nonWorkingCalendar.isClosed` → `closed`, fără program →
+      `no_schedule`, are locuri → `free`, altfel `booked`); `scheduleGridDays` ia primele 5 zile din
+      perioadă cu starea lor (înainte se filtra doar pe zile cu locuri libere);
+    - `PatientsFormPage.tsx` (reprogramare): `availabilityDays` are acum `state` cu aceeași regulă.
+- **Fără card în card (`AppointmentsWizardPage.tsx`, `ScheduleGrid.tsx`):**
+  - în zona „Ora” au fost scoase două cadre cu bordură (cardul zonei `rounded-2xl border … p-3` și
+    cadrul din jurul cardurilor de locație) — cardurile de locație stau direct pe cardul zonei;
+  - `ScheduleGrid` nu mai are propriul card cu bordură (rădăcina e `min-w-0`) — se așază direct în
+    cardul zonei (la reprogramare rămâne în containerul tab-ului);
+  - în zona „Medic”: panoul „Specializare” are doar fundal (`bg-[#F7F8F4]`, fără bordură), lista de
+    medici nu mai are cadru suplimentar;
+  - în zona „Pacient”: cele două panouri (existent / nou) nu mai au bordură/card, ci fundal
+    `#F2F7F6` pe cel activ.
+- **Fișiere:** `frontend/src/modules/patients/components/ScheduleGrid.tsx`,
+  `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`,
+  `frontend/src/modules/patients/PatientsFormPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-012.tar.gz` (`tmp/AppointmentsWizardPage.pre-012.tsx`,
+  `tmp/ScheduleGrid.pre-012.tsx` — din git HEAD `6423416`); frontend anterior pe server:
+  `frontend/dist-next-20261219-145204`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.45s”;
+  - deploy: `frontend/dist -> dist-next-20261219-145502`; pe producție
+    `grep -rl 'fără program' assets/ScheduleGrid-*.js` → `assets/ScheduleGrid-Ctb8-ubf.js`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/programari/nou_1` → zona „Ora”: carduri „ocupat” / „fără program” / „zi liberă” /
+  „N libere” și fără cadre suprapuse.
+

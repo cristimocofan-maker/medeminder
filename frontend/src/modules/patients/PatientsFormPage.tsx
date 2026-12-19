@@ -744,6 +744,16 @@ export const PatientsFormPage = (): JSX.Element => {
       return {
         dateValue,
         dateLabel: formatDayLabel(date),
+        // MED-UX-WIZ-011: starea zilei, ca cardul sa arate „N libere” / „ocupat” / „fără program” / „zi liberă”.
+        state: doctorDaysOffSet.has(dateValue)
+          ? ("day_off" as const)
+          : nonWorkingCalendar.isClosed(dateValue, schedule?.location_id ?? null)
+            ? ("closed" as const)
+            : schedule === null
+              ? ("no_schedule" as const)
+              : slots.some((slot) => slot.state === "available" || slot.state === "selected")
+                ? ("free" as const)
+                : ("booked" as const),
         slots,
       };
     });

@@ -88,6 +88,8 @@ interface WizardSelectedSlot {
 interface AvailabilityDay {
   allSlots: Array<{ end: string; label: string; start: string }>;
   availableSlots: Array<{ end: string; label: string; start: string }>;
+  /** MED-UX-WIZ-011: starea zilei pentru cardul din ScheduleGrid. */
+  dayState: "free" | "booked" | "no_schedule" | "day_off" | "closed";
   dayNumber: string;
   display: string;
   fullLabel: string;
@@ -940,9 +942,13 @@ export const AppointmentsWizardPage = (): JSX.Element => {
           : programeZi.find((item) => item.location_id === scheduleLocationId)) ?? null;
 
       // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: ziua nelucratoare sau ziua libera a medicului nu are ore.
-      const ziInchisa =
-        nonWorkingCalendar.isClosed(day.value, scheduleLocationId === "all" ? null : scheduleLocationId) ||
-        doctorDaysOffSet.has(day.value);
+      // MED-UX-WIZ-011: se păstreaza separat, ca cardul sa spuna „zi liberă” vs „fără program” vs „închis”.
+      const ziLiberaMedic = doctorDaysOffSet.has(day.value);
+      const ziInchisaClinica = nonWorkingCalendar.isClosed(
+        day.value,
+        scheduleLocationId === "all" ? null : scheduleLocationId,
+      );
+      const ziInchisa = ziInchisaClinica || ziLiberaMedic;
 
       if (schedule === null || ziInchisa) {
         return {
@@ -950,6 +956,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
           allSlots: [],
           availableSlots: [],
           schedule: null,
+          dayState: ziLiberaMedic ? "day_off" : ziInchisaClinica ? "closed" : "no_schedule",
         };
       }
 
@@ -996,6 +1003,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
         allSlots,
         availableSlots,
         schedule,
+        dayState: availableSlots.length > 0 ? "free" : "booked",
       };
     });
   }, [
@@ -1019,34 +1027,31 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   );
 
   /**
-   * MED-UX-WIZ-009/010: zilele pentru `ScheduleGrid` (exact componenta din reprogramare):
-   * carduri pe zile cu numarul de locuri libere + orele zilei alese.
-   * MED-UX-WIZ-010: se arata doar urmatoarele zile cu program si locuri libere in locatia
-   * aleasa — 5 carduri (incap pe ecran), nu saptamana intreaga.
+   * MED-UX-WIZ-009/010/011: zilele pentru `ScheduleGrid` (exact componenta din reprogramare):
+   * urmatoarele 5 zile din perioada afisata, fiecare cu starea ei — „N libere”, „ocupat”,
+   * „fără program”, „zi liberă” sau „închis”.
    */
   const scheduleGridDays = useMemo(
     () =>
-      visibleAvailabilityDays
-        .filter((day) => day.availableSlots.length > 0)
-        .slice(0, 5)
-        .map((day) => {
-          const monthLabel = day.display.startsWith(day.dayNumber)
-            ? day.display.slice(day.dayNumber.length).trim()
-            : day.display;
-          const libere = new Set(day.availableSlots.map((slot) => slot.start));
+      availabilityDays.slice(0, 5).map((day) => {
+        const monthLabel = day.display.startsWith(day.dayNumber)
+          ? day.display.slice(day.dayNumber.length).trim()
+          : day.display;
+        const libere = new Set(day.availableSlots.map((slot) => slot.start));
 
-          return {
-            dateValue: day.value,
-            dateLabel: `${day.title} ${day.dayNumber} ${monthLabel}`.trim(),
-            slots: day.allSlots.map((slot) => ({
-              start: slot.start,
-              end: slot.end,
-              label: slot.label,
-              state: (libere.has(slot.start) ? "available" : "unavailable") as "available" | "unavailable",
-            })),
-          };
-        }),
-    [visibleAvailabilityDays],
+        return {
+          dateValue: day.value,
+          dateLabel: `${day.title} ${day.dayNumber} ${monthLabel}`.trim(),
+          state: day.dayState,
+          slots: day.allSlots.map((slot) => ({
+            start: slot.start,
+            end: slot.end,
+            label: slot.label,
+            state: (libere.has(slot.start) ? "available" : "unavailable") as "available" | "unavailable",
+          })),
+        };
+      }),
+    [availabilityDays],
   );
 
   useEffect(() => {
@@ -1531,8 +1536,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
 
             {currentStep === "doctor" ? (
               <div className="space-y-3">
-                <div className="rounded-2xl border border-[#E3E5DE] bg-[#F7F8F4] p-3">
-                  <p className="text-[14px] font-normal uppercase tracking-[0.16em] text-[#5C6A6E]">Specializare</p>
+                  <div className="rounded-2xl bg-[#F7F8F4] p-3">
+                    <p className="text-[14px] font-normal uppercase tracking-[0.16em] text-[#5C6A6E]">Specializare</p>
                   {/* MED-UX-WIZ-007: specializarile pe 4 coloane pe mobil (6 pe tabletă, 8 pe desktop). */}
                   <div className="mt-2.5 grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-8">
                     {visibleSpecializations.map((specialization: SpecializationOption) => (
@@ -1553,7 +1558,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                 </div>
 
                 <div className="grid min-w-0 grid-cols-1 gap-3 2xl:grid-cols-[430px_minmax(0,1fr)]">
-                  <div className="min-w-0 rounded-2xl border border-[#E3E5DE] bg-white p-3">
+                  <div className="min-w-0">
                     <div className="flex flex-col gap-2">
                       <label
                         className="flex items-center justify-between gap-2 text-sm font-medium uppercase tracking-[0.2em] text-slate-600"
@@ -1682,8 +1687,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
             {currentStep === "schedule" ? (
               <div className="space-y-3">
                 <BackButton label="Înapoi la medic" onClick={() => setCurrentStep("doctor")} />
-                <div className="grid min-w-0 grid-cols-1 gap-3">
-                  <div className="min-w-0 rounded-2xl border border-[#E3E5DE] bg-[#F7F8F4] p-3">
+                <div className="min-w-0 space-y-3">
+                  <div className="min-w-0 space-y-3">
                     {selectedDoctorId === null ? (
                       <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-4 py-10 text-sm text-slate-500">
                         Alege întâi medicul pentru a vedea sloturile reale.
@@ -1698,7 +1703,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                     ) : (
                       <div className="min-w-0 space-y-4">
                         {doctorLocations.length > 1 ? (
-                          <div className="rounded-2xl border border-[#E3E5DE] bg-white p-2.5">
+                          <>
                             {/* MED-UX-WIZ-005: doar cardurile locatiilor (fara „Toate locațiile”, fara
                                 legenda și fara textul explicativ) — ecranul arata direct intervalele libere. */}
                             <div className="flex snap-x gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin] sm:flex-wrap">
@@ -1727,7 +1732,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                                 );
                               })}
                             </div>
-                          </div>
+                          </>
                         ) : null}
                         {/* MED-UX-WIZ-009/010: date picker-ul de la reprogramare, cu urmatoarele 5 zile. */}
                         <ScheduleGrid
@@ -1780,7 +1785,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                 <BackButton label="Înapoi la oră" onClick={() => setCurrentStep("schedule")} />
                 <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
                   <div
-                    className={`order-1 min-w-0 rounded-[30px] border bg-white p-4 lg:order-2 ${patientMode === "existing" ? "border-primary/40" : "border-slate-200"}`}
+                    className={`order-1 min-w-0 rounded-2xl p-3 lg:order-2 ${patientMode === "existing" ? "bg-[#F2F7F6]" : ""}`}
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <p className="text-[14px] font-normal uppercase tracking-[0.18em] text-slate-600">
@@ -1886,7 +1891,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                   </div>
 
                   <div
-                    className={`order-2 min-w-0 rounded-[30px] border bg-white p-4 md:p-5 lg:order-1 ${patientMode === "new" ? "border-primary/40" : "border-slate-200"}`}
+                    className={`order-2 min-w-0 rounded-2xl p-3 lg:order-1 ${patientMode === "new" ? "bg-[#F2F7F6]" : ""}`}
                     onFocus={() => setPatientMode("new")}
                   >
                     <div className="mb-3 flex items-center justify-between gap-2">

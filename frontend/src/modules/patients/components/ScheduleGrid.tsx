@@ -4,6 +4,11 @@ import { useState } from "react";
 interface ScheduleGridDay {
   dateLabel: string;
   dateValue: string;
+  /**
+   * MED-UX-WIZ-011: starea zilei, cand apelantul o știe — diferențiaza „zi liberă” (concediu),
+   * „fără program” și „ocupat” (program, dar plin). Lipsa ei = comportamentul de dinainte.
+   */
+  state?: "free" | "booked" | "no_schedule" | "day_off" | "closed";
   slots: Array<{
     end: string;
     label: string;
@@ -56,7 +61,7 @@ export const ScheduleGrid = ({
   const hasAvailableSlots = days.some((day) => day.slots.some((slot) => slot.state === "available"));
 
   return (
-    <div className="rounded-2xl border border-[#E3E5DE] bg-white p-3">
+    <div className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 className="text-[15px] font-medium leading-tight text-ink">Disponibilitate medic</h4>
@@ -114,27 +119,49 @@ export const ScheduleGrid = ({
                 const freeCount = day.slots.filter(
                   (slot) => slot.state === "available" || slot.state === "selected",
                 ).length;
+                // MED-UX-WIZ-011: eticheta cardului spune DE CE ziua nu are locuri.
+                const stareCard = day.state ?? (freeCount > 0 ? "free" : "booked");
+                const eticheta =
+                  stareCard === "day_off"
+                    ? "zi liberă"
+                    : stareCard === "closed"
+                      ? "închis"
+                      : stareCard === "no_schedule"
+                        ? "fără program"
+                        : freeCount > 0
+                          ? `${freeCount} libere`
+                          : "ocupat";
+                const clasaCard = isSelectedDay
+                  ? "border-primary bg-primary text-white"
+                  : stareCard === "free"
+                    ? "border-[#E3E5DE] bg-white text-[#2B3438] hover:bg-[#F4F6F0]"
+                    : stareCard === "day_off" || stareCard === "closed"
+                      ? "border-[#F3DEBB] bg-[#FDF6E8] text-[#8A5A12] hover:bg-[#FBEED8]"
+                      : stareCard === "booked"
+                        ? "border-[#D9E2E1] bg-[#EEF3F2] text-[#5C6A6E] hover:bg-[#E4ECEB]"
+                        : "border-[#E9ECE5] bg-[#F7F8F4] text-[#A9B6B6]";
 
                 return (
                   <button
-                    className={`rounded-lg border px-1 py-1.5 text-center transition ${isSelectedDay ? "border-primary bg-primary text-white" : freeCount > 0 ? "border-[#E3E5DE] bg-white text-[#2B3438] hover:bg-[#F4F6F0]" : "border-[#E9ECE5] bg-[#F7F8F4] text-[#A9B6B6]"}`}
+                    className={`rounded-lg border px-1 py-1.5 text-center transition ${clasaCard}`}
                     key={`schedule-day-${day.dateValue}`}
                     onClick={() => setManualDayValue(day.dateValue)}
+                    title={eticheta}
                     type="button"
                   >
                     <span
-                      className={`block text-[14px] font-normal uppercase ${isSelectedDay ? "text-white/80" : "text-[#6E8189]"}`}
+                      className={`block text-[14px] font-normal uppercase ${isSelectedDay ? "text-white/80" : "opacity-70"}`}
                     >
                       {weekdayLabel}
                     </span>
                     <span className="block text-[14px] font-medium leading-5">{dayNumber}</span>
-                    <span className={`block text-[14px] ${isSelectedDay ? "text-white/70" : "text-[#8B9A9C]"}`}>
+                    <span className={`block text-[14px] ${isSelectedDay ? "text-white/70" : "opacity-70"}`}>
                       {monthLabel}
                     </span>
                     <span
-                      className={`mt-0.5 block text-[14px] font-normal ${isSelectedDay ? "text-white/80" : freeCount > 0 ? "text-[#0F4C5C]" : "text-[#A9B6B6]"}`}
+                      className={`mt-0.5 block text-[14px] font-normal ${isSelectedDay ? "text-white/80" : stareCard === "free" ? "text-[#0F4C5C]" : "opacity-90"}`}
                     >
-                      {freeCount > 0 ? `${freeCount} libere` : "ocupat"}
+                      {eticheta}
                     </span>
                   </button>
                 );

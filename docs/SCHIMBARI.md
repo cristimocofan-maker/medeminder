@@ -3735,3 +3735,40 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   rămîne autentificat la fel. (Tokenurile vechi, emise cu 1 h, expiră — după următorul login nu se
   mai deconectează.)
 
+
+### 139. Ecranul nu mai „alunecă” stînga-dreapta pe telefon + calendarul din antetul „Programări” pe toată lățimea (`MED-UX-070`)
+
+- **Cererile utilizatorului (19.12.2026):** „ecranul tot se mișcă stînga dreapta, doar dacă fac zoom
+  out apoi își revine și rămîne fix”; „potrivește calendarul din header să ocupe toată lățimea
+  ecranului”.
+- **Cauze găsite:**
+  1. pe iOS Safari, orice `input`/`textarea` cu font **sub 16px** declanșează zoom automat la focus;
+     după aceea ecranul rămîne mărit și se poate „plimba” stînga-dreapta pînă la un zoom-out manual —
+     iar cîmpurile noastre aveau 14–15px (`FloatField`/`FloatInput`/`FloatTextarea` 15px,
+     `.field-compact .input-base` 14px, `text-sm` 14px);
+  2. Safari < 16 ignoră `overflow-x: clip` (introdus în #137), deci pagina rămîne trăgabilă lateral;
+  3. în antetul „Programări” („Calendarul clinicii”), banda de zile era un `flex` cu butoane
+     `w-[40px] shrink-0` — ocupa doar ~300px din lățimea ecranului, restul rămînea gol.
+- **Ce s-a schimbat — `frontend/src/app/globals.css`:**
+  - `html { touch-action: manipulation }` — fără zoom la dublu-tap (derularea și pinch-ul rămîn);
+  - `@media (max-width: 1023px)`: `html { overflow-x: hidden; overflow-x: clip }` — fallback pentru
+    Safari < 16 (pe mobil meniul e `fixed`, deci `hidden` nu rupe nimic);
+  - `@media (max-width: 1023px)`: orice `input` (fără checkbox/radio/range/file), `select`,
+    `textarea` → `font-size: 16px !important` — zoom-ul automat la focus nu mai apare deloc.
+- **Ce s-a schimbat — `frontend/src/modules/reception/ProgramariMobilePage.tsx`:** banda de zile din
+  antet e `grid w-full grid-cols-7` cînd arată o săptămînă (Zi / Săptămînă) — se întinde pe toată
+  lățimea; în vizualizarea „Lună” (28–31 de zile) rămîne `flex` derulabil orizontal cu `w-[40px]`.
+- **Fișiere:** `frontend/src/app/globals.css`,
+  `frontend/src/modules/reception/ProgramariMobilePage.tsx` (+ `MedsoftBusySection.tsx`,
+  `ProgramariPage.tsx` — folderul `frontend/src/modules/reception/` **nu era încă urmărit de git**,
+  deși era în producție; l-am adăugat în acest commit), `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-070.tar.gz` (`tmp/globals.pre-070.css` din git HEAD `16533a9`);
+  deploy-urile de frontend păstrează versiunile vechi pe disc (`dist-next-*`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.51s”; deploy `frontend -> TS=20261219-163148` (CSS) și `TS=20261219-163308` (calendar),
+  ambele fără erori.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: (1) după focus într-un cîmp pagina nu se mai mărește și nu mai alunecă lateral; (2) pe
+  „Programări” banda celor 7 zile din antet e pe toată lățimea; (3) în „Lună” banda se derulează
+  orizontal ca înainte.
+

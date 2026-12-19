@@ -40,6 +40,29 @@ html {
   max-width: 100%;
   /* MED-UX-069: fără derulare orizontală / „elasticitate” la cea mai mică mișcare a paginii. */
   overflow-x: clip;
+  /* MED-UX-070: fără zoom la dublu-tap (derularea verticală și pinch-ul rămîn permise). */
+  touch-action: manipulation;
+}
+
+@media (max-width: 1023px) {
+  /* MED-UX-070: Safari < 16 ignoră `overflow-x: clip`; pe mobil (unde meniul e `fixed`, nu
+     `sticky`) acceptăm fallback-ul `hidden` ca pagina să nu mai poată fi trasă lateral. */
+  html {
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+}
+
+/* MED-UX-070: pe iOS Safari orice cîmp cu text sub 16px declanșează zoom automat la focus;
+   după aceea ecranul rămîne mărit și „alunecă” stînga-dreapta la fiecare atingere, pînă la un
+   zoom-out manual. Forțăm 16px pe ecranele mici (unde cîmpurile au 14–15px din layout) ca
+   zoom-ul automat să nu mai apară deloc. */
+@media (max-width: 1023px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 body {

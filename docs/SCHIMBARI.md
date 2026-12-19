@@ -2368,3 +2368,43 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   Contul real de manager nu a fost folosit în browser (sesiune mockuită); serviciul a fost rulat
   direct pe producție, read-only.
 
+
+### 94. Disponibilitate vocală: zi fără program ≠ „nu sunt locuri libere” + filtrare precisă + citiri pe orizont (`MED-VOICE-AVAIL-004` / `-005`)
+
+- **ÎN LUCRU (19.12.2026, pornit după apelul de la 15:20):** urmează să se schimbe
+  `appointment-availability.service.ts` (citiri pe orizont + `day_state`), `voice-booking.service.ts`
+  (starea zilei în răspuns + filtrare oraș/medic/specialitate), `medsoft-busy.service.ts` (o citire
+  MedSoft pe tot orizontul), un utilitar nou de filtrare + un modul pur pentru starea zilei, un
+  fișier SQL versionat cu indexuri, `docs/viteza-disponibilitate-scara.md`.
+
+
+### 95. Apeluri pe mobil: acțiunea agentului la vedere — „Programare reușită” / „Cerere reușită” / „Abandon” (`MED-CALLS-LOG-004`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „https://med.agentok.ro/apeluri pe mobil
+  vrea sa vad actiunea facuta de agent, cu iconita programare reusite, cerere reusita, abandon”.
+  Pe telefon tabelul avea lățimea minimă 560px (`min-w-[560px]`), deci coloanele „Rezultat” și
+  „Acțiuni” ieșeau în afara ecranului de 390px și trebuiau căutate cu derulare orizontală.
+- **Ce s-a schimbat (`frontend/src/modules/calls/ApeluriPage.tsx`):**
+  - sub `lg` (mobil) fiecare apel este un **card** (`CardList`): rândul 1 = ora + ziua (cu iconița
+    de apel primit/ieșit) și durata; rândul 2 = numărul apelantului; rândul 3 = **pastila acțiunii
+    agentului** — `Programare reușită` (bifă verde `#12654C` pe `#E4F6EE`), `Cerere reușită`
+    (cască galbenă `#8A5A12` pe `#FDF1DE`), `Abandon` (X roșu `#9B3B48` pe `#FBE9EC`) — plus cele
+    4 iconițe de urmărire (programare în agendă, cerință, SMS, reminder);
+  - de la `lg` în sus rămâne tabelul de dinainte, neschimbat (etichetele scurte „Programare” /
+    „Cerință” / „Abandon”).
+  - Eticheta mobilă vine din același `rezultatOf(...)` ca pastila din tabel: `outcome === "programat"`
+    → „Programare reușită”; altfel `tracking.callback` → „Cerere reușită”; altfel „Abandon”.
+- **Fișiere:** `frontend/src/modules/calls/ApeluriPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-calls-004.tar.gz` (conține `tmp/ApeluriPage.pre-004.tsx` — versiunea
+  din git HEAD `fa2c04e`, fișierul fiind deja comis la MED-CALLS-LOG-003); frontend anterior pe
+  server: `frontend/dist-next-20261219-124621`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK` (exit 0);
+  - `npm run build` → „built in 6.08s” (bundle `assets/ApeluriPage-rcabR1Tk.js`);
+  - deploy: `/var/www/medreminder-app/frontend/dist -> dist-next-20261219-135932`; pe producție
+    `grep -rl 'Programare reușită' frontend/dist/assets/` → `assets/ApeluriPage-rcabR1Tk.js`.
+- **Neacoperit:** verificarea în browser (iframe 390px) nu s-a putut face acum — conexiunea la
+  browserul integrat a expirat (`browserType.connectOverCDP: Timeout 30000ms exceeded`, de două
+  ori); de verificat manual pe telefon: `/apeluri` → cardurile cu pastila acțiunii, fără derulare
+  orizontală.
+

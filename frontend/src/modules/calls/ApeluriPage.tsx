@@ -12,7 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { GradientHeader, SectionTitle } from "../../shared/ui/mobile-kit";
+import { CardList, GradientHeader, SectionTitle } from "../../shared/ui/mobile-kit";
 import { listClinicCalls, type ClinicCallItem } from "./calls.api";
 
 const ora = new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" });
@@ -68,13 +68,19 @@ const Iconita = ({
  * MED-CALLS-LOG-003: ce a rămas după apel (cererea utilizatorului, 19.12.2026:
  * „Programare ✓ / Cerință / Abandon ✗”, cu „Abandon = apel fără programare: nici programare,
  * nici cerință către recepție — X roșu”).
+ *
+ * MED-CALLS-LOG-004: pe mobil eticheta spune explicit acțiunea agentului
+ * („Programare reușită” / „Cerere reușită” / „Abandon”); pe desktop rămâne forma scurtă.
  */
-const rezultatOf = (apel: ClinicCallItem): { icon: typeof CheckCircle2; label: string; css: string; title: string } => {
+const rezultatOf = (
+  apel: ClinicCallItem,
+): { icon: typeof CheckCircle2; label: string; labelMobil: string; css: string; title: string } => {
   if (apel.outcome === "programat") {
     return {
       css: "border-[#B9E7DA] bg-[#E4F6EE] text-[#12654C]",
       icon: CheckCircle2,
       label: "Programare",
+      labelMobil: "Programare reușită",
       title: apel.outcome_label,
     };
   }
@@ -84,6 +90,7 @@ const rezultatOf = (apel: ClinicCallItem): { icon: typeof CheckCircle2; label: s
       css: "border-[#F3DEBB] bg-[#FDF1DE] text-[#8A5A12]",
       icon: Headset,
       label: "Cerință",
+      labelMobil: "Cerere reușită",
       title: `${apel.outcome_label} · solicitare înregistrată pentru recepție`,
     };
   }
@@ -92,6 +99,7 @@ const rezultatOf = (apel: ClinicCallItem): { icon: typeof CheckCircle2; label: s
     css: "border-[#F1CBD1] bg-[#FBE9EC] text-[#9B3B48]",
     icon: XCircle,
     label: "Abandon",
+    labelMobil: "Abandon",
     title: apel.outcome_label,
   };
 };
@@ -205,8 +213,67 @@ export const ApeluriPage = (): JSX.Element => {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-[18px] border border-cloud/70 bg-white [scrollbar-width:thin]">
-            <table className="w-full min-w-[560px] border-collapse">
+          <>
+            {/*
+              MED-CALLS-LOG-004: pe mobil fiecare apel este un card, ca acțiunea agentului
+              (Programare reușită / Cerere reușită / Abandon) să fie vizibilă fără derulare
+              orizontală; tabelul rămâne pentru desktop.
+            */}
+            <div className="lg:hidden">
+              <CardList>
+                {apeluri.map((apel) => {
+                  const start = new Date(apel.started_at);
+                  const rezultat = rezultatOf(apel);
+                  const IconRezultat = rezultat.icon;
+
+                  return (
+                    <div className="border-b border-cloud/60 px-3 py-2.5 last:border-b-0" key={apel.conversation_id}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[14px] font-normal tabular-nums text-ink">
+                          {apel.direction === "outbound" ? (
+                            <PhoneOutgoing className="h-3.5 w-3.5 text-[#8A5A12]" strokeWidth={2.2} />
+                          ) : (
+                            <PhoneIncoming className="h-3.5 w-3.5 text-vteal-600" strokeWidth={2.2} />
+                          )}
+                          {ora.format(start)}
+                          <span className="text-gunmetal/55">
+                            {ziua.format(start)}
+                            {start.getFullYear() === new Date().getFullYear()
+                              ? ""
+                              : `.${String(start.getFullYear()).slice(2)}`}
+                          </span>
+                        </span>
+                        <span className="text-[14px] font-normal tabular-nums text-[#33454C]">
+                          {formatDurata(apel.duration_secs)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[14px] font-medium tabular-nums text-[#33454C]">
+                        {apel.caller_number === null || apel.caller_number === ""
+                          ? "Număr necunoscut"
+                          : apel.caller_number}
+                      </p>
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-[3px] text-[14px] font-normal ${rezultat.css}`}
+                          title={rezultat.title}
+                        >
+                          <IconRezultat className="h-4 w-4" />
+                          {rezultat.labelMobil}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          {iconiteOf(apel).map((pas) => (
+                            <Iconita icon={pas.icon} key={pas.label} label={pas.label} stare={pas.stare} />
+                          ))}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardList>
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-[18px] border border-cloud/70 bg-white [scrollbar-width:thin] lg:block">
+              <table className="w-full min-w-[560px] border-collapse">
               <thead>
                 <tr className="border-b border-cloud/70 bg-[#F7F8F4]">
                   <th className={`${headClass} text-left`}>Data</th>
@@ -263,9 +330,10 @@ export const ApeluriPage = (): JSX.Element => {
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
         {totalPagini > 1 ? (

@@ -153,7 +153,7 @@ export const buildConsultationRows = (
 };
 
 export const formatDateTimeLabel = (value: string): string => {
-  return new Intl.DateTimeFormat("ro-RO", {
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

@@ -37,7 +37,7 @@ const formatDateTime = (value: string): string => {
     return value;
   }
 
-  return new Intl.DateTimeFormat("ro-RO", {
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

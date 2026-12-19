@@ -1,13 +1,11 @@
 import { Ban } from "lucide-react";
 import { useMedsoftBusy } from "../appointments/use-medsoft-busy";
+// MED-TZ-003: ora României peste tot.
+import { roTimeKey } from "../../shared/time/ro-time";
 
-const dayLabel = new Intl.DateTimeFormat("ro-RO", { weekday: "short", day: "2-digit", month: "2-digit" });
+const dayLabel = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "short", day: "2-digit", month: "2-digit" });
 
-const timeLabel = (value: string): string => {
-  const data = new Date(value);
-
-  return `${String(data.getHours()).padStart(2, "0")}:${String(data.getMinutes()).padStart(2, "0")}`;
-};
+const timeLabel = (value: string): string => roTimeKey(value);
 
 /**
  * MED-SLOT-006: „Ocupat în MedSoft" — intervalele rezervate in sistemul clinicii, afisate

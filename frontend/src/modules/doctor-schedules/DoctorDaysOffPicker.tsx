@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useToast } from "../../shared/ui/toast-provider";
 import { addDoctorDayOff, deleteDoctorDayOff, getDoctorDaysOff } from "./doctor-days-off.api";
 import { buildNonWorkingCalendar, getNonWorkingDays } from "./non-working-days.api";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roDateKey, roStartOfDay } from "../../shared/time/ro-time";
 
 /**
  * MED-SCHED-OFF-002: selector de zile libere / concediu cu bifare multiplă.
@@ -23,16 +25,18 @@ interface DoctorDaysOffPickerProps {
 const WEEKDAY_SHORT = ["dum", "lun", "mar", "mie", "joi", "vin", "sâm"];
 const MONTH_SHORT = ["ian", "feb", "mar", "apr", "mai", "iun", "iul", "aug", "sep", "oct", "noi", "dec"];
 
-const startOfDay = (date: Date): Date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+// MED-TZ-003: zilele se calculează în ora României, nu în fusul telefonului.
+const startOfDay = (date: Date): Date => roStartOfDay(date);
 
-const addDays = (date: Date, days: number): Date =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+const addDays = (date: Date, days: number): Date => roAddDays(date, days);
 
-const toIsoDate = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const toIsoDate = (date: Date): string => roDateKey(date);
 
-const formatPeriodBoundary = (date: Date): string =>
-  `${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}`;
+const formatPeriodBoundary = (date: Date): string => {
+  const cheie = roDateKey(date);
+
+  return `${cheie.slice(8, 10)}.${cheie.slice(5, 7)}`;
+};
 
 export const DoctorDaysOffPicker = ({ doctorId }: DoctorDaysOffPickerProps): JSX.Element => {
   const queryClient = useQueryClient();

@@ -6,18 +6,28 @@ import { useNavigate } from "react-router-dom";
 import { listAppointments } from "../appointments/appointments.api";
 import { listClinicLocations, type ClinicLocation } from "../clinic-locations/clinic-locations.api";
 import { FilterChip, GradientHeader, OverlapCard } from "../../shared/ui/mobile-kit";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roStartOfDay } from "../../shared/time/ro-time";
 
 /**
  * MED-UI-010: "Programari - Locatii" din mockup: fiecare punct de lucru cu
  * numarul de programari, pacientii unici si incasarile din perioada afisata.
  */
 
-const startOfDay = (value: Date): Date => new Date(value.getFullYear(), value.getMonth(), value.getDate());
-const addDays = (value: Date, days: number): Date =>
-  new Date(value.getFullYear(), value.getMonth(), value.getDate() + days);
+// MED-TZ-003: zilele se calculează în ora României, nu în fusul telefonului.
+const startOfDay = (value: Date): Date => roStartOfDay(value);
+const addDays = (value: Date, days: number): Date => roAddDays(value, days);
 
 const formatMoney = (value: number): string =>
   new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 0 }).format(value);
+
+const ziScurta = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit" });
+const ziLunga = new Intl.DateTimeFormat("ro-RO", {
+  timeZone: "Europe/Bucharest",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
 
 export const LocatiiPage = (): JSX.Element => {
   const { openMobileMenu } = useMobileMenu();
@@ -26,6 +36,9 @@ export const LocatiiPage = (): JSX.Element => {
 
   const today = useMemo(() => startOfDay(new Date()), []);
   const inSevenDays = useMemo(() => addDays(today, 7), [today]);
+  // MED-TZ-003 + cererea utilizatorului (19.12.2026): intervalul selectat se vede pe ecran.
+  // Fereastra citită e [azi, azi + 7 zile) — 7 zile calendaristice, ultima zi e azi + 6.
+  const intervalLabel = `${ziScurta.format(today)} – ${ziLunga.format(addDays(today, 6))}`;
 
   const locationsQuery = useQuery({
     queryKey: ["locatii-page"],
@@ -115,7 +128,7 @@ export const LocatiiPage = (): JSX.Element => {
         onMenu={openMobileMenu}
         eyebrow="Programări"
         title="Locații"
-        subtitle={`${totalAppointments} programări · ${formatMoney(totalMoney)} lei în 7 zile`}
+        subtitle={`${intervalLabel} · ${totalAppointments} ${totalAppointments === 1 ? "programare" : "programări"} · ${formatMoney(totalMoney)} lei`}
         overlap
       />
 
@@ -132,6 +145,12 @@ export const LocatiiPage = (): JSX.Element => {
               />
             ))}
           </div>
+          <p
+            className="mt-2 flex items-center justify-center gap-1.5 text-[14px] font-normal text-subdued"
+            data-testid="locatii-interval"
+          >
+            {intervalLabel}
+          </p>
         </OverlapCard>
       </div>
 

@@ -2,6 +2,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { Segmented } from "./mobile-kit";
+// MED-TZ-003: zilele se calculeaza in ora României (nu in fusul telefonului).
+import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay } from "../time/ro-time";
 
 /**
  * MED-UX-081: navigarea pe perioade din antetul cardului cu gradient, intr-un singur loc.
@@ -18,20 +20,22 @@ export const PERIOD_OPTIONS: ReadonlyArray<{ value: PeriodMode; label: string }>
   { value: "luna", label: "Lună" },
 ];
 
-export const startOfDay = (value: Date): Date => new Date(value.getFullYear(), value.getMonth(), value.getDate());
+export const startOfDay = (value: Date): Date => roStartOfDay(value);
 
-export const addDays = (value: Date, days: number): Date =>
-  new Date(value.getFullYear(), value.getMonth(), value.getDate() + days);
+export const addDays = (value: Date, days: number): Date => roAddDays(value, days);
 
 /** Intervalul perioadei, cu `to` exclusiv (potrivit pentru filtrele `*_to` din API). */
 export const periodWindow = (mode: PeriodMode, ancora: Date): { from: Date; to: Date; label: string } => {
-  const scurt = new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit" });
+  const scurt = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit" });
 
   if (mode === "luna") {
+    const [an, luna] = roDateKey(ancora).split("-").map(Number);
+    const lunaNoua = luna === 12 ? `${an + 1}-01-01` : `${an}-${String(luna + 1).padStart(2, "0")}-01`;
+
     return {
-      from: new Date(ancora.getFullYear(), ancora.getMonth(), 1),
-      to: new Date(ancora.getFullYear(), ancora.getMonth() + 1, 1),
-      label: new Intl.DateTimeFormat("ro-RO", { month: "2-digit", year: "numeric" }).format(ancora),
+      from: roStartOfDay(`${an}-${String(luna).padStart(2, "0")}-01`),
+      to: roStartOfDay(lunaNoua),
+      label: new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", month: "2-digit", year: "numeric" }).format(ancora),
     };
   }
 
@@ -45,13 +49,18 @@ export const periodWindow = (mode: PeriodMode, ancora: Date): { from: Date; to: 
   return {
     from: startOfDay(ancora),
     to: addDays(startOfDay(ancora), 1),
-    label: new Intl.DateTimeFormat("ro-RO", { weekday: "long", day: "2-digit", month: "2-digit" }).format(ancora),
+    label: new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "long", day: "2-digit", month: "2-digit" }).format(ancora),
   };
 };
 
 export const shiftAncora = (mode: PeriodMode, ancora: Date, directie: -1 | 1): Date => {
   if (mode === "luna") {
-    return new Date(ancora.getFullYear(), ancora.getMonth() + directie, 1);
+    const [an, luna] = roDateKey(ancora).split("-").map(Number);
+    const total = an * 12 + (luna - 1) + directie;
+    const anNou = Math.floor(total / 12);
+    const lunaNoua = (total % 12) + 1;
+
+    return roStartOfDay(`${anNou}-${String(lunaNoua).padStart(2, "0")}-01`);
   }
 
   return addDays(ancora, directie * (mode === "saptamana" ? 7 : 1));
@@ -76,13 +85,13 @@ export const PeriodNav = ({
 
   /** Banda de zile (luni → duminica) din saptamana zilei de referinta. */
   const zileleSaptamanii = useMemo(() => {
-    const zileDeLuni = (ancora.getDay() + 6) % 7;
+    const zileDeLuni = roIsoWeekday(ancora) - 1;
     const luni = addDays(ancora, -zileDeLuni);
 
     return Array.from({ length: 7 }, (_, index) => addDays(luni, index));
   }, [ancora]);
 
-  const literaZilei = new Intl.DateTimeFormat("ro-RO", { weekday: "short" });
+  const literaZilei = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "short" });
 
   return (
     <>
@@ -122,7 +131,7 @@ export const PeriodNav = ({
             return (
               <button
                 aria-current={selectata ? "date" : undefined}
-                aria-label={new Intl.DateTimeFormat("ro-RO", { dateStyle: "full" }).format(zi)}
+                aria-label={new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", dateStyle: "full" }).format(zi)}
                 className={`flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-2xl text-[14px] font-normal transition ${
                   selectata ? "bg-white text-vteal-900" : "text-white/85 active:bg-white/15"
                 }`}

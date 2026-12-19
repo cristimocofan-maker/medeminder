@@ -341,7 +341,7 @@ export const ClinicIntegrationsCard = ({ clinicId }: { clinicId: number }): JSX.
             {integration.last_test_message}
             {integration.last_test_at === null ? null : (
               <span className="ml-1 text-xs opacity-70">
-                ({new Date(integration.last_test_at).toLocaleString("ro-RO")})
+                ({new Date(integration.last_test_at).toLocaleString("ro-RO", { timeZone: "Europe/Bucharest" })})
               </span>
             )}
           </span>

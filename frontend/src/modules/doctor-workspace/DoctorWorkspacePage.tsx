@@ -19,6 +19,8 @@ import { useAuth } from "../../auth/auth-context";
 import { useMedsoftBusy } from "../appointments/use-medsoft-busy";
 import { Avatar, FitText, GradientHeader } from "../../shared/ui/mobile-kit";
 import { PeriodNav, addDays, periodWindow, startOfDay } from "../../shared/ui/period-nav";
+// MED-TZ-003: ora României peste tot.
+import { roTimeKey } from "../../shared/time/ro-time";
 import { listClinicLocations } from "../clinic-locations/clinic-locations.api";
 import { getDoctorSchedules } from "../doctor-schedules/doctor-schedules.api";
 import type { PeriodMode } from "../../shared/ui/period-nav";
@@ -54,8 +56,7 @@ const TONE_CLASS: Record<StatusTone, string> = {
 const SECONDARY_BUTTON =
   "inline-flex items-center gap-1 rounded-full border border-cloud bg-white px-2.5 py-1 text-[14px] font-normal text-vteal-800 transition active:bg-vteal-100/60";
 
-const formatTime = (value: string): string =>
-  new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+const formatTime = (value: string): string => roTimeKey(value);
 
 /** Acord cu numarul: 1 programare / 3 programari, ca textul sa sune corect. */
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
@@ -65,7 +66,7 @@ const formatCheckedIn = (value: string | null): string | null => {
     return null;
   }
 
-  return new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+  return roTimeKey(value);
 };
 
 /** Tile compact pe stadiul fluxului, in stilul cardurilor din mockup. */
@@ -691,7 +692,7 @@ export const DoctorWorkspacePage = (): JSX.Element => {
             <span className="block truncate text-[14px] font-medium">
               {urmatoarea === null
                 ? "—"
-                : `${new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(urmatoarea.start_date_time))} · ${urmatoarea.patient_display_name}`}
+                : `${new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(urmatoarea.start_date_time))} · ${urmatoarea.patient_display_name}`}
             </span>
           </button>
         </div>

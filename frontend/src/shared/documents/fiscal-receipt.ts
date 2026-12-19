@@ -51,8 +51,8 @@ const formatDate = (value: string): { date: string; time: string } => {
   }
 
   return {
-    date: new Intl.DateTimeFormat("ro-RO", { dateStyle: "short" }).format(parsed),
-    time: new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(parsed),
+    date: new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", dateStyle: "short" }).format(parsed),
+    time: new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit" }).format(parsed),
   };
 };
 

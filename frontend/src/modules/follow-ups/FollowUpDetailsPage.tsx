@@ -14,7 +14,7 @@ import type { ApiErrorResponse } from "../../shared/types/api";
 import { getFollowUpById, updateFollowUpStatus } from "./follow-ups.api";
 
 const formatDate = (value: string): string => {
-  return new Intl.DateTimeFormat("ro-RO", {
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

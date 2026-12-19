@@ -12,6 +12,8 @@ import { getOverviewReport } from "../modules/reports/reports.api";
 import { useNewVoiceRequestsCount } from "../modules/voice-requests/use-new-voice-requests-count";
 import { CardList, FitText, GradientHeader, KpiTile, ListRow, Pill, SectionTitle } from "../shared/ui/mobile-kit";
 import { PeriodNav } from "../shared/ui/period-nav";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roDateKey, roStartOfDay, roTimeKey } from "../shared/time/ro-time";
 
 /**
  * MED-UI-010 / ECRAN 1 — Dashboard manager.
@@ -19,25 +21,20 @@ import { PeriodNav } from "../shared/ui/period-nav";
  * alerte apasabile si programarile zilei. Toate valorile vin din API-ul real.
  */
 
-const startOfDay = (value: Date): Date => new Date(value.getFullYear(), value.getMonth(), value.getDate());
-const addDays = (value: Date, days: number): Date =>
-  new Date(value.getFullYear(), value.getMonth(), value.getDate() + days);
-const toIsoDay = (value: Date): string =>
-  `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+// MED-TZ-003: calculele de zi si orele afisate se fac în ora României, nu în fusul telefonului.
+const startOfDay = (value: Date): Date => roStartOfDay(value);
+const addDays = (value: Date, days: number): Date => roAddDays(value, days);
+const toIsoDay = (value: Date): string => roDateKey(value);
 const formatMoney = (value: number): string =>
   new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 0 }).format(value);
 
-const formatTime = (value: string): string => {
-  const date = new Date(value);
-
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-};
+const formatTime = (value: string): string => roTimeKey(value);
 
 /** MED-UX-119: ziua scurtă (zz.ll) pentru lista pe perioade mai mari de o zi. */
 const formatDayShort = (value: string): string => {
-  const date = new Date(value);
+  const cheie = roDateKey(value);
 
-  return `${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}`;
+  return `${cheie.slice(8, 10)}.${cheie.slice(5, 7)}`;
 };
 
 /** Variatia fata de perioada anterioara, calculata din aceleasi cifre de raport. */
@@ -104,15 +101,15 @@ export const AcasaPage = (): JSX.Element => {
 
   const etichetaPerioada = useMemo(() => {
     if (perioada === "luna") {
-      return new Intl.DateTimeFormat("ro-RO", { month: "2-digit", year: "numeric" }).format(ancora);
+      return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", month: "2-digit", year: "numeric" }).format(ancora);
     }
 
     if (perioada === "saptamana") {
-      const scurt = new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit" });
+      const scurt = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit" });
       return `${scurt.format(perioadaRange.from)} - ${scurt.format(perioadaRange.to)}`;
     }
 
-    return new Intl.DateTimeFormat("ro-RO", { weekday: "long", day: "2-digit", month: "2-digit" }).format(ancora);
+    return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "long", day: "2-digit", month: "2-digit" }).format(ancora);
   }, [perioada, ancora, perioadaRange]);
 
   /**

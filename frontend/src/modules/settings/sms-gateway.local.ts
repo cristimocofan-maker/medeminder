@@ -11,6 +11,8 @@ import type {
   SmsTemplateKey,
   SmsTemplateVariableDefinition,
 } from "./sms-gateway.types";
+// MED-TZ-003: ora României peste tot.
+import { roStartOfDay } from "../../shared/time/ro-time";
 
 export const SMS_TEMPLATE_DEFINITIONS: SmsTemplateDefinition[] = [
   {
@@ -442,7 +444,7 @@ export const countSmsSegments = (message: string): { characters: number; segment
 };
 
 export const formatSmsTimestamp = (value: string): string => {
-  return new Intl.DateTimeFormat("ro-RO", {
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -456,8 +458,8 @@ export const formatSmsTimestamp = (value: string): string => {
  * Se calculeaza pe zile calendaristice, ca in backend (reminder-scheduler).
  */
 const formatRelativeDay = (date: Date): string => {
-  const startOfDay = (value: Date): number =>
-    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  // MED-TZ-003: zilele se compară în ora României, nu în fusul telefonului.
+  const startOfDay = (value: Date): number => roStartOfDay(value).getTime();
   const diffDays = Math.round((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
 
   if (diffDays === 0) {
@@ -498,7 +500,9 @@ export const buildSmsContextForAppointment = (input: {
   // sabloanele clinicii (care folosesc {patient_first_name}, {appointment_date_short}, {confirm_link})
   // rămâneau cu placeholdere nerezolvate si nu puteau fi trimise deloc din pagina de programare.
   const localDate = (options: Intl.DateTimeFormatOptions): string =>
-    startDate === null ? "" : new Intl.DateTimeFormat("ro-RO", options).format(startDate);
+    startDate === null
+      ? ""
+      : new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", ...options }).format(startDate);
   const dateText = localDate({ day: "2-digit", month: "2-digit", year: "numeric" });
   const shortDateText = localDate({ day: "2-digit", month: "2-digit" });
   const timeText = localDate({ hour: "2-digit", minute: "2-digit" });

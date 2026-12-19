@@ -23,6 +23,8 @@ import { listClinicLocations } from "../clinic-locations/clinic-locations.api";
 import { FilterChip, FitText, GradientHeader, Segmented } from "../../shared/ui/mobile-kit";
 // MED-SLOT-011: intervalele ocupate din MedSoft, ca randuri in agenda.
 import { useMedsoftBusy } from "../appointments/use-medsoft-busy";
+// MED-TZ-003: ora României peste tot (cheile de zi, orele afișate, ziua de azi).
+import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay, roTimeKey } from "../../shared/time/ro-time";
 
 /**
  * MED-UI-010 / ECRAN 2 — Programari (mobil).
@@ -33,29 +35,21 @@ import { useMedsoftBusy } from "../appointments/use-medsoft-busy";
 type View = "day" | "week" | "month";
 type StatusFilter = "all" | "confirmed" | "arrived" | "pending" | "cancelled";
 
-const startOfDay = (value: Date): Date => new Date(value.getFullYear(), value.getMonth(), value.getDate());
-const addDays = (value: Date, days: number): Date =>
-  new Date(value.getFullYear(), value.getMonth(), value.getDate() + days);
-const isoWeekday = (date: Date): number => ((date.getDay() + 6) % 7) + 1;
+// MED-TZ-003: zilele se calculeaza in ora Romaniei, nu in fusul telefonului.
+const startOfDay = (value: Date): Date => roStartOfDay(value);
+const addDays = (value: Date, days: number): Date => roAddDays(value, days);
+const isoWeekday = (date: Date): number => roIsoWeekday(date);
 
-const formatTime = (value: string): string => {
-  const date = new Date(value);
+const formatTime = (value: string): string => roTimeKey(value);
 
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-};
+const dayLetter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "short" });
+const dayNumber = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit" });
+const longDay = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "long", day: "2-digit", month: "2-digit" });
+const monthYear = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", month: "2-digit", year: "numeric" });
+const shortDayLabel = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "long", day: "2-digit", month: "2-digit" });
 
-const dayLetter = new Intl.DateTimeFormat("ro-RO", { weekday: "short" });
-const dayNumber = new Intl.DateTimeFormat("ro-RO", { day: "2-digit" });
-const longDay = new Intl.DateTimeFormat("ro-RO", { weekday: "long", day: "2-digit", month: "2-digit" });
-const monthYear = new Intl.DateTimeFormat("ro-RO", { month: "2-digit", year: "numeric" });
-const shortDayLabel = new Intl.DateTimeFormat("ro-RO", { weekday: "long", day: "2-digit", month: "2-digit" });
-
-/** MED-UI-011/013: cheia unei zile (YYYY-MM-DD, ora locala) pentru grupare si coloane. */
-const dayKeyOf = (value: string | Date): string => {
-  const date = typeof value === "string" ? new Date(value) : value;
-
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-};
+/** MED-UI-011/013 + MED-TZ-003: cheia unei zile (YYYY-MM-DD, ora României) pentru grupare si coloane. */
+const dayKeyOf = (value: string | Date): string => roDateKey(value);
 
 /**
  * MED-UI-011: eticheta zilei din timeline. „Azi"/„Maine"sunt primele, apoi ziua si data -
@@ -163,8 +157,7 @@ const parseIdOption = (value: string | null, fallback: number | "all"): number |
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 };
 
-const toDateParam = (value: Date): string =>
-  `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+const toDateParam = (value: Date): string => roDateKey(value);
 
 const parseDateParam = (value: string | null, fallback: Date): Date => {
   if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -246,7 +239,7 @@ export const ProgramariMobilePage = (): JSX.Element => {
   const nextUpcomingLabel =
     nextUpcoming === null
       ? ""
-      : new Intl.DateTimeFormat("ro-RO", { weekday: "long", day: "2-digit", month: "2-digit" }).format(
+      : new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "long", day: "2-digit", month: "2-digit" }).format(
           new Date(nextUpcoming.start_date_time),
         );
 
@@ -548,7 +541,7 @@ export const ProgramariMobilePage = (): JSX.Element => {
 
     return Array.from(grupuri.entries())
       .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, items]) => ({ key, date: new Date(`${key}T00:00:00`), items }));
+      .map(([key, items]) => ({ key, date: roStartOfDay(key), items }));
   }, [visibleByDay, medsoftItems]);
 
   /** MED-UI-013: toate cele 7 zile ale saptamanii afisate, ca sa existe o coloana pentru fiecare zi. */
@@ -724,10 +717,13 @@ export const ProgramariMobilePage = (): JSX.Element => {
           </div>
         </div>
 
-        <div className="mt-3 flex items-baseline justify-between gap-2">
-          <span className="min-w-0 flex-1">
+        {/* MED-UX-070: data perioadei (ex. „21 – 27.12.2026”) stă CENTRATĂ sub selectorul
+            Zi / Săptămînă / Lună; numărul de programări rămîne în dreapta, pe același rînd. */}
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-2">
+          <span aria-hidden="true" />
+          <span className="min-w-0">
             <FitText
-              className="font-normal text-white/80"
+              className="text-center font-normal text-white/80"
               maxSize={14}
               minSize={9}
               text={
@@ -739,7 +735,7 @@ export const ProgramariMobilePage = (): JSX.Element => {
               }
             />
           </span>
-          <p className="shrink-0 whitespace-nowrap text-[14px] font-normal text-white">
+          <p className="shrink-0 justify-self-end whitespace-nowrap text-[14px] font-normal text-white">
             {activeCount} {activeCount === 1 ? "programare" : "programări"}
           </p>
         </div>
@@ -1217,6 +1213,7 @@ export const ProgramariMobilePage = (): JSX.Element => {
                           {formatTime(selectedAppointment.start_date_time)}–
                           {formatTime(selectedAppointment.end_date_time)} ·{""}
                           {new Date(selectedAppointment.start_date_time).toLocaleDateString("ro-RO", {
+                            timeZone: "Europe/Bucharest",
                             weekday: "long",
                             day: "2-digit",
                             month: "2-digit",

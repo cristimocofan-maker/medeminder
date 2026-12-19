@@ -14,6 +14,8 @@ import {
 import { describeScheduleRecurrenceRo, scheduleOccursOn } from "../doctor-schedules/schedule-occurrence";
 import { listClinicLocations } from "../clinic-locations/clinic-locations.api";
 import { CardList, FitText, GradientHeader, ListRow } from "../../shared/ui/mobile-kit";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay } from "../../shared/time/ro-time";
 
 /**
  * MED-UI-010, ecranul 5 din mockup: programul săptămânal pe locații, cu legendă
@@ -32,15 +34,10 @@ const LOCATION_TONES = [
   { bg: "#FBE9EC", text: "#9B3B48", dot: "#C2636F" },
 ] as const;
 
-const startOfWeek = (value: Date): Date => {
-  const date = new Date(value.getFullYear(), value.getMonth(), value.getDate(), 12);
-  const shift = (date.getDay() + 6) % 7;
+// MED-TZ-003: zilele se calculează în ora României, nu în fusul telefonului.
+const startOfWeek = (value: Date): Date => roAddDays(roStartOfDay(value), -(roIsoWeekday(value) - 1));
 
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - shift);
-};
-
-const addDays = (value: Date, days: number): Date =>
-  new Date(value.getFullYear(), value.getMonth(), value.getDate() + days);
+const addDays = (value: Date, days: number): Date => roAddDays(value, days);
 
 const minutesBetween = (start: string, end: string): number => {
   const [startHour, startMinute] = start.split(":").map(Number);
@@ -52,18 +49,13 @@ const minutesBetween = (start: string, end: string): number => {
 const hoursLabel = (minutes: number): string => `${Math.round((minutes / 60) * 10) / 10}h`;
 
 const dayDate = (value: Date): string =>
-  new Intl.DateTimeFormat("ro-RO", { weekday: "short", day: "2-digit", month: "2-digit" }).format(value);
+  new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "short", day: "2-digit", month: "2-digit" }).format(value);
 
-/** Data locala „YYYY-MM-DD” pentru regula de recurenta (aceeasi ca in backend). */
-const toIsoDateValue = (value: Date): string =>
-  `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+/** Data „YYYY-MM-DD” (ora României) pentru regula de recurenta (aceeasi ca in backend). */
+const toIsoDateValue = (value: Date): string => roDateKey(value);
 
 /** Ziua saptamanii ISO (1 = luni … 7 = duminica), cum o asteapta API-ul. */
-const isoWeekdayOfDate = (value: Date): number => {
-  const zi = value.getDay();
-
-  return zi === 0 ? 7 : zi;
-};
+const isoWeekdayOfDate = (value: Date): number => roIsoWeekday(value);
 
 export const DoctorWeekProgramPage = (): JSX.Element => {
   const { openMobileMenu } = useMobileMenu();
@@ -210,7 +202,7 @@ export const DoctorWeekProgramPage = (): JSX.Element => {
     });
   };
 
-  const rangeFormatter = new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const rangeFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit", year: "numeric" });
   const rangeLabel = `${rangeFormatter.format(days[0].date)} – ${rangeFormatter.format(days[6].date)}`;
 
   return (

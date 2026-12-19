@@ -16,8 +16,8 @@ import { Fragment, useMemo, useState } from "react";
 import { CardList, GradientHeader, SectionTitle } from "../../shared/ui/mobile-kit";
 import { listClinicCalls, type ClinicCallItem } from "./calls.api";
 
-const ora = new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" });
-const ziua = new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit" });
+const ora = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit" });
+const ziua = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit" });
 
 const formatDurata = (secunde: number): string => {
   const total = Math.max(0, Math.round(secunde));

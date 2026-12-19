@@ -2030,7 +2030,7 @@ export const SuperAdminClinicPage = (): JSX.Element => {
                           {formatMoney(invoice.gross_total, invoice.currency)}
                           {invoice.last_sent_at === null || invoice.last_sent_at === undefined ? null : (
                             <span className="block text-[10px] font-normal text-emerald-300">
-                              trimisa {new Date(invoice.last_sent_at).toLocaleDateString("ro-RO")}
+                              trimisa {new Date(invoice.last_sent_at).toLocaleDateString("ro-RO", { timeZone: "Europe/Bucharest" })}
                             </span>
                           )}
                         </td>

@@ -86,6 +86,13 @@ const SPOKEN_MONTHS: Record<number, string> = {
 export class AvailabilityRequestCache {
   private readonly store = new Map<string, Promise<unknown>>();
 
+  /**
+   * MED-VOICE-AVAIL-005: citiri valabile pe un INTERVAL de zile, facute o singura data pe
+   * cerere (zile libere, zile nelucratoare, ocupare). Sunt chei separate de `store` pentru ca
+   * valoarea este folosita doar daca ziua cerută se afla in intervalul citit.
+   */
+  readonly horizon = new Map<string, AvailabilityHorizonEntry<unknown>>();
+
   getOrLoad<TResult>(key: string, loader: () => Promise<TResult>): Promise<TResult> {
     const existent = this.store.get(key);
 
@@ -100,6 +107,14 @@ export class AvailabilityRequestCache {
 
     return promisiune;
   }
+}
+
+/** MED-VOICE-AVAIL-005: o valoare citita pentru intervalul [from, to] (ISO). */
+export interface AvailabilityHorizonEntry<TValue> {
+  /** Capătul din stânga, ISO (pentru zile: `YYYY-MM-DD`; pentru ocupare: ISO cu ora). */
+  from: string;
+  to: string;
+  value: TValue;
 }
 
 export class AppointmentAvailabilityService {
@@ -153,6 +168,7 @@ export class AppointmentAvailabilityService {
         profil.medsoft_doctor_id,
         date,
         window.location_id,
+        timezone,
       );
 
       if (libere === null) {
@@ -237,6 +253,9 @@ export class AppointmentAvailabilityService {
         location_id: locationId,
         slots: [],
         doctor_day_off: true,
+        // MED-VOICE-AVAIL-004: zi liberă ≠ „nu sunt locuri libere”.
+        day_state: "doctor_day_off",
+        schedule_windows: [],
       };
     }
 
@@ -276,6 +295,9 @@ export class AppointmentAvailabilityService {
         slots: [],
         non_working_day: motivInchis !== null,
         non_working_name: motivInchis,
+        // MED-VOICE-AVAIL-004: medicul nu are program în ziua cerută (nu e „plin”).
+        day_state: motivInchis !== null ? "non_working_day" : "no_schedule",
+        schedule_windows: [],
       };
     }
 
@@ -316,6 +338,9 @@ export class AppointmentAvailabilityService {
         duration_minutes: windows[0].duration_minutes,
         location_id: locationId,
         slots: [],
+        // MED-VOICE-AVAIL-004: programul există, dar toate orele au trecut.
+        day_state: "schedule_ended",
+        schedule_windows: windows,
       };
     }
 
@@ -354,6 +379,8 @@ export class AppointmentAvailabilityService {
         location_id: locationId,
         slots: [],
         calendar_status: "unavailable",
+        day_state: "calendar_unavailable",
+        schedule_windows: windows,
       };
     }
 
@@ -413,6 +440,9 @@ export class AppointmentAvailabilityService {
       location_id: locationId,
       slots,
       calendar_status: google.status === "ok" ? "ok" : "not_connected",
+      // MED-VOICE-AVAIL-004: cu program, dar fără intervale libere = „plin”, nu „fără program”.
+      day_state: slots.length === 0 ? "fully_booked" : "available",
+      schedule_windows: windows,
     };
   }
 

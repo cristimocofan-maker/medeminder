@@ -2,7 +2,10 @@ import type { DatabaseClient } from "../../shared/types/database.types";
 import { scheduleOccursOn, type ScheduleRecurrenceFields } from "../doctor-schedules/doctor-schedules.recurrence";
 import type { NonWorkingDaysService } from "../non-working-days/non-working-days.service";
 import type { MedsoftBusyInterval, MedsoftBusyService } from "../superadmin/services/medsoft-busy.service";
-import { medsoftDoctorsWindowsQuery } from "./medsoft-busy.queries";
+import { medsoftClinicTimezoneQuery, medsoftDoctorsWindowsQuery } from "./medsoft-busy.queries";
+
+/** MED-TZ-003: fusul orar implicit cînd clinica nu are unul salvat (ora României). */
+const DEFAULT_TIMEZONE = "Europe/Bucharest";
 
 /** MED-SCHED-REC-001: fereastra noastra de lucru + recurenta ei (pe ce zile chiar se aplica). */
 interface FereastraProgram extends ScheduleRecurrenceFields {
@@ -88,6 +91,13 @@ export class MedsoftBusyQueryService {
     }
 
     const result = await this.databaseClient.query<DoctorWindowRow>(medsoftDoctorsWindowsQuery, [clinicId]);
+    // MED-TZ-003: orele MedSoft sînt ore locale — avem nevoie de fusul clinicii ca să le ducem în UTC.
+    const fusResult = await this.databaseClient.query<{ timezone: string | null }>(
+      medsoftClinicTimezoneQuery,
+      [clinicId],
+    );
+    const fusSalvat = (fusResult.rows[0]?.timezone ?? "").trim();
+    const timezone = fusSalvat === "" ? DEFAULT_TIMEZONE : fusSalvat;
     const medici = new Map<
       number,
       { name: string; medsoftId: number; step: number | null; windows: Map<number, FereastraProgram[]> }
@@ -152,7 +162,13 @@ export class MedsoftBusyQueryService {
           let libere = liberePeLocatie.get(fereastra.locationId);
 
           if (libere === undefined) {
-            libere = await this.medsoftBusyService.freeIntervals(clinicId, medic.medsoftId, zi, fereastra.locationId);
+            libere = await this.medsoftBusyService.freeIntervals(
+              clinicId,
+              medic.medsoftId,
+              zi,
+              fereastra.locationId,
+              timezone,
+            );
             liberePeLocatie.set(fereastra.locationId, libere);
           }
 
@@ -163,8 +179,8 @@ export class MedsoftBusyQueryService {
           const startMinute = fereastra.start;
           const endMinute = fereastra.end;
           const ziStart = Date.parse(`${zi}T00:00:00Z`);
-          // Ferestrele noastre sunt in ora Romaniei; construim momentele in UTC (+02:00 iarna / +03:00 vara).
-          const offsetMinute = this.offsetMinute(zi);
+          // Ferestrele noastre sunt in ora clinicii; construim momentele in UTC (+02:00 iarna / +03:00 vara).
+          const offsetMinute = this.offsetMinute(zi, timezone);
           const windowStart = ziStart + (startMinute - offsetMinute) * 60_000;
           const windowEnd = ziStart + (endMinute - offsetMinute) * 60_000;
           const acoperit = libere
@@ -205,11 +221,11 @@ export class MedsoftBusyQueryService {
     };
   }
 
-  /** Offset-ul Romaniei fata de UTC, in minute, pentru ziua data (120 iarna, 180 vara). */
-  private offsetMinute(zi: string): number {
+  /** Offset-ul fusului clinicii fata de UTC, in minute, pentru ziua data (120 iarna, 180 vara). */
+  private offsetMinute(zi: string, timeZone: string): number {
     const data = new Date(`${zi}T12:00:00Z`);
     const text = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Europe/Bucharest",
+      timeZone,
       timeZoneName: "shortOffset",
     }).format(data);
     const potrivire = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(text);

@@ -1,3 +1,11 @@
+/** MED-TZ-003: fusul clinicii, ca orele MedSoft (locale) sa fie transformate corect in UTC. */
+export const medsoftClinicTimezoneQuery = `
+  SELECT timezone
+  FROM clinic_settings
+  WHERE clinic_id = $1
+  LIMIT 1
+`;
+
 /**
  * MED-SLOT-006: medicii legati la MedSoft, cu programul lor (pentru blocurile ocupate).
  *

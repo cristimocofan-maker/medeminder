@@ -43,6 +43,8 @@ import { PatientVisitServicesCard } from "./components/PatientVisitServicesCard"
 import { SmsDrawer } from "./components/SmsDrawer";
 import { TabsSection } from "./components/TabsSection";
 import { TimelineCard } from "./components/TimelineCard";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay } from "../../shared/time/ro-time";
 import {
   buildConsultationRows,
   buildTimelineItems,
@@ -115,23 +117,12 @@ const mapApiErrorToForm = (
   });
 };
 
-const getStartOfDay = (date: Date): Date => {
-  const nextDate = new Date(date);
-  nextDate.setHours(0, 0, 0, 0);
+// MED-TZ-003: zilele se calculează în ora României, nu în fusul telefonului.
+const getStartOfDay = (date: Date): Date => roStartOfDay(date);
 
-  return nextDate;
-};
+const addDays = (date: Date, amount: number): Date => roAddDays(date, amount);
 
-const addDays = (date: Date, amount: number): Date => {
-  const nextDate = new Date(date);
-  nextDate.setDate(nextDate.getDate() + amount);
-
-  return getStartOfDay(nextDate);
-};
-
-const toDateValue = (date: Date): string => {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-};
+const toDateValue = (date: Date): string => roDateKey(date);
 
 const getScheduleWeekdayFromLocalDate = (dateValue: string): number | null => {
   if (dateValue.trim() === "") {
@@ -144,9 +135,7 @@ const getScheduleWeekdayFromLocalDate = (dateValue: string): number | null => {
     return null;
   }
 
-  const jsWeekday = date.getDay();
-
-  return jsWeekday === 0 ? 7 : jsWeekday;
+  return roIsoWeekday(dateValue);
 };
 
 const buildQuickSlotValue = (dateValue: string, hours: number, minutes: number): string => {
@@ -208,7 +197,7 @@ const intersectsWithAppointment = (
 };
 
 const formatDayLabel = (date: Date): string => {
-  return new Intl.DateTimeFormat("ro-RO", {
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
     weekday: "short",
     day: "2-digit",
     month: "2-digit",
@@ -387,7 +376,7 @@ export const PatientsFormPage = (): JSX.Element => {
   const latestAppointmentDateLabel =
     latestAppointment === null
       ? null
-      : new Intl.DateTimeFormat("ro-RO", {
+      : new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
           day: "2-digit",
           month: "2-digit",
           year: "numeric",

@@ -16,6 +16,8 @@ import { addNonWorkingDay, deleteNonWorkingDay, getNonWorkingDays } from "./non-
 import { DoctorDaysOffPicker } from "./DoctorDaysOffPicker";
 import { useAuth } from "../../auth/auth-context";
 import { resolveClinicRole } from "../../auth/permissions";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roDateKey, roStartOfDay } from "../../shared/time/ro-time";
 
 interface DayFormState {
   start_time: string;
@@ -137,18 +139,11 @@ const buildRecurrencePayload = (
   };
 };
 
-/** Data locală „YYYY-MM-DD” (ca programul din UI să nu treacă prin UTC). */
-const toIsoLocalDate = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+/** Data „YYYY-MM-DD” (ora României), ca programul din UI să nu treacă prin UTC. */
+const toIsoLocalDate = (date: Date): string => roDateKey(date);
 
-const addDaysIsoLocal = (dateIso: string, days: number): string => {
-  const [an, luna, zi] = dateIso.split("-").map(Number);
-  const data = new Date(an, luna - 1, zi);
-
-  data.setDate(data.getDate() + days);
-
-  return toIsoLocalDate(data);
-};
+const addDaysIsoLocal = (dateIso: string, days: number): string =>
+  roDateKey(roAddDays(roStartOfDay(dateIso), days));
 
 const formatRoDateIso = (dateIso: string): string => {
   const [an, luna, zi] = dateIso.split("-");

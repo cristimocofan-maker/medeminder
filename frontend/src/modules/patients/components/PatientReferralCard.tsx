@@ -15,6 +15,8 @@ import { listDoctors, listSpecializationOptions } from "../../doctors/doctors.ap
 import type { DoctorListItem } from "../../doctors/doctors.types";
 import type { AppointmentListItem } from "../../appointments/appointments.types";
 import { getSpecializationTheme } from "../../specializations/components/specialization-theme";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roDateKey, roIsoWeekday, roStartOfDay } from "../../../shared/time/ro-time";
 
 interface PatientReferralCardProps {
   initialDoctorId?: number | null;
@@ -55,28 +57,28 @@ interface AvailabilityDay {
 
 type AvailabilityViewMode = "week" | "month";
 
-const availabilityWeekdayFormatter = new Intl.DateTimeFormat("ro-RO", {
+const availabilityWeekdayFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   weekday: "long",
   day: "2-digit",
   month: "2-digit",
 });
 
-const availabilityWeekdayOnlyFormatter = new Intl.DateTimeFormat("ro-RO", {
+const availabilityWeekdayOnlyFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   weekday: "long",
 });
 
-const availabilityDayMonthFormatter = new Intl.DateTimeFormat("ro-RO", {
+const availabilityDayMonthFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   day: "2-digit",
   month: "2-digit",
 });
 
-const availabilityFullDateFormatter = new Intl.DateTimeFormat("ro-RO", {
+const availabilityFullDateFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   weekday: "long",
   day: "2-digit",
   month: "2-digit",
 });
 
-const availabilityPeriodLabelFormatter = new Intl.DateTimeFormat("ro-RO", {
+const availabilityPeriodLabelFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   day: "2-digit",
   month: "2-digit",
 });
@@ -107,23 +109,12 @@ const loadAllPages = async <TItem,>(
   return items;
 };
 
-const getStartOfDay = (date: Date): Date => {
-  const nextDate = new Date(date);
-  nextDate.setHours(0, 0, 0, 0);
+// MED-TZ-003: zilele se calculează în ora României, nu în fusul telefonului.
+const getStartOfDay = (date: Date): Date => roStartOfDay(date);
 
-  return nextDate;
-};
+const addDays = (date: Date, amount: number): Date => roAddDays(date, amount);
 
-const addDays = (date: Date, amount: number): Date => {
-  const nextDate = new Date(date);
-  nextDate.setDate(nextDate.getDate() + amount);
-
-  return getStartOfDay(nextDate);
-};
-
-const toDateValue = (date: Date): string => {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-};
+const toDateValue = (date: Date): string => roDateKey(date);
 
 const capitalizeText = (value: string): string => {
   if (value.length === 0) {
@@ -144,9 +135,7 @@ const getScheduleWeekdayFromLocalDate = (dateValue: string): number | null => {
     return null;
   }
 
-  const jsWeekday = date.getDay();
-
-  return jsWeekday === 0 ? 7 : jsWeekday;
+  return roIsoWeekday(dateValue);
 };
 
 const buildQuickSlotValue = (dateValue: string, hours: number, minutes: number): string => {

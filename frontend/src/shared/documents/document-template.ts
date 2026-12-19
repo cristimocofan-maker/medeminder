@@ -423,7 +423,7 @@ export const DOCUMENT_STYLES = `
 `;
 
 export const buildDocumentHtml = (options: BuildDocumentOptions): string => {
-  const generatedAt = new Intl.DateTimeFormat("ro-RO", {
+  const generatedAt = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

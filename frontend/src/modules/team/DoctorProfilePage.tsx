@@ -23,6 +23,8 @@ import { describeScheduleRecurrenceRo } from "../doctor-schedules/schedule-occur
 import { listAppointments } from "../appointments/appointments.api";
 import { listClinicLocations } from "../clinic-locations/clinic-locations.api";
 import { Avatar, CardList, FitText, GradientHeader, ListRow, OverlapCard, Pill } from "../../shared/ui/mobile-kit";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roIsoWeekday, roStartOfDay, roTimeKey } from "../../shared/time/ro-time";
 
 /**
  * MED-UI-010, ecranul 4 din mockup: profilul medicului cu taburile
@@ -32,32 +34,23 @@ import { Avatar, CardList, FitText, GradientHeader, ListRow, OverlapCard, Pill }
 const WEEKDAY_LABELS = ["Duminică", "Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă"] as const;
 const WEEKDAY_SHORT = ["Dum", "Lun", "Mar", "Mie", "Joi", "Vin", "Sâm"] as const;
 
-const startOfDay = (value: Date): Date => new Date(value.getFullYear(), value.getMonth(), value.getDate());
+// MED-TZ-003: zilele și orele se calculează în ora României, nu în fusul telefonului.
+const startOfDay = (value: Date): Date => roStartOfDay(value);
 
-const startOfWeek = (value: Date): Date => {
-  const date = startOfDay(value);
-  const shift = (date.getDay() + 6) % 7;
+const startOfWeek = (value: Date): Date => addDays(startOfDay(value), -(roIsoWeekday(value) - 1));
 
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - shift);
-};
-
-const addDays = (value: Date, days: number): Date =>
-  new Date(value.getFullYear(), value.getMonth(), value.getDate() + days);
+const addDays = (value: Date, days: number): Date => roAddDays(value, days);
 
 const formatMoney = (value: number): string =>
   new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 0 }).format(value);
 
-const formatTime = (value: string): string => {
-  const date = new Date(value);
-
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-};
+const formatTime = (value: string): string => roTimeKey(value);
 
 const shortDate = (value: Date): string =>
-  new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit" }).format(value);
+  new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit" }).format(value);
 
 const longDay = (value: Date): string =>
-  new Intl.DateTimeFormat("ro-RO", { weekday: "long", day: "2-digit", month: "2-digit" }).format(value);
+  new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", weekday: "long", day: "2-digit", month: "2-digit" }).format(value);
 
 type Tab = "general" | "program" | "programari" | "performanta";
 type RangeKey = "week" | "30d" | "month" | "year";

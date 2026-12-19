@@ -6,6 +6,8 @@ import { getCurrentClinicProfile } from "../../clinics/clinics.api";
 import { buildDocumentHtml } from "../../../shared/documents/document-template";
 import { getAppointmentResults, saveAppointmentResults, sendAppointmentResultsEmail } from "../appointment-results.api";
 import { FollowUpDateField } from "./FollowUpDateField";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roDateKey } from "../../../shared/time/ro-time";
 
 export interface VisitResultsWorkspaceProps {
   appointmentId: number | null;
@@ -70,13 +72,7 @@ const FOLLOW_UP_PRESETS = [
   { label: "1 an", months: 12 },
 ] as const;
 
-const toIsoDate = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-};
+const toIsoDate = (date: Date): string => roDateKey(date);
 
 /**
  * MED-FLOW-005: controlul urmator se propune automat, pe specialitate, ca sa nu
@@ -127,7 +123,7 @@ const formatRomanianDate = (isoDate: string): string => {
     return "-";
   }
 
-  return new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit", year: "numeric" }).format(parsed);
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit", year: "numeric" }).format(parsed);
 };
 
 /** Data la care trebuie trimisa notificarea = data controalelor minus zilele alese. */
@@ -142,9 +138,8 @@ const computeNotificationDate = (followUpDate: string, leadDays: string): string
     return "";
   }
 
-  parsed.setDate(parsed.getDate() - Number(leadDays || "0"));
-
-  return parsed.toISOString().slice(0, 10);
+  // MED-TZ-003: data se scade pe ziua din ora României, nu pe ziua din UTC (elimina decalajul de o zi).
+  return roDateKey(roAddDays(followUpDate.slice(0, 10), -Number(leadDays || "0")));
 };
 
 const readStoredDraft = (appointmentId: number | null): VisitResultDraft => {
@@ -562,7 +557,7 @@ export const VisitResultsWorkspace = ({
         <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[14px] font-normal text-emerald-700">
           <Check className="h-3.5 w-3.5" />
           Rezultat emis la{" "}
-          {new Intl.DateTimeFormat("ro-RO", { dateStyle: "short", timeStyle: "short" }).format(
+          {new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", dateStyle: "short", timeStyle: "short" }).format(
             new Date(resultsFinalizedAt),
           )}
           . Pentru modificări, redeschide consultația din bara de pași.

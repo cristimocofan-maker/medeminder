@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "../../api/client";
 import type { ApiSuccessResponse } from "../../shared/types/api";
+// MED-TZ-003: zilele se calculează în ora României, nu în fusul telefonului.
+import { roDateKey } from "../../shared/time/ro-time";
 
 /** MED-SLOT-006: un bloc ocupat in MedSoft (fara date de pacient - API-ul lor nu le ofera). */
 export interface MedsoftBusyBlock {
@@ -13,8 +15,7 @@ export interface MedsoftBusyBlock {
   label: string;
 }
 
-const isoDate = (value: Date): string =>
-  `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+const isoDate = (value: Date): string => roDateKey(value);
 
 /**
  * Intervalele ocupate din MedSoft pentru o zi (sau un interval de zile) si pasul grilei

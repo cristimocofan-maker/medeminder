@@ -74,7 +74,7 @@ const relativeAge = (value: string): string => {
     return `acum ${Math.floor(diff / zi)} z`;
   }
 
-  return new Intl.DateTimeFormat("ro-RO", { dateStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", dateStyle: "short" }).format(new Date(value));
 };
 
 /**
@@ -97,7 +97,7 @@ const formatDateTime = (value: string | null): string => {
     return "-";
   }
 
-  return new Intl.DateTimeFormat("ro-RO", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 };
 
 const formatPreferredInterval = (from: string | null, to: string | null): string => {
@@ -110,7 +110,7 @@ const formatPreferredInterval = (from: string | null, to: string | null): string
     const toDate = new Date(to);
 
     if (fromDate.toDateString() === toDate.toDateString()) {
-      return `${new Intl.DateTimeFormat("ro-RO", { dateStyle: "short" }).format(fromDate)} ${new Intl.DateTimeFormat("ro-RO", { timeStyle: "short" }).format(fromDate)} - ${new Intl.DateTimeFormat("ro-RO", { timeStyle: "short" }).format(toDate)}`;
+      return `${new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", dateStyle: "short" }).format(fromDate)} ${new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", timeStyle: "short" }).format(fromDate)} - ${new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", timeStyle: "short" }).format(toDate)}`;
     }
 
     return `${formatDateTime(from)} - ${formatDateTime(to)}`;

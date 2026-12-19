@@ -47,6 +47,8 @@ import { getDoctorDaysOff } from "../doctor-schedules/doctor-days-off.api";
 import { getDoctorById, listDoctors, listSpecializationOptions } from "../doctors/doctors.api";
 import type { DoctorListItem, SpecializationOption } from "../doctors/doctors.types";
 import { GOOGLE_CALENDAR_BUSY_WINDOW_DAYS, getGoogleCalendarBusy } from "../doctors/google-calendar.api";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roDateKey, roLocalInputToIso, roLocalInputValue, roStartOfDay } from "../../shared/time/ro-time";
 import { createPatient, updatePatient, updatePatientEmail } from "../patients/patients.api";
 
 // MED-DENTAL-DEMO-001: harta dentara 3D a fost mutata in platforma (doar demonstrativ).
@@ -232,27 +234,27 @@ const buildLocalPatientFormStateFromPatient = (
   };
 };
 
-const availabilityWeekdayFormatter = new Intl.DateTimeFormat("ro-RO", {
+const availabilityWeekdayFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   weekday: "long",
 });
 
-const availabilityDayMonthFormatter = new Intl.DateTimeFormat("ro-RO", {
+const availabilityDayMonthFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   day: "2-digit",
   month: "2-digit",
 });
 
-const availabilityFullDateFormatter = new Intl.DateTimeFormat("ro-RO", {
+const availabilityFullDateFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   weekday: "long",
   day: "2-digit",
   month: "2-digit",
 });
 
-const availabilityPeriodLabelFormatter = new Intl.DateTimeFormat("ro-RO", {
+const availabilityPeriodLabelFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   day: "2-digit",
   month: "2-digit",
 });
 
-const appointmentSummaryDateTimeFormatter = new Intl.DateTimeFormat("ro-RO", {
+const appointmentSummaryDateTimeFormatter = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
@@ -268,23 +270,12 @@ const capitalizeText = (value: string): string => {
   return value.charAt(0).toUpperCase() + value.slice(1);
 };
 
-const getStartOfDay = (date: Date): Date => {
-  const nextDate = new Date(date);
-  nextDate.setHours(0, 0, 0, 0);
+// MED-TZ-003: zilele se calculează în ora României, nu în fusul telefonului.
+const getStartOfDay = (date: Date): Date => roStartOfDay(date);
 
-  return nextDate;
-};
+const addDays = (date: Date, amount: number): Date => roAddDays(date, amount);
 
-const addDays = (date: Date, amount: number): Date => {
-  const nextDate = new Date(date);
-  nextDate.setDate(nextDate.getDate() + amount);
-
-  return getStartOfDay(nextDate);
-};
-
-const toDateValue = (date: Date): string => {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-};
+const toDateValue = (date: Date): string => roDateKey(date);
 
 const formatAvailabilityWeekday = (date: Date): string => {
   return capitalizeText(availabilityWeekdayFormatter.format(date).replace(/\./g, ""));
@@ -332,7 +323,7 @@ const buildAvailabilityRangeFromStart = (
       value: toDateValue(currentDate),
       title: formatAvailabilityWeekday(currentDate),
       display: formatAvailabilityDayMonth(currentDate),
-      dayNumber: String(currentDate.getDate()).padStart(2, "0"),
+      dayNumber: roDateKey(currentDate).slice(8, 10),
       fullLabel: formatAvailabilityFullLabel(currentDate),
       isToday: toDateValue(currentDate) === toDateValue(today),
     };
@@ -344,8 +335,8 @@ const buildAvailabilityPeriodLabel = (days: Array<{ value: string }>): string =>
     return "";
   }
 
-  const startDate = new Date(`${days[0].value}T00:00:00`);
-  const endDate = new Date(`${days[days.length - 1].value}T00:00:00`);
+  const startDate = roStartOfDay(days[0].value);
+  const endDate = roStartOfDay(days[days.length - 1].value);
 
   return `${capitalizeText(availabilityPeriodLabelFormatter.format(startDate).replace(/\./g, ""))} - ${capitalizeText(availabilityPeriodLabelFormatter.format(endDate).replace(/\./g, ""))}`;
 };
@@ -402,17 +393,9 @@ const loadAllPages = async <TItem,>(
   return items;
 };
 
-const toDatetimeLocalValue = (isoValue: string): string => {
-  const date = new Date(isoValue);
-  const timezoneOffset = date.getTimezoneOffset();
-  const localDate = new Date(date.getTime() - timezoneOffset * 60_000);
+const toDatetimeLocalValue = (isoValue: string): string => roLocalInputValue(isoValue);
 
-  return localDate.toISOString().slice(0, 16);
-};
-
-const toApiDateTime = (localValue: string): string => {
-  return new Date(localValue).toISOString();
-};
+const toApiDateTime = (localValue: string): string => roLocalInputToIso(localValue);
 
 const formatRomanianDateInput = (value: string): string => {
   const digitsOnly = value.replace(/\D/g, "").slice(0, 8);
@@ -2513,7 +2496,7 @@ export const AppointmentsFormPage = (): JSX.Element => {
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[14px] font-normal text-emerald-800">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Sosit la{" "}
-                  {new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(
+                  {new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit" }).format(
                     new Date(appointmentQuery.data.checked_in_at),
                   )}
                 </span>

@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { getResponseById } from "./responses.api";
 
 const formatDate = (value: string): string => {
-  return new Intl.DateTimeFormat("ro-RO", {
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

@@ -3772,3 +3772,78 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   „Programări” banda celor 7 zile din antet e pe toată lățimea; (3) în „Lună” banda se derulează
   orizontal ca înainte.
 
+
+### 140. Ora României peste tot + orele MedSoft citite corect (ore locale, nu UTC) + data centrată sub selector + intervalul vizibil pe „Locații” (`MED-TZ-003`, `MED-UX-070`, `MED-UX-071`)
+
+- **Cererile utilizatorului (19.12.2026):**
+  1. „Corectează tot și folosește absolut peste tot ora României, mută data 21–27.12.2026 centrat
+     sub selector săptămînă”;
+  2. „atît pe rol manager cît și medic, verifică e2e să afișeze informații corecte nu hardcodat sau
+     mockup, ex. pe Locații, pe toate am 0 programări pe toate locațiile dar nu văd intervalul pe
+     care este selecția”.
+- **Cauze găsite:**
+  1. **MedSoft** trimite orele cu eticheta `+0000`, dar ele sînt **orele locale ale clinicii**:
+     `doctorSchedule` pentru dr. Dudu (MedSoft 1) dă liber 22.12 18:35–20:00, 29.12 17:15–17:30 și
+     17:35–20:00, 04.01 17:20–19:00, 05.01 15:10–15:55 / 16:35–17:00 / 17:05–17:35, 08.01 18:45–20:00
+     — toate se termină cel mult la 20:00 și încep după 15:00 (programul nostru). Citite ca UTC
+     ieșeau după închidere (20:35–22:00 pe 22.12), deci blocul „Ocupat (MedSoft)” apărea 15:00–20:00
+     și orele oferite la programare erau 20:35–20:55;
+  2. în interfață, formatele de oră/data foloseau fusul **dispozitivului** (`Intl` fără `timeZone`,
+     `getHours()`, `new Date(y, m, d)`), deci pe un telefon setat pe alt fus orele și cheile de zi
+     ieșeau altfel;
+  3. pe „Programări”, data perioadei era aliniată la stînga, nu centrată sub selector;
+  4. pe „Locații” antetul spunea doar „N programări · X lei în 7 zile”, fără datele intervalului.
+- **Ce s-a schimbat — backend (MED-TZ-003):**
+  - `superadmin/services/medsoft-busy.service.ts`: `medsoftWallClockToMs(...)` transformă orele
+    MedSoft din ora clinicii în UTC (`localDateTimeToUtc`); `freeIntervals`/`load` primesc fusul
+    clinicii; `preloadRange` la fel;
+  - `medsoft-busy/medsoft-busy.queries.ts`: noua interogare `medsoftClinicTimezoneQuery`
+    (`clinic_settings.timezone`, verificat: clinicile 1, 2, 4 = `Europe/Bucharest`);
+  - `medsoft-busy/medsoft-busy.service.ts` și `appointment-availability.service.ts`: citesc fusul
+    clinicii (implicit `Europe/Bucharest`) și îl pasează mai departe; blocurile și sloturile se
+    calculează acum pe orele reale.
+- **Ce s-a schimbat — frontend (MED-TZ-003):**
+  - fișier nou `shared/time/ro-time.ts`: `RO_TIME_ZONE`, `roDateKey`, `roTimeKey`, `roIsoWeekday`,
+    `roStartOfDay`, `roAddDays` (socotit pe cheia zilei, ca ziua de 25 de ore să nu întoarcă aceeași
+    zi), `roWallClockToMs`, `roLocalInputValue`, `roLocalInputToIso`;
+  - toate formatele `Intl.DateTimeFormat`/`toLocale*` din aplicație au primit
+    `timeZone: "Europe/Bucharest"` (verificare: script pe `frontend/src` — 0 formate fără `timeZone`);
+  - cheile de zi și navigarea pe perioade trec prin `ro-time`: `shared/ui/period-nav.tsx`,
+    `ProgramariMobilePage`, `DoctorWorkspacePage`, `DoctorProfilePage`, `DoctorWeekProgramPage`,
+    `DoctorDaysOffPicker`, `DoctorSchedulePage`, `AcasaPage`, `MediciPage`, `PatientsMobilePage`,
+    `PatientsFormPage`, `RapoarteAnalizaPage`, `LocatiiPage`, `FinantePage`, `date-quick-picker`,
+    `FollowUpDateField`, `VisitResultsWorkspace`, `PatientReferralCard`, `AppointmentsFormPage`,
+    `AppointmentsWizardPage` (inclusiv conversia `datetime-local` ↔ UTC),
+    `use-medsoft-busy`, `MedsoftBusySection`, `sms-gateway.local`;
+  - „Programări”: data perioadei e centrată sub selectorul Zi / Săptămînă / Lună
+    (`grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`, text centrat), numărul de programări rămîne în
+    dreapta.
+- **Ce s-a schimbat — „Locații” (MED-UX-071):** antetul afișează acum intervalul citit
+  (`19.12 – 25.12.2026` · N programări · X lei) și același interval apare și sub filtre
+  (`data-testid="locatii-interval"`).
+- **Verificarea datelor (manager + medic, read-only):**
+  - `appointments` clinic 2, 19.12 00:00 – 26.12 00:00 (ora României): **1 rînd, cu status
+    „Anulată”** (24.12 17:00, loc. 3) → 0 programări valide, deci „0 programări” pe toate locațiile
+    **este corect**; următoarele programări valide sînt pe 29.12 (19:15–19:20, 19:40–19:45);
+  - căutare în `frontend/src` după `mock|dummy|fake|hardcod`: zero surse de date false — mențiunile
+    sînt doar comentarii/etichete de design; ecranele de manager și de medic citesc din API
+    (`/appointments`, `/clinic-locations`, `/overview` etc.);
+  - după deploy, `GET /medsoft-busy?from=2026-12-20&to=2027-01-08&doctor_id=5` →
+    22.12 `13:00Z–16:35Z` (=15:00–18:35 RO), 29.12 `13:00Z–15:15Z` + `15:30Z–15:35Z`
+    (=15:00–17:15 + 17:30–17:35 RO), 05.01 `13:00Z–13:10Z`, `13:55Z–14:35Z`, `15:00Z–15:05Z`,
+    `15:35Z–18:00Z`, 08.01 `14:00Z–16:45Z` — se termină exact la închidere (20:00 RO).
+- **Fișiere:** 4 backend (`superadmin/services/medsoft-busy.service.ts`,
+  `appointment-availability/services/appointment-availability.service.ts`,
+  `medsoft-busy/{medsoft-busy.queries.ts,medsoft-busy.service.ts}`) + 44 frontend (lista completă
+  în `tmp/tz003-files.txt`), dintre care nou: `frontend/src/shared/time/ro-time.ts`.
+- **Backup:** `tmp/backup-med-tz-003.tar.gz` (124 fișiere din lista de mai sus, 305 283 bytes);
+  deploy-urile păstrează versiunile vechi (`/root/backups/backend-dist-*`, `dist-next-*`).
+- **Verificare (comandă → output):** backend `tsc --noEmit` → exit 0, `tsc -p` → exit 0;
+  frontend `tsc --noEmit` → `FE TSC exit=0`, `npm run build` → „built in 5.76s”; deploy backend
+  `TS=20261219-165639`, frontend `TS=20261219-165643`, `systemctl is-active medreminder-app` →
+  `active`; scriptul de verificare a formatelor → 5 lipsuri găsite, toate corectate (acum 0).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon/desktop: (1) orele apar la fel indiferent de fusul telefonului; (2) „Programări” — data
+  este centrată sub selector; (3) „Locații” — se vede intervalul `19.12 – 25.12.2026`; (4) pe 22.12
+  blocul MedSoft apare 15:00–18:35, nu 15:00–20:00.
+

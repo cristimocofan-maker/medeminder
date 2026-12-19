@@ -1,4 +1,4 @@
-﻿import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, CheckCircle2, CreditCard, LoaderCircle, Printer, Trash2, Wallet } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "../../../shared/ui/toast-provider";
@@ -42,7 +42,7 @@ const formatMoney = (value: number): string =>
   `${new Intl.NumberFormat("ro-RO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} lei`;
 
 const formatDateTime = (value: string): string =>
-  new Intl.DateTimeFormat("ro-RO", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+  new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 
 /** MED-PAY-001: incasare pe programare (numerar / card / transfer) + chitanta. */
 export const AppointmentPaymentCard = ({

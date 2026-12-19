@@ -1,4 +1,4 @@
-﻿import { buildDocumentHtml, escapeDocumentHtml } from "../../shared/documents/document-template";
+import { buildDocumentHtml, escapeDocumentHtml } from "../../shared/documents/document-template";
 import { getCurrentClinicProfile } from "../clinics/clinics.api";
 import { getPatientById } from "../patients/patients.api";
 import { calculateAgeLabelFromIsoDate } from "../patients/patient-demographics";
@@ -41,14 +41,14 @@ export const buildDoctorArrivalSheetHtml = ({
 }: DoctorArrivalSheetInput): string => {
   const start = new Date(appointment.start_date_time);
   const end = new Date(appointment.end_date_time);
-  const timeLabel = `${new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(start)} – ${new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(end)}`;
-  const dateLabel = new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+  const timeLabel = `${new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit" }).format(start)} – ${new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit" }).format(end)}`;
+  const dateLabel = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit", year: "numeric" }).format(
     start,
   );
   const checkedInLabel =
     appointment.checked_in_at === null
       ? "Nu a sosit încă"
-      : `Sosit la ${new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(new Date(appointment.checked_in_at))}`;
+      : `Sosit la ${new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit" }).format(new Date(appointment.checked_in_at))}`;
   const servicesTotal = services.reduce(
     (total, service) => total + Number(service.final_price ?? service.list_price ?? 0),
     0,

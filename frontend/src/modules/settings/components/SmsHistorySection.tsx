@@ -68,12 +68,12 @@ export const SmsHistorySection = ({ items, onRetry }: SmsHistorySectionProps): J
                 <tr className={index === items.length - 1 ? "" : "border-b border-slate-200/80"} key={item.id}>
                   <td className="whitespace-nowrap px-4 py-3 font-medium text-ink">{getTypeLabel(item.type)}</td>
                   <td className="whitespace-nowrap px-3 py-3">
-                    {new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" }).format(
+                    {new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit" }).format(
                       new Date(item.sent_at),
                     )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
-                    {new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+                    {new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit", year: "numeric" }).format(
                       new Date(item.sent_at),
                     )}
                   </td>

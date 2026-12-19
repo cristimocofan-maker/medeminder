@@ -8,6 +8,8 @@ import { getDoctorSchedules } from "../../doctor-schedules/doctor-schedules.api"
 import { scheduleOccursOn } from "../../doctor-schedules/schedule-occurrence";
 import { buildNonWorkingCalendar, getNonWorkingDays } from "../../doctor-schedules/non-working-days.api";
 import { getDoctorDaysOff } from "../../doctor-schedules/doctor-days-off.api";
+// MED-TZ-003: ora României peste tot.
+import { roAddDays, roDateKey, roStartOfDay } from "../../../shared/time/ro-time";
 
 interface FollowUpDateFieldProps {
   doctorId: number | null;
@@ -19,13 +21,7 @@ interface FollowUpDateFieldProps {
 
 const WEEKDAY_LABELS = ["Dum", "Lun", "Mar", "Mie", "Joi", "Vin", "Sâm"];
 
-const toIsoDate = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-};
+const toIsoDate = (date: Date): string => roDateKey(date);
 
 const parseIsoDate = (value: string): Date => {
   if (value.trim() === "") {
@@ -34,22 +30,17 @@ const parseIsoDate = (value: string): Date => {
 
   const parsed = new Date(`${value}T00:00:00`);
 
-  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  return Number.isNaN(parsed.getTime()) ? new Date() : roStartOfDay(value);
 };
 
-const addDays = (date: Date, days: number): Date => {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-
-  return next;
-};
+const addDays = (date: Date, days: number): Date => roAddDays(date, days);
 
 const formatLongDate = (value: string): string => {
   if (value.trim() === "") {
     return "-";
   }
 
-  return new Intl.DateTimeFormat("ro-RO", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+  return new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit", year: "numeric" }).format(
     parseIsoDate(value),
   );
 };

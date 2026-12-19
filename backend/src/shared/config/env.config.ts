@@ -88,9 +88,12 @@ export const envConfig: EnvironmentConfig = {
   dbUser: requireString(process.env.DB_USER, "postgres"),
   dbPassword: requireString(process.env.DB_PASSWORD, "postgres"),
   sessionSecret: requireString(process.env.SESSION_SECRET, "change-me"),
+  // MED-SAAS-012: cererea utilizatorului (19.12.2026): „să nu mă mai deconecteze”.
+  // Sesiunea ține 365 de zile (practic pînă la deconectare), pentru toate conturile;
+  // poate fi scurtată oricînd din AUTH_SESSION_EXPIRES_IN_SECONDS.
   authSessionExpiresInSeconds: parseNumber(
     process.env.AUTH_SESSION_EXPIRES_IN_SECONDS,
-    process.env.NODE_ENV === "production" ? 3600 : 60 * 60 * 24 * 30,
+    60 * 60 * 24 * 365,
   ),
   emailHost: optionalString(process.env.EMAIL_HOST),
   emailPort: parseNumber(process.env.EMAIL_PORT, 587),

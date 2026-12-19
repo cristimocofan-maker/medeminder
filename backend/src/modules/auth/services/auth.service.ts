@@ -15,8 +15,8 @@ import { AuthRepository } from "../repositories/auth.repository";
 import { ClinicsRepository } from "../../clinics/repositories/clinics.repository";
 
 export class AuthService {
-  /** MED-SAAS-011: platforma rămane conectată pîna la deconectare (30 de zile). */
-  private static readonly SUPERADMIN_SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
+  /** MED-SAAS-011/012: platforma rămane conectată pîna la deconectare (365 de zile). */
+  private static readonly SUPERADMIN_SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 365;
   constructor(
     private readonly authRepository: AuthRepository,
     private readonly clinicsRepository: ClinicsRepository,

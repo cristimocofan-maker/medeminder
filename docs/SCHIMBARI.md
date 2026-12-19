@@ -3700,3 +3700,38 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: pagina nu mai „elasticează” orizontal la scroll; „Săptămâna asta” + cardul Proctohelp
   arată blocul „Ocupat (MedSoft)” pe 22.12 (15:00–20:00).
 
+
+### 138. Nu se mai deconectează: sesiune de 365 de zile pentru toate conturile și pentru impersonare (`MED-SAAS-012`)
+
+- **Cererea utilizatorului (19.12.2026):** „rezolvă problema autentificării, ca ți-am mai cerut asta,
+  nu să mai dezautentifice”.
+- **Cauze găsite:**
+  1. `env.config.ts`: implicitul `authSessionExpiresInSeconds` era **3600 s (1 oră)** cînd
+     `NODE_ENV=production` (producția nu setează `AUTH_SESSION_EXPIRES_IN_SECONDS`), iar MED-SAAS-011
+     prelungise doar tokenul de superadmin — conturile de clinică (inclusiv `admin@proctohelp.ro`)
+     expirau în continuare după o oră, iar polling-ul din fundal (`/voice-requests?...`) primea 401 →
+     interceptor-ul din `api/client.ts` ștergea `localStorage` și redirecționa la `/login`;
+  2. `superadmin.service.impersonate` semna tokenul de impersonare cu durata scurtă (3600 s) —
+     „Mod clinica” din platformă te scotea după o oră; tokenul de superadmin avea 30 de zile, nu cît
+     restul.
+- **Ce s-a schimbat — backend:**
+  - `shared/config/env.config.ts`: implicitul devine **`60*60*24*365`** (365 de zile), pentru orice
+    `NODE_ENV`; rămîne suprascrierea prin `AUTH_SESSION_EXPIRES_IN_SECONDS`;
+  - `auth.service.ts`: `SUPERADMIN_SESSION_EXPIRES_IN_SECONDS` → 365 de zile;
+  - `superadmin.service.ts` (`impersonate`): tokenul de impersonare se semnează cu 365 de zile, iar
+    `expires_in_seconds` din răspuns raportează aceeași valoare.
+- **Fișiere:** `backend/src/shared/config/env.config.ts`,
+  `backend/src/modules/auth/services/auth.service.ts`,
+  `backend/src/modules/superadmin/services/superadmin.service.ts`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-saas-012.tar.gz` (`tmp/env.config.pre-012.ts` din git HEAD `eab92e3`);
+  deploy-ul de backend face backup automat în `/root/backups/backend-dist-*`.
+- **Verificare (comandă → output):** `BE TSC OK`, `BE BUILD OK`; deploy `backend -> TS=20261219-162837`;
+  `systemctl is-active medreminder-app` → `active`; `grep -n authSessionExpiresInSeconds
+  /var/www/medreminder-app/backend/dist/shared/config/env.config.js` →
+  `parseNumber(process.env.AUTH_SESSION_EXPIRES_IN_SECONDS, 60 * 60 * 24 * 365)`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat:
+  login o dată cu contul de clinică → `expires_in_seconds = 31536000`, iar sesiunea ține și după
+  >1 h (fără redirect la `/login` din polling-ul `/voice-requests`); „Mod clinica” din platformă
+  rămîne autentificat la fel. (Tokenurile vechi, emise cu 1 h, expiră — după următorul login nu se
+  mai deconectează.)
+

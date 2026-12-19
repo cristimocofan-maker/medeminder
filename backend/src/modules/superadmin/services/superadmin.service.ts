@@ -1521,20 +1521,26 @@ export class SuperadminService {
       throw new ResourceNotFoundException("Clinica nu exista.");
     }
 
-    const token = this.authSessionService.sign({
-      user_id: actor.user_id,
-      clinic_id: clinicId,
-      email: actor.email,
-      user_role_label: "administrator",
-      is_active: true,
-      is_super_admin: true,
-      impersonated_by: actor.user_id,
-    });
+    // MED-SAAS-012: sesiunea de impersonare ține cît cea de platformă (365 de zile), ca să nu
+    // deconecteze administratorul platformei în timp ce lucrează în clinica aleasă.
+    const impersonareExpiraInSecunde = 60 * 60 * 24 * 365;
+    const token = this.authSessionService.sign(
+      {
+        user_id: actor.user_id,
+        clinic_id: clinicId,
+        email: actor.email,
+        user_role_label: "administrator",
+        is_active: true,
+        is_super_admin: true,
+        impersonated_by: actor.user_id,
+      },
+      impersonareExpiraInSecunde,
+    );
 
     return {
       access_token: token,
       token_type: "Bearer" as const,
-      expires_in_seconds: this.sessionExpiresInSeconds,
+      expires_in_seconds: impersonareExpiraInSecunde,
       user: {
         user_id: actor.user_id,
         clinic_id: clinicId,

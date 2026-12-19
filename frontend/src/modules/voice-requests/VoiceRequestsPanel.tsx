@@ -440,22 +440,35 @@ interface RejectReasonDialogProps {
   isBusy: boolean;
   onCancel: () => void;
   onConfirm: (reason: string) => void;
+  /** MED-UX-057: același dialog este folosit și la „Închide cererea” (notă pe cerere). */
+  confirmLabel?: string;
+  description?: string;
+  placeholder?: string;
+  title?: string;
 }
 
 /** MED-CALLS-002: motivul refuzului se cere o singura data, apoi se salveaza pe cerere. */
-const RejectReasonDialog = ({ isBusy, onCancel, onConfirm }: RejectReasonDialogProps): JSX.Element => {
+const RejectReasonDialog = ({
+  isBusy,
+  onCancel,
+  onConfirm,
+  confirmLabel = "Refuză cererea",
+  description = "Se salvează pe cerere, ca să știe colegii ce s-a întâmplat.",
+  placeholder = "Ex: nu avem disponibilitate în intervalul solicitat.",
+  title = "Motivul refuzului",
+}: RejectReasonDialogProps): JSX.Element => {
   const [reason, setReason] = useState("");
   const preaScurt = reason.trim().length < 3;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
       <div className="w-full max-w-md rounded-3xl bg-white p-6">
-        <h2 className="text-lg font-medium text-slate-900">Motivul refuzului</h2>
-        <p className="mt-1 text-sm text-slate-500">Se salvează pe cerere, ca să știe colegii ce s-a întâmplat.</p>
+        <h2 className="text-lg font-medium text-slate-900">{title}</h2>
+        <p className="mt-1 text-sm text-slate-500">{description}</p>
         <textarea
           className="input-base mt-3 min-h-[90px]"
           onChange={(event) => setReason(event.target.value)}
-          placeholder="Ex: nu avem disponibilitate în intervalul solicitat."
+          placeholder={placeholder}
           value={reason}
         />
         <div className="mt-4 flex justify-end gap-2">
@@ -468,7 +481,85 @@ const RejectReasonDialog = ({ isBusy, onCancel, onConfirm }: RejectReasonDialogP
             onClick={() => onConfirm(reason.trim())}
             type="button"
           >
-            Refuză cererea
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface AfterTakeDialogProps {
+  isBusy: boolean;
+  item: VoiceRequestListItem;
+  onClose: () => void;
+  onReject: () => void;
+  onSchedule: () => void;
+}
+
+/**
+ * MED-UX-057: după „Preia” se deschide pasul următor — programezi, apelezi sau închizi cererea
+ * (cu notă pe cerere). Operatorul nu mai rămîne cu cererea preluată și fără o acțiune evidentă.
+ */
+const AfterTakeDialog = ({ isBusy, item, onClose, onReject, onSchedule }: AfterTakeDialogProps): JSX.Element => {
+  const telefon = item.caller_phone.trim();
+  const tel = telHref(telefon !== "" ? telefon : item.caller_phone_masked);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4" onClick={onClose}>
+      <div
+        aria-modal="true"
+        className="w-full max-w-md rounded-3xl bg-white p-6"
+        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+      >
+        <p className="text-[14px] font-normal uppercase tracking-[0.14em] text-[#6E8189]">Cerere preluată</p>
+        <h2 className="mt-1 text-lg font-medium text-slate-900">Ce faci mai departe?</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          #{item.voice_request_id} · {item.caller_name}
+          {telefon !== "" ? ` · ${telefon}` : ""} — cererea este acum a ta.
+        </p>
+
+        <div className="mt-4 flex flex-col gap-2">
+          <button
+            className="button-primary min-h-11 w-full justify-center gap-2"
+            data-testid="voice-request-after-take-schedule"
+            onClick={onSchedule}
+            type="button"
+          >
+            <CalendarPlus className="h-4 w-4" />
+            Programează
+          </button>
+
+          {tel === null ? null : (
+            <a
+              className="button-secondary min-h-11 w-full justify-center gap-2 border-[#B9E7DA] bg-[#E4F6EE] text-[#12654C]"
+              data-testid="voice-request-after-take-call"
+              href={tel}
+            >
+              <Phone className="h-4 w-4" />
+              Apelează {telefon !== "" ? telefon : item.caller_phone_masked}
+            </a>
+          )}
+
+          <button
+            className="button-secondary min-h-11 w-full justify-center gap-2 border-rose-200 text-rose-700"
+            data-testid="voice-request-after-take-close"
+            disabled={isBusy}
+            onClick={onReject}
+            type="button"
+          >
+            <Ban className="h-4 w-4" />
+            Închide cererea
+          </button>
+
+          <button
+            className="min-h-10 w-full rounded-full px-4 py-2 text-[14px] font-normal text-[#5C6A6E] transition hover:bg-[#F7F8F4]"
+            data-testid="voice-request-after-take-later"
+            onClick={onClose}
+            type="button"
+          >
+            Mai tîrziu
           </button>
         </div>
       </div>
@@ -620,6 +711,10 @@ export const VoiceRequestsPanel = ({
   const [status, setStatus] = useState("nou");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [rejectTarget, setRejectTarget] = useState<number | null>(null);
+  /** MED-UX-057: cererea tocmai preluată — se deschide meniul cu pașii următori. */
+  const [takenItem, setTakenItem] = useState<VoiceRequestListItem | null>(null);
+  /** MED-UX-057: „Închide cererea” cere o notă care rămîne pe cerere. */
+  const [closeTarget, setCloseTarget] = useState<number | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -637,7 +732,12 @@ export const VoiceRequestsPanel = ({
   });
 
   const statusMutation = useMutation({
-    mutationFn: async (variables: { voiceRequestId: number; target: VoiceRequestTargetStatus; reason?: string }) =>
+    mutationFn: async (variables: {
+      voiceRequestId: number;
+      target: VoiceRequestTargetStatus;
+      reason?: string;
+      itemSnapshot?: VoiceRequestListItem;
+    }) =>
       updateVoiceRequestStatus(
         variables.voiceRequestId,
         variables.target === "refuzat"
@@ -648,13 +748,19 @@ export const VoiceRequestsPanel = ({
       setActionError(null);
       setActionMessage(null);
     },
-    onSuccess: async (data) => {
+    onSuccess: async (data, variables) => {
       setActionMessage(
         `Cererea #${data.voice_request_id} are acum statusul"${
           statusLabels[data.status] ?? data.status
         }"(responsabil: ${data.handled_by_user_email ?? "necunoscut"}).`,
       );
       setRejectTarget(null);
+      setCloseTarget(null);
+
+      // MED-UX-057: imediat după „Preia” se deschide meniul cu ce urmează (programare / apel / închidere).
+      if (variables.target === "preluat" && variables.itemSnapshot !== undefined) {
+        setTakenItem(variables.itemSnapshot);
+      }
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["voice-requests"] }),
@@ -676,7 +782,11 @@ export const VoiceRequestsPanel = ({
       return;
     }
 
-    statusMutation.mutate({ voiceRequestId: item.voice_request_id, target });
+    statusMutation.mutate({
+      voiceRequestId: item.voice_request_id,
+      itemSnapshot: target === "preluat" ? item : undefined,
+      target,
+    });
   };
 
   /**
@@ -948,6 +1058,36 @@ export const VoiceRequestsPanel = ({
           isBusy={statusMutation.isPending}
           onCancel={() => setRejectTarget(null)}
           onConfirm={(reason) => statusMutation.mutate({ voiceRequestId: rejectTarget, target: "refuzat", reason })}
+        />
+      ) : null}
+
+      {takenItem !== null ? (
+        <AfterTakeDialog
+          isBusy={statusMutation.isPending}
+          item={takenItem}
+          onClose={() => setTakenItem(null)}
+          onReject={() => {
+            const id = takenItem.voice_request_id;
+            setTakenItem(null);
+            setCloseTarget(id);
+          }}
+          onSchedule={() => {
+            const item = takenItem;
+            setTakenItem(null);
+            scheduleRequest(item);
+          }}
+        />
+      ) : null}
+
+      {closeTarget !== null ? (
+        <RejectReasonDialog
+          confirmLabel="Închide cererea"
+          description="Nota rămîne pe cerere, ca să știe colegii de ce a fost închisă."
+          isBusy={statusMutation.isPending}
+          onCancel={() => setCloseTarget(null)}
+          onConfirm={(reason) => statusMutation.mutate({ voiceRequestId: closeTarget, target: "refuzat", reason })}
+          placeholder="Ex.: pacientul a fost programat altfel / nu mai dorește."
+          title="Închide cererea"
         />
       ) : null}
     </div>

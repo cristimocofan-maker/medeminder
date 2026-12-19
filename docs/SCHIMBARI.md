@@ -3172,3 +3172,31 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: rotirea ecranului (portret ↔ peisaj) nu mai mărește textul și nu mai apare derulare
   orizontală.
 
+
+### 119. Cereri: după „Preia” se deschide meniul cu pașii următori — Programează / Apelează / Închide cererea (cu notă) (`MED-UX-057`)
+
+- **Cererile utilizatorului (19.12.2026):** „pe cerere când apeși Preia … trebuie să-ți deschidă
+  meniul mai departe cu butoanele de programare, apelare sau închide cererea” + „la Închide cererea
+  trebuie să aibă câmp de note”.
+- **Ce s-a schimbat (`frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`):**
+  - după ce mutația „preluat” reușește, se deschide dialogul **„Cerere preluată — Ce faci mai
+    departe?”** (`AfterTakeDialog`) cu: **Programează** (`voice-request-after-take-schedule` → același
+    `scheduleRequest`, wizardul pre-completat din cerere), **Apelează** (`tel:` cu numărul
+    apelantului, doar dacă numărul are minim 7 cifre), **Închide cererea**
+    (`voice-request-after-take-close`) și **Mai tîrziu**;
+  - „Închide cererea” deschide dialogul cu **cîmp de notă** (textarea, minim 3 caractere, maxim 255
+    — limitele din backend `VOICE_REJECTION_REASON_MIN_LENGTH/MAX_LENGTH`, `voice_requests.validator.ts`)
+    și salvează `status = refuzat` + `rejection_reason = nota` prin același `PATCH
+    /voice-requests/:id/status` (singurul câmp de text acceptat de backend la schimbarea statusului:
+    `VOICE_REQUESTS_STATUS_UPDATE_ALLOWED_KEYS = ["status", "rejection_reason"]`);
+  - `RejectReasonDialog` e parametrizat (titlu, descriere, placeholder, eticheta butonului), ca
+    același dialog să servească și refuzul clasic, și închiderea din meniul de după „Preia”.
+- **Fișiere:** `frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-057.tar.gz` (`tmp/VoiceRequestsPanel.pre-057.tsx` din git HEAD
+  `4040858`); frontend anterior pe server: `frontend/dist-next-20261219-152754`.
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.52s”; deploy `frontend/dist -> dist-next-20261219-153016`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/cereri` → „Preia” → apare meniul cu Programează / Apelează / Închide cererea; la
+  „Închide cererea” apare cîmpul de notă și cererea iese din listă.
+

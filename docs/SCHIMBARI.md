@@ -3912,3 +3912,25 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   rînd dublat), același comportament pe Acasă / Finanțe / Programări / Zona medicului / profil medic /
   program săptămînal.
 
+
+### 142. Lista de programări din perioada aleasă (Acasă): coloană separată de dată și de oră, o programare = un rînd (`MED-UX-073`)
+
+- **Cererea utilizatorului (19.12.2026):** „în lista de programări din săptămîna aleasă fă-mi
+  coloană separată de dată și de oră astfel încît 1 programare să fie pe 1 rînd”.
+- **Cauza:** în `AcasaPage`, cînd perioada era „Săptămînă” sau „Lună”, data (`22.12`) și cele două ore
+  (`15:00` deasupra lui `15:30`) stăteau toate trei stivuite în aceeași coloană de 48px
+  (`w-12`) — rîndul arăta pe 3 rînduri.
+- **Ce s-a schimbat (`frontend/src/app/AcasaPage.tsx`):**
+  - coloană separată de dată (`w-10`, `dd.MM`, doar cînd perioada nu e „Zi”, `data-testid="acasa-rand-data"`);
+  - coloană separată de oră pe un singur rînd: `HH:mm–HH:mm` (`w-[86px]`, `whitespace-nowrap`,
+    `tabular-nums`, `data-testid="acasa-rand-ora"`);
+  - aceeași structură și pentru rîndurile „MedSoft” (ora de sfîrșit vine din `medsoft.end_date_time`);
+  - numele pacientului și linia „Dr. … · locația” rămîn în coloana flexibilă din mijloc.
+- **Fișiere:** `frontend/src/app/AcasaPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** starea precedentă e în git `9ac5c37`.
+- **Verificare (comandă → output):** `tsc --noEmit` → `FE TSC exit=0`; `npm run build` →
+  „built in 5.77s”; deploy `frontend -> TS=20261219-171406`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: pe Acasă, cu „Săptămînă” / „Lună”, fiecare programare apare pe un singur rînd, cu data în
+  coloana ei și ora `HH:mm–HH:mm` în coloana ei.
+

@@ -498,18 +498,19 @@ export const AcasaPage = (): JSX.Element => {
                     type="button"
                   >
                     <span className="h-11 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: "#3A4B8F" }} />
-                    <span className="w-12 shrink-0">
-                      {perioada === "zi" ? null : (
-                        <span className="block text-[11px] font-normal leading-tight text-subdued">
-                          {formatDayShort(rand.start)}
-                        </span>
-                      )}
-                      <span className="block text-[14px] font-normal tabular-nums text-ink">
-                        {formatTime(rand.start)}
+                    {perioada === "zi" ? null : (
+                      <span
+                        className="w-10 shrink-0 self-center text-[14px] font-normal tabular-nums leading-none text-subdued"
+                        data-testid="acasa-rand-data"
+                      >
+                        {formatDayShort(rand.start)}
                       </span>
-                      <span className="block text-[14px] font-normal text-subdued">
-                        {formatTime(rand.medsoft.end_date_time)}
-                      </span>
+                    )}
+                    <span
+                      className="w-[86px] shrink-0 self-center whitespace-nowrap text-[14px] font-normal tabular-nums leading-none text-ink"
+                      data-testid="acasa-rand-ora"
+                    >
+                      {formatTime(rand.start)}–{formatTime(rand.medsoft.end_date_time)}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[14px] font-medium leading-snug text-gunmetal/70">
@@ -548,18 +549,19 @@ export const AcasaPage = (): JSX.Element => {
                   type="button"
                 >
                   <span className="h-11 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: accent }} />
-                  <span className="w-12 shrink-0">
-                    {perioada === "zi" ? null : (
-                      <span className="block text-[11px] font-normal leading-tight text-subdued">
-                        {formatDayShort(rand.start)}
-                      </span>
-                    )}
-                    <span className="block text-[14px] font-normal tabular-nums text-ink">
-                      {formatTime(appointment.start_date_time)}
+                  {perioada === "zi" ? null : (
+                    <span
+                      className="w-10 shrink-0 self-center text-[14px] font-normal tabular-nums leading-none text-subdued"
+                      data-testid="acasa-rand-data"
+                    >
+                      {formatDayShort(rand.start)}
                     </span>
-                    <span className="block text-[14px] font-normal text-subdued">
-                      {formatTime(appointment.end_date_time)}
-                    </span>
+                  )}
+                  <span
+                    className="w-[86px] shrink-0 self-center whitespace-nowrap text-[14px] font-normal tabular-nums leading-none text-ink"
+                    data-testid="acasa-rand-ora"
+                  >
+                    {formatTime(appointment.start_date_time)}–{formatTime(appointment.end_date_time)}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-medium leading-snug text-ink">

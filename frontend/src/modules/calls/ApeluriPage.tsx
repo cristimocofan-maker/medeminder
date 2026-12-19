@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Headset,
   MessageSquareText,
+  Phone,
   PhoneIncoming,
   PhoneOutgoing,
   XCircle,
@@ -22,6 +23,22 @@ const formatDurata = (secunde: number): string => {
   const total = Math.max(0, Math.round(secunde));
 
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
+
+/**
+ * MED-CALLS-LOG-005: numărul apelantului devine link `tel:`, ca pe mobil să fie apelat
+ * dintr-o atingere. Se păstrează doar cifrele (+ dacă numărul începe cu +); un număr prea
+ * scurt (ex. „—”) nu devine link.
+ */
+const telHref = (numar: string | null): string | null => {
+  const brut = (numar ?? "").trim();
+  const cifre = brut.replace(/\D/g, "");
+
+  if (cifre.length < 7) {
+    return null;
+  }
+
+  return `tel:${brut.startsWith("+") ? "+" : ""}${cifre}`;
 };
 
 type StareIconita = "ok" | "asteptare" | "eroare" | "inexistent";
@@ -248,9 +265,18 @@ export const ApeluriPage = (): JSX.Element => {
                         </span>
                       </div>
                       <p className="mt-0.5 text-[14px] font-medium tabular-nums text-[#33454C]">
-                        {apel.caller_number === null || apel.caller_number === ""
-                          ? "Număr necunoscut"
-                          : apel.caller_number}
+                        {telHref(apel.caller_number) === null ? (
+                          apel.caller_number === null || apel.caller_number === "" ? "Număr necunoscut" : apel.caller_number
+                        ) : (
+                          <a
+                            aria-label={`Sună la ${apel.caller_number}`}
+                            className="inline-flex min-h-10 items-center gap-1.5 py-1 text-[14px] font-medium tabular-nums text-vteal-700 underline decoration-vteal-300 decoration-dotted underline-offset-4 active:bg-vteal-100/60"
+                            href={telHref(apel.caller_number) ?? undefined}
+                          >
+                            <Phone className="h-3.5 w-3.5" strokeWidth={2.2} />
+                            {apel.caller_number}
+                          </a>
+                        )}
                       </p>
                       <div className="mt-1.5 flex items-center justify-between gap-2">
                         <span
@@ -306,7 +332,18 @@ export const ApeluriPage = (): JSX.Element => {
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-2 py-1.5 text-[14px] tabular-nums text-[#33454C]">
-                        {apel.caller_number === null || apel.caller_number === "" ? "—" : apel.caller_number}
+                        {telHref(apel.caller_number) === null ? (
+                          apel.caller_number === null || apel.caller_number === "" ? "—" : apel.caller_number
+                        ) : (
+                          <a
+                            aria-label={`Sună la ${apel.caller_number}`}
+                            className="inline-flex items-center gap-1 text-[14px] tabular-nums text-vteal-700 underline decoration-vteal-300 decoration-dotted underline-offset-4 hover:text-vteal-900"
+                            href={telHref(apel.caller_number) ?? undefined}
+                          >
+                            <Phone className="h-3 w-3" strokeWidth={2.2} />
+                            {apel.caller_number}
+                          </a>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-2 py-1.5 text-right text-[14px] tabular-nums text-[#33454C]">
                         {formatDurata(apel.duration_secs)}

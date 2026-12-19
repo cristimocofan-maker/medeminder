@@ -2408,3 +2408,27 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   ori); de verificat manual pe telefon: `/apeluri` → cardurile cu pastila acțiunii, fără derulare
   orizontală.
 
+
+### 96. Apeluri: numărul apelantului este link `tel:` — se apelează dintr-o atingere pe mobil (`MED-CALLS-LOG-005`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „Numarul de telefon al pacientului ar
+  trebui sa fie clickabil sa poate fi apelat usor de pe mobil.”
+- **Ce s-a schimbat (`frontend/src/modules/calls/ApeluriPage.tsx`):**
+  - `telHref(numar)`: păstrează doar cifrele (și `+` dacă numărul începe cu `+`); sub 7 cifre nu
+    face link (un „—” sau un număr incomplet rămâne text simplu);
+  - pe mobil (cardul din `lg:hidden`): numărul apelantului este `<a href="tel:…">` cu iconița de
+    telefon, subliniat punctat, înălțime minimă 40px (`min-h-10`) ca să fie ușor de atins;
+  - pe desktop (tabelul din `lg:block`): aceeași legătură `tel:` în coloana „Apelant” (iconiță
+    telefon + subliniere punctată, `hover` teal).
+- **Fișiere:** `frontend/src/modules/calls/ApeluriPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-calls-005.tar.gz` (conține `tmp/ApeluriPage.pre-005.tsx` — versiunea
+  din git HEAD `7d2db0b`); frontend anterior pe server: `frontend/dist-next-20261219-135932`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`;
+  - `npm run build` → „built in 5.92s” (bundle `assets/ApeluriPage-DOnSsXDB.js`);
+  - deploy: `frontend/dist -> dist-next-20261219-140303`; pe producție
+    `grep -rl 'tel:' frontend/dist/assets/ApeluriPage-*.js` → `assets/ApeluriPage-DOnSsXDB.js`.
+- **Neacoperit:** click-ul efectiv pe link în browser nu s-a putut verifica (browserul integrat a
+  răspuns din nou `browserType.connectOverCDP: Timeout 30000ms exceeded`); `href`-ul generat de
+  `telHref` a fost verificat doar în bundle-ul publicat și prin tipurile TypeScript.
+

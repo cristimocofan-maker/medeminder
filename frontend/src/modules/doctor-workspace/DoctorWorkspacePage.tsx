@@ -16,8 +16,6 @@ import { useToast } from "../../shared/ui/toast-provider";
 import { useAuth } from "../../auth/auth-context";
 // MED-SLOT-011: intervalele ocupate din MedSoft, afisate ca randuri in agenda medicului.
 import { useMedsoftBusy } from "../appointments/use-medsoft-busy";
-// MED-SCHED-OFF-002: zilele libere / de concediu — picker cu bifare multiplă (ca la reprogramare).
-import { DoctorDaysOffPicker } from "../doctor-schedules/DoctorDaysOffPicker";
 import { Avatar, FitText, GradientHeader } from "../../shared/ui/mobile-kit";
 import { PeriodNav, periodWindow, startOfDay } from "../../shared/ui/period-nav";
 import type { PeriodMode } from "../../shared/ui/period-nav";
@@ -609,12 +607,6 @@ export const DoctorWorkspacePage = (): JSX.Element => {
           renderedList.map(renderCard)
         )}
       </div>
-
-      {doctorId === null ? null : (
-        <div className="mx-4 mt-4 lg:mx-6">
-          <DoctorDaysOffPicker doctorId={doctorId} />
-        </div>
-      )}
 
       <p className="mt-3 px-5 text-[14px] leading-snug text-subdued">
         Ordinea este ora programării, ca rândurile să nu se schimbe când recepția preia pacienți. Lista se

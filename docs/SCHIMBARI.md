@@ -1850,3 +1850,21 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   verifici o data …”.
 - **Neacoperit:** de confirmat la următorul apel (formulările alternative să apară natural, fără
   reluarea lui „Vă mai pot ajuta cu altceva?”).
+
+### 83. „Zile libere / concediu” scos din `/zona-medicului` — rămâne doar pe `/doctori/:id/program` (`MED-UX-112`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „`https://med.agentok.ro/zona-medicului` aici
+  nu are ce căuta secțiunea Zile libere / concediu, ci doar aici `https://med.agentok.ro/doctori/5/program`”.
+- **Ce am schimbat:** în `DoctorWorkspacePage.tsx` am scos randarea
+  `<DoctorDaysOffPicker doctorId={doctorId} />` (blocul `{doctorId === null ? null : …}`) și importul
+  `DoctorDaysOffPicker`. `DoctorSchedulePage.tsx` (ruta `/doctori/:id/program`) rămâne neschimbat.
+- **Fișiere:** `frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup / deploy:** frontend anterior păstrat: `frontend/dist-next-20261219-092903`;
+  `dist` → `dist-next-20261219-105319`.
+- **Verificare (comandă → output):** `tsc --noEmit` fără erori; `npm run build` → `built in 17.57s`;
+  public `https://med.agentok.ro/` → `assets/index-BNNioZqs.js`;
+  `DoctorWorkspacePage-h53fv5ju.js` (200): „Zile libere / concediu” = 0, „Bifează zilele” = 0,
+  referințe `DoctorDaysOffPicker` = 0; `DoctorSchedulePage-CjdYNGcG.js` (200): „Zile libere / concediu”
+  = 1, „Bifează zilele” = 1 (componenta e acum inclusă în chunk-ul paginii de program, nu mai există
+  chunk separat `DoctorDaysOffPicker-*`).
+- **Neacoperit:** nu am deschis paginile într-o sesiune logată; verificat prin chunk-urile publice.

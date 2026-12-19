@@ -2519,3 +2519,64 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   `browserType.connectOverCDP: Timeout 30000ms exceeded`, deci butonul nu a fost apăsat într-un
   DOM real; de confirmat pe telefon: `/cereri` → cardul cererii → butonul verde „Apelează”.
 
+
+### 99. Programare nouă pe mobil: timeline cu ce s-a ales, ordine corectă, pre-completare din cereri + reparația `location_id` (`MED-UX-WIZ-001`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „Fluxul de programare noua
+  `/programari/nou_1` pe mobil nu are cea mai buna logica … minimizarea actiunilor … minim de pasi
+  … sa nu necesite scris, operatorul sa stie exact unde e si ce mai are de facut (un fel de
+  timeline) … sa programeze rapid de pe telefon un pacient din cereri”.
+- **Audit (read-only, doi specialiști pe cod):** pașii erau „Specializare și medic” → „Interval” →
+  „Pacient”; `getStepMeta` calcula descrierile pasului dar **nu erau afișate**; pe mobil panoul
+  „Pacient nou” era deasupra listei de pacienți existenți (`order-1` vs `order-2`); din `/cereri`
+  „Programează” trimitea doar `start`/`end`, iar slotul precompletat **nu putea fi trimis**
+  (`canSubmit` cere `activeHold`, prefill-ul nu crea hold) și afișa ora din string-ul UTC
+  (`prefillStart.slice(11,16)`); serviciile bifate nu ajungeau în programare.
+- **Bug real găsit și reparat (backend):** wizardul trimitea `location_id` (locatia slotului ales),
+  dar `allowedKeys` din `appointments.validator.ts` nu-l conținea → `FIELD_NOT_ALLOWED`, iar
+  `appointments.service.ts` nu-l transmitea la `createBooking` (deși DTO-ul și insertul îl suportau).
+  Acum: `location_id` e acceptat (validat `integer > 0`) și salvat pe programare.
+- **Ce s-a schimbat pe frontend (`AppointmentsWizardPage.tsx`):**
+  - **timeline** (`getStepMeta`): pașii se numesc „Medic / Ora / Pacient” și fiecare are sub titlu
+    ce s-a ales sau ce urmează: „1. Alege medicul”, „✓ Dr. Cătălin Dudu”, „✓ 22.12 15:00”,
+    „3. Alege sau creează pacientul”, „Alege întâi medicul” etc.;
+  - **ordine pe mobil**: „Pacient existent” (cu căutarea) este primul, „Pacient nou” al doilea
+    (`order-1 lg:order-2` / `order-2 lg:order-1`), ca în fluxul obișnuit;
+  - **pre-completare din cereri**: parametrii noi `phone` și `name` umplu căutarea și formularul de
+    pacient nou; dacă telefonul corespunde **exact** unui pacient din clinică, acesta e preselectat
+    și pasul rămâne pe „Pacient existent”; dacă nu corespunde niciunuia, pasul pornește pe
+    „Pacient nou” cu nume + telefon completate (rămân doar CNP și orașul);
+  - **intervalul din cerere se rezervă automat**: `start`/`end` din URL declanșează
+    `handleSelectSlot` (HOLD real) și sar direct la pasul „Pacient”; ora afișată este cea locală
+    (`toDateValue`, `getHours/getMinutes`), nu textul UTC tăiat din URL;
+  - `VoiceRequestsPanel.scheduleRequest` trimite acum și `doctor_id` (dacă cererea are medic),
+    `phone`, `name` alături de `start`/`end`;
+  - `voice-requests` (backend + frontend): lista și detaliile expun `requested_doctor_id`,
+    `requested_service_id`, `location_id` (înainte doar numele).
+- **Ce NU s-a schimbat (rămâne pentru următorul pas):** panoul „Servicii medicale” din pasul 1 nu
+  trimite serviciile alese (serviciile se salvează separat, `PUT /appointment-services/:id`);
+  modalul de confirmare finală a rămas; starea wizardului nu e în URL (`step`).
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`,
+  `frontend/src/modules/voice-requests/{VoiceRequestsPanel.tsx,voice-requests.types.ts}`,
+  `backend/src/modules/appointments/{validators/appointments.validator.ts,services/appointments.service.ts}`,
+  `backend/src/modules/voice-requests/{repositories/voice-requests.queries.ts,repositories/voice-requests.repository.ts,mappers/voice-requests.mapper.ts,dto/voice-requests-list.response.dto.ts,types/voice-requests.types.ts}`,
+  `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-001-20261219.tar.gz` — **atenție:** arhiva a fost făcută după
+  editare (fișierele `appointments.validator.ts` și `appointments.service.ts` aveau deja modificări
+  necomise din sesiuni anterioare, iar copia lor de dinainte de această editare nu a fost salvată
+  separat; referința cea mai apropiată rămâne git HEAD `6a118c4` + arhiva). Backend vechi pe server:
+  `/root/backups/backend-dist-20261219-142218`; frontend vechi: `frontend/dist-next-20261219-141226`.
+- **Verificare (comandă → output):**
+  - `backend: tsc -p tsconfig.json --noEmit` → `BACKEND TSC OK`; build → în
+    `dist/modules/appointments/validators/appointments.validator.js` apar 6 apariții
+    `location_id`, iar `appointments.service.js:256` are `location_id: requestDto.location_id ?? null`;
+  - `frontend: tsc --noEmit -p tsconfig.json` → `FRONTEND TSC OK`; `npm run build` → „built in 5.67s”;
+  - deploy: backend `TS=20261219-142218` (`systemctl is-active` → `active/active`), frontend
+    `dist-next-20261219-142222` (`assets/AppointmentsWizardPage-MTxo6wFj.js`);
+  - în bundle-ul backend: `requested_doctor_id` apare în `voice-requests.mapper.js` (1).
+- **Neacoperit:** (1) fluxul nu a fost apăsat în browser (browserul integrat răspunde
+  `connectOverCDP: Timeout 30000ms exceeded`); de verificat pe telefon: `/cereri` → „Programează” →
+  ajunge la pasul „Pacient” cu intervalul rezervat și pacientul preselectat, apoi confirmă.
+  (2) Nu am putut verifica pe o programare reală salvarea `location_id` (nu am creat programări în
+  producție — regulă: diagnosticul e read-only); de testat într-o clinică de test.
+

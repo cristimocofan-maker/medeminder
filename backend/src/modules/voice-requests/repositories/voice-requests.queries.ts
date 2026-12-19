@@ -3,6 +3,11 @@ export const voiceRequestsListByFiltersQuery = `
     vr.voice_request_id,
     vr.caller_name,
     vr.caller_phone,
+    -- MED-UX-WIZ-001: id-urile cererii, ca „Programeaza” din /cereri sa pre-completeze
+    -- medicul și locatia in wizard (nu doar numele lor).
+    vr.requested_doctor_id,
+    vr.requested_service_id,
+    vr.location_id,
     ss.service_name AS requested_service_name,
     d.display_name AS requested_doctor_name,
     vr.preferred_from,
@@ -76,6 +81,9 @@ export const voiceRequestByIdQuery = `
     vr.voice_request_id,
     vr.caller_name,
     vr.caller_phone,
+    vr.requested_doctor_id,
+    vr.requested_service_id,
+    vr.location_id,
     ss.service_name AS requested_service_name,
     d.display_name AS requested_doctor_name,
     vr.preferred_from,

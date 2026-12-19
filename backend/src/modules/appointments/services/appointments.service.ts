@@ -402,6 +402,8 @@ export class AppointmentsService {
       end_date_time: requestDto.end_date_time,
       appointment_notes: requestDto.appointment_notes ?? null,
       hold_id: requestDto.hold_id ?? null,
+      // MED-UX-WIZ-001: locatia aleasa in wizard se pastreaza pe programare (inainte se pierdea).
+      location_id: requestDto.location_id ?? null,
       patient_action_token: patientActionToken,
       patient_action_token_expires_at: patientActionTokenExpiresAt,
     });

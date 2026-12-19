@@ -684,12 +684,26 @@ export const VoiceRequestsPanel = ({
   const scheduleRequest = (item: VoiceRequestListItem): void => {
     const params = new URLSearchParams();
 
+    // MED-UX-WIZ-001: „Programeaza” duce in wizard cu tot ce stie deja cererea: medicul,
+    // intervalul, numele și telefonul pacientului. Operatorul nu mai scrie nimic.
+    if (item.requested_doctor_id !== null && item.requested_doctor_id !== undefined) {
+      params.set("doctor_id", String(item.requested_doctor_id));
+    }
+
     if (item.preferred_from !== null) {
       params.set("start", item.preferred_from);
     }
 
     if (item.preferred_to !== null) {
       params.set("end", item.preferred_to);
+    }
+
+    if (item.caller_phone.trim() !== "") {
+      params.set("phone", item.caller_phone.trim());
+    }
+
+    if (item.caller_name.trim() !== "") {
+      params.set("name", item.caller_name.trim());
     }
 
     const interogare = params.toString();

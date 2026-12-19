@@ -24,6 +24,12 @@ export interface VoiceRequestsRepositoryRow {
   voice_request_id: number;
   caller_name: string;
   caller_phone: string;
+  /** MED-UX-WIZ-001: medicul cerut explicit in apel (null daca pacientul nu a cerut unul). */
+  requested_doctor_id: number | null;
+  /** MED-UX-WIZ-001: serviciul cerut explicit in apel. */
+  requested_service_id: number | null;
+  /** MED-UX-WIZ-001: locatia cerută / dedusă din apel. */
+  location_id: number | null;
   requested_service_name: string | null;
   requested_doctor_name: string | null;
   preferred_from: string | null;

@@ -20,6 +20,10 @@ interface VoiceRequestRawRow {
   voice_request_id: number | string;
   caller_name: string;
   caller_phone: string;
+  /** MED-UX-WIZ-001: id-urile cererii (pentru pre-completarea wizardului). */
+  requested_doctor_id?: number | string | null;
+  requested_service_id?: number | string | null;
+  location_id?: number | string | null;
   requested_service_name: string | null;
   requested_doctor_name: string | null;
   preferred_from: Date | string | null;
@@ -67,6 +71,9 @@ const mapRow = (row: VoiceRequestRawRow): VoiceRequestsRepositoryRow => {
     voice_request_id: Number(row.voice_request_id),
     caller_name: row.caller_name,
     caller_phone: row.caller_phone,
+    requested_doctor_id: toNumberOrNull(row.requested_doctor_id ?? null),
+    requested_service_id: toNumberOrNull(row.requested_service_id ?? null),
+    location_id: toNumberOrNull(row.location_id ?? null),
     requested_service_name: row.requested_service_name,
     requested_doctor_name: row.requested_doctor_name,
     preferred_from: toIsoString(row.preferred_from),

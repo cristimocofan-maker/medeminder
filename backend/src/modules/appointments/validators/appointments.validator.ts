@@ -24,6 +24,7 @@ export class AppointmentsValidator {
       "appointment_id",
       "doctor_id",
       "patient_id",
+      "location_id",
       "appointment_status",
       "confirmation_status",
       "start_date_time_from",
@@ -58,6 +59,7 @@ export class AppointmentsValidator {
     }
 
     this.validateOptionalNumericId(requestDto.appointment_id, "appointment_id");
+    this.validateOptionalNumericId(requestDto.location_id, "location_id");
     this.validateOptionalNumericId(requestDto.doctor_id, "doctor_id");
     this.validateOptionalNumericId(requestDto.patient_id, "patient_id");
 
@@ -86,15 +88,80 @@ export class AppointmentsValidator {
     }
   }
 
-  validateAppointmentsCreateRequest(requestDto: AppointmentsCreateRequestDto): void {
-    const allowedKeys = ["doctor_id", "patient_id", "start_date_time", "end_date_time", "appointment_notes"];
+  validateAppointmentsCreateRequest(requestDto: AppointmentsCreateRequestDto & Record<string, unknown>): void {
+    const allowedKeys = [
+      "doctor_id",
+      "patient_id",
+      "new_patient",
+      "start_date_time",
+      "end_date_time",
+      "appointment_notes",
+      "hold_id",
+      // MED-UX-WIZ-001: wizard-ul trimite locatia slotului ales (medicul poate avea program in
+      // mai multe locatii in aceeasi zi). Fara ea in lista, POST /appointments raspundea
+      // FIELD_NOT_ALLOWED si programarea din grila nu se putea salva.
+      "location_id",
+    ];
     const extraField = getFirstDisallowedKey(requestDto as unknown as Record<string, unknown>, allowedKeys);
 
     if (extraField !== null) {
       throw new FieldNotAllowedException(undefined, extraField);
     }
 
-    this.validateAppointmentWriteRequest(requestDto);
+    if (requestDto.hold_id !== undefined && requestDto.hold_id !== null) {
+      if (!Number.isInteger(requestDto.hold_id) || requestDto.hold_id <= 0) {
+        throw new InvalidIdException(undefined, "hold_id");
+      }
+    }
+
+    if (requestDto.location_id !== undefined && requestDto.location_id !== null) {
+      if (!Number.isInteger(requestDto.location_id) || requestDto.location_id <= 0) {
+        throw new InvalidIdException(undefined, "location_id");
+      }
+    }
+
+    const hasNewPatient = requestDto.new_patient !== undefined && requestDto.new_patient !== null;
+
+    if (hasNewPatient) {
+      this.validateNewPatientDraft(requestDto.new_patient as unknown as Record<string, unknown>);
+
+      if (requestDto.patient_id !== undefined && requestDto.patient_id !== null) {
+        throw new ValidationException(
+          "Trimiteti fie patient_id, fie new_patient, nu ambele.",
+          "patient_id",
+        );
+      }
+    }
+
+    this.validateAppointmentWriteRequest(requestDto, { requirePatientId: !hasNewPatient });
+  }
+
+  private validateNewPatientDraft(draft: Record<string, unknown>): void {
+    const allowedKeys = ["patient_display_name", "cnp", "city", "phone_number"];
+    const extraField = getFirstDisallowedKey(draft, allowedKeys);
+
+    if (extraField !== null) {
+      throw new FieldNotAllowedException(undefined, `new_patient.${extraField}`);
+    }
+
+    if (typeof draft.patient_display_name !== "string" || draft.patient_display_name.trim().length < 2) {
+      throw new ValidationException(
+        "Numele pacientului nou este obligatoriu (minim 2 caractere).",
+        "new_patient.patient_display_name",
+      );
+    }
+
+    if (typeof draft.cnp !== "string" || !/^\d{13}$/.test(draft.cnp.trim())) {
+      throw new ValidationException("CNP-ul pacientului nou trebuie sa aiba 13 cifre.", "new_patient.cnp");
+    }
+
+    if (typeof draft.city !== "string" || draft.city.trim() === "") {
+      throw new ValidationException("Localitatea pacientului nou este obligatorie.", "new_patient.city");
+    }
+
+    if (typeof draft.phone_number !== "string" || draft.phone_number.trim() === "") {
+      throw new ValidationException("Telefonul pacientului nou este obligatoriu.", "new_patient.phone_number");
+    }
   }
 
   validateAppointmentsUpdateRequest(requestDto: AppointmentsUpdateRequestDto): void {
@@ -154,7 +221,12 @@ export class AppointmentsValidator {
     }
   }
 
-  private validateAppointmentWriteRequest(requestDto: AppointmentsCreateRequestDto | AppointmentsUpdateRequestDto): void {
+  private validateAppointmentWriteRequest(
+    requestDto: AppointmentsCreateRequestDto | AppointmentsUpdateRequestDto,
+    options: { requirePatientId?: boolean } = {},
+  ): void {
+    const requirePatientId = options.requirePatientId !== false;
+
     if (requestDto.doctor_id === undefined || requestDto.doctor_id === null) {
       throw new RequiredFieldMissingException(undefined, "doctor_id");
     }
@@ -163,12 +235,14 @@ export class AppointmentsValidator {
       throw new InvalidIdException(undefined, "doctor_id");
     }
 
-    if (requestDto.patient_id === undefined || requestDto.patient_id === null) {
-      throw new RequiredFieldMissingException(undefined, "patient_id");
-    }
+    if (requirePatientId) {
+      if (requestDto.patient_id === undefined || requestDto.patient_id === null) {
+        throw new RequiredFieldMissingException(undefined, "patient_id");
+      }
 
-    if (!Number.isInteger(requestDto.patient_id)) {
-      throw new InvalidIdException(undefined, "patient_id");
+      if (!Number.isInteger(requestDto.patient_id)) {
+        throw new InvalidIdException(undefined, "patient_id");
+      }
     }
 
     const normalizedStart = parseIsoDateTime(requestDto.start_date_time, "start_date_time");

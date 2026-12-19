@@ -341,38 +341,57 @@ const getPatientInitials = (value: string): string => {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toLocaleUpperCase();
 };
 
+/**
+ * MED-UX-WIZ-001: timeline-ul wizardului — fiecare pas spune ce s-a ales deja și ce urmeaza,
+ * ca operatorul sa stie mereu unde este și ce mai are de făcut, fără să citească tot ecranul.
+ */
 const getStepMeta = (
   currentStep: WizardStep,
   selectedDoctorId: number | null,
   selectedSlot: WizardSelectedSlot | null,
+  detalii: { doctorName: string | null; patientName: string | null },
 ): Array<{ description: string; id: WizardStep; title: string }> => {
   const canOpenSchedule = selectedDoctorId !== null;
   const canOpenPatient = selectedSlot !== null;
+  const oraSlot =
+    selectedSlot !== null && selectedSlot.label !== ""
+      ? `${selectedSlot.day_value.slice(8, 10)}.${selectedSlot.day_value.slice(5, 7)} ${selectedSlot.label}`
+      : null;
 
   return [
     {
       id: "doctor",
-      title: "Specializare și medic",
+      title: "Medic",
       description:
-        currentStep === "doctor" ? "Alegi medicul potrivit" : selectedDoctorId !== null ? "Completat" : "De completat",
+        currentStep === "doctor"
+          ? "1. Alege medicul"
+          : detalii.doctorName !== null
+            ? `✓ ${detalii.doctorName}`
+            : "De ales",
     },
     {
       id: "schedule",
-      title: "Interval",
+      title: "Ora",
       description:
         currentStep === "schedule"
-          ? "Alegi un slot real"
-          : selectedSlot !== null
-            ? "Completat"
+          ? "2. Alege ziua și ora"
+          : oraSlot !== null
+            ? `✓ ${oraSlot}`
             : canOpenSchedule
-              ? "Disponibil"
-              : "Alege intai medicul",
+              ? "Urmează"
+              : "Alege întâi medicul",
     },
     {
       id: "patient",
       title: "Pacient",
       description:
-        currentStep === "patient" ? "Confirmi pacientul" : canOpenPatient ? "Disponibil" : "Alege intai intervalul",
+        currentStep === "patient"
+          ? "3. Alege sau creează pacientul"
+          : detalii.patientName !== null
+            ? `✓ ${detalii.patientName}`
+            : canOpenPatient
+              ? "Urmează"
+              : "Alege întâi ora",
     },
   ];
 };
@@ -429,6 +448,9 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   const prefillPatientId = parseNumericParam(searchParams.get("patient_id"));
   const prefillStart = searchParams.get("start")?.trim() ?? "";
   const prefillEnd = searchParams.get("end")?.trim() ?? "";
+  // MED-UX-WIZ-001: din /cereri vin și numele și telefonul pacientului, ca sa nu fie tastate.
+  const prefillPhone = searchParams.get("phone")?.trim() ?? "";
+  const prefillName = searchParams.get("name")?.trim() ?? "";
   const today = getStartOfDay(new Date());
 
   const specializationsQuery = useQuery({
@@ -701,6 +723,46 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     }
   }, [allDoctors, prefillDoctorId]);
 
+  // MED-UX-WIZ-001: telefonul și numele din cerere se pun în căutare și în formularul de pacient
+  // nou (daca nu exista deja în clinică), ca operatorul sa nu scrie nimic din tastatură.
+  useEffect(() => {
+    if (prefillPhone === "" && prefillName === "") {
+      return;
+    }
+
+    if (prefillPhone !== "") {
+      setPatientSearchValue((curent) => (curent === "" ? prefillPhone : curent));
+    }
+
+    setNewPatientDraft((draft) => ({
+      ...draft,
+      phone_number: draft.phone_number === "" ? prefillPhone : draft.phone_number,
+      patient_display_name: draft.patient_display_name === "" ? prefillName : draft.patient_display_name,
+    }));
+  }, [prefillName, prefillPhone]);
+
+  // MED-UX-WIZ-001: daca telefonul cererii corespunde EXACT unui pacient din clinică, acesta e
+  // preselectat; dacă nu corespunde niciunuia, pasul pornește pe „Pacient nou” cu nume + telefon
+  // deja completate (rămân doar CNP și orașul).
+  useEffect(() => {
+    if (prefillPhone === "" || prefillPatientId !== null || patients.length === 0 || selectedPatientId !== null) {
+      return;
+    }
+
+    const telefon = normalizePhone(prefillPhone);
+    const potriviti = patients.filter((patient) => normalizePhone(patient.phone_number) === telefon);
+
+    if (potriviti.length === 1) {
+      setSelectedPatientId(potriviti[0].patient_id);
+      setPatientMode("existing");
+      return;
+    }
+
+    if (potriviti.length === 0) {
+      setPatientMode("new");
+    }
+  }, [patients, prefillPatientId, prefillPhone, selectedPatientId]);
+
   useEffect(() => {
     if (selectedDoctorId === null) {
       return;
@@ -923,6 +985,15 @@ export const AppointmentsWizardPage = (): JSX.Element => {
       return;
     }
 
+    // MED-UX-WIZ-001: intervalul cerut se afiseaza imediat (ora locala, nu textul UTC din URL);
+    // rezervarea temporara o face efectul de mai jos, imediat ce medicul este cunoscut.
+    const start = new Date(prefillStart);
+    const end = new Date(prefillEnd);
+
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return;
+    }
+
     setSelectedSlot((currentValue) => {
       if (currentValue !== null) {
         return currentValue;
@@ -931,8 +1002,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
       return {
         start_date_time: prefillStart,
         end_date_time: prefillEnd,
-        day_value: prefillStart.slice(0, 10),
-        label: prefillStart.length >= 16 ? prefillStart.slice(11, 16) : "",
+        day_value: toDateValue(start),
+        label: `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`,
         // MED-LOC-002: pre-completarea din cererea vocala nu aduce locatia; se alege in pas.
         location_id: null,
       };
@@ -1040,6 +1111,43 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     },
     [queryClient, releaseActiveHold, selectedDoctorId],
   );
+
+  /**
+   * MED-UX-WIZ-001: când ecranul vine cu intervalul dorit deja în URL (`start`/`end`, ex. din
+   * cererea vocală „Programează”), intervalul se rezervă temporar automat și wizardul sare direct
+   * la pasul „Pacient”. Înainte prefilled slot nu putea fi trimis (lipsea HOLD-ul) și operatorul
+   * trebuia oricum să apese celula din grilă.
+   */
+  const prefillHoldRef = useRef("");
+  useEffect(() => {
+    if (prefillStart === "" || prefillEnd === "" || selectedDoctorId === null) {
+      return;
+    }
+
+    const cheie = `${selectedDoctorId}:${prefillStart}:${prefillEnd}`;
+
+    if (prefillHoldRef.current === cheie) {
+      return;
+    }
+
+    const start = new Date(prefillStart);
+    const end = new Date(prefillEnd);
+
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return;
+    }
+
+    prefillHoldRef.current = cheie;
+    void handleSelectSlot(
+      toDateValue(start),
+      {
+        start: start.toISOString(),
+        end: end.toISOString(),
+        label: `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`,
+      },
+      null,
+    );
+  }, [handleSelectSlot, prefillEnd, prefillStart, selectedDoctorId]);
 
   useEffect(() => {
     if (activeHold === null) {
@@ -1240,7 +1348,15 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     },
   });
 
-  const stepMeta = getStepMeta(currentStep, selectedDoctorId, selectedSlot);
+  const numePacientSelectat =
+    selectedPatient?.patient_display_name ??
+    (patientMode === "new" && newPatientDraft.patient_display_name.trim() !== ""
+      ? newPatientDraft.patient_display_name.trim()
+      : null);
+  const stepMeta = getStepMeta(currentStep, selectedDoctorId, selectedSlot, {
+    doctorName: selectedDoctor?.doctor_display_name ?? null,
+    patientName: numePacientSelectat,
+  });
 
   return (
     <section
@@ -1284,6 +1400,11 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                       {step.title}
                     </p>
                   </div>
+                  <p
+                    className={`mt-0.5 truncate pl-[42px] text-[12px] font-normal leading-4 ${isActive ? "text-white/80" : isCompleted ? "text-emerald-800/80" : "text-[#8B9A9C]"}`}
+                  >
+                    {step.description}
+                  </p>
                 </button>
               );
             })}
@@ -1653,7 +1774,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
               <div className="space-y-3">
                 <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
                   <div
-                    className={`order-2 min-w-0 rounded-[30px] border bg-white p-4 lg:order-2 ${patientMode === "existing" ? "border-primary/40" : "border-slate-200"}`}
+                    className={`order-1 min-w-0 rounded-[30px] border bg-white p-4 lg:order-2 ${patientMode === "existing" ? "border-primary/40" : "border-slate-200"}`}
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <p className="text-[14px] font-normal uppercase tracking-[0.18em] text-slate-600">
@@ -1759,7 +1880,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                   </div>
 
                   <div
-                    className={`order-1 min-w-0 rounded-[30px] border bg-white p-4 md:p-5 lg:order-1 ${patientMode === "new" ? "border-primary/40" : "border-slate-200"}`}
+                    className={`order-2 min-w-0 rounded-[30px] border bg-white p-4 md:p-5 lg:order-1 ${patientMode === "new" ? "border-primary/40" : "border-slate-200"}`}
                     onFocus={() => setPatientMode("new")}
                   >
                     <div className="mb-3 flex items-center justify-between gap-2">

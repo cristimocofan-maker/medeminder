@@ -1411,9 +1411,18 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     >
       {/* Bara de pași rămâne lipită sus: progresul e mereu vizibil. */}
       <div className="sticky top-2 z-30 rounded-2xl border border-[#E3E5DE] bg-[#FFFFFF] px-2.5 py-2">
-        <div className="flex items-center gap-2">
+        {/* MED-UX-WIZ-007: „Renunță” este deasupra taburilor, iar taburile folosesc tot rândul. */}
+        <div className="mb-1.5 flex justify-end">
+          <Link
+            className="rounded-xl border border-[#E9ECE5] bg-white px-2.5 py-1 text-[13px] font-normal text-[#5C6A6E] transition hover:bg-[#F7F8F4] sm:px-3 sm:py-1.5 sm:text-[14px]"
+            to="/programari"
+          >
+            Renunță
+          </Link>
+        </div>
+        <div className="min-w-0">
           {/* MED-UX-WIZ-004: taburile sunt pe un singur rând (3 coloane) și pe mobil. */}
-          <div className="grid min-w-0 flex-1 grid-cols-3 gap-1 sm:gap-1.5">
+          <div className="grid min-w-0 grid-cols-3 gap-1 sm:gap-1.5">
             {stepMeta.map((step, index) => {
               const isActive = currentStep === step.id;
               const isCompleted =
@@ -1452,13 +1461,6 @@ export const AppointmentsWizardPage = (): JSX.Element => {
               );
             })}
           </div>
-
-          <Link
-            className="shrink-0 rounded-xl border border-[#E9ECE5] bg-white px-2 py-1.5 text-[13px] font-normal text-[#5C6A6E] transition hover:bg-[#F7F8F4] sm:px-3 sm:py-2 sm:text-[14px]"
-            to="/programari"
-          >
-            Renunță
-          </Link>
         </div>
       </div>
 
@@ -1504,15 +1506,17 @@ export const AppointmentsWizardPage = (): JSX.Element => {
               <div className="space-y-3">
                 <div className="rounded-2xl border border-[#E3E5DE] bg-[#F7F8F4] p-3">
                   <p className="text-[14px] font-normal uppercase tracking-[0.16em] text-[#5C6A6E]">Specializare</p>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {/* MED-UX-WIZ-007: specializarile pe 4 coloane pe mobil (6 pe tabletă, 8 pe desktop). */}
+                  <div className="mt-2.5 grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-8">
                     {visibleSpecializations.map((specialization: SpecializationOption) => (
                       <button
-                        className={`rounded-full border px-4 py-2.5 text-sm font-medium transition ${selectedSpecializationId === specialization.specialization_id ? "border-primary/20 bg-primary text-white" : "border-slate-200 bg-white text-slate-700 hover:border-primary/20 hover:bg-primary/5 hover:text-primary"}`}
+                        className={`w-full truncate rounded-full border px-1.5 py-2 text-center text-[12px] font-medium transition sm:text-[13px] ${selectedSpecializationId === specialization.specialization_id ? "border-primary/20 bg-primary text-white" : "border-slate-200 bg-white text-slate-700 hover:border-primary/20 hover:bg-primary/5 hover:text-primary"}`}
                         key={specialization.specialization_id}
                         onClick={() => {
                           setSelectedSpecializationId(specialization.specialization_id);
                           setDoctorSearchValue("");
                         }}
+                        title={specialization.specialization_display_name}
                         type="button"
                       >
                         {specialization.specialization_display_name}

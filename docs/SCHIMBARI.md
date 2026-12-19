@@ -2721,3 +2721,26 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/programari/nou_1` → zona „Ora” → doar cardurile locațiilor (fără „Toate locațiile” și
   fără legendă) → lista zilelor cu orele libere.
 
+
+### 104. Wizard: „Renunță” deasupra taburilor + specializările pe 4 pe rând (`MED-UX-WIZ-007`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „muta renunta deasupra taburilor si
+  incearca sa pui specializarile 4/rand”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - „Renunță” a fost scos din rândul taburilor și pus **deasupra** lor (rând propriu, aliniat
+    dreapta, mai mic pe mobil); taburile folosesc acum toată lățimea cardului;
+  - specializările nu mai sunt chips-uri în `flex-wrap`, ci **grilă**: 4 pe rând pe mobil
+    (`grid-cols-4`), 6 de la `sm`, 8 de la `lg`; text 12px pe mobil, trunchiat cu `truncate`,
+    `title` cu numele complet.
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-007.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-007.tsx`
+  — versiunea din git HEAD `a580635`); frontend anterior pe server:
+  `frontend/dist-next-20261219-143733`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.52s”;
+  - deploy: `frontend/dist -> dist-next-20261219-144203`; pe producție
+    `grep -rl 'grid-cols-4 gap-1.5' frontend/dist/assets/AppointmentsWizardPage-*.js` →
+    `assets/AppointmentsWizardPage-Dvj1-8NB.js`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/programari/nou_1` → „Renunță” deasupra celor 3 taburi; specializările câte 4 pe rând.
+

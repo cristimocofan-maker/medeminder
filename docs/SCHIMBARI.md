@@ -2916,3 +2916,30 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/programari/nou_1` → zona „Ora” → doar zile cu locuri libere și, în ziua aleasă, doar
   orele libere.
 
+
+### 111. Zona „Ora”: primele 4-5 zile libere, căutate pe 60 de zile (nu doar în săptămâna curentă) (`MED-UX-WIZ-013`)
+
+- **Ce / de ce:** după #110 utilizatorul a raportat „nu imi arati nici un card” (în fereastra curentă
+  de 7 zile nu era nicio zi cu locuri libere pentru locația aleasă, deci lista ieșea goală), apoi a
+  precizat: „vreau 4-5 carduri cu primele zile libere”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - `availabilityRange` se construiește pe **60 de zile** de la `availabilityAnchorDate` (în loc de
+    7 sau 30 după comutator) — în limita ferestrei Google de 62 de zile
+    (`GOOGLE_CALENDAR_BUSY_WINDOW_DAYS`); comutatorul „Lună/Săptămână” și ‹ › mută doar punctul de
+    pornire;
+  - `scheduleGridDays` = primele **5 zile cu `dayState === "free"`** din acest orizont, cu doar
+    orele libere — deci cardurile apar și când săptămâna curentă e plină;
+  - interogările implicate (concedii, zile nelucrătoare, holds, Google busy, MedSoft busy) sunt pe
+    interval, deci rămân câte un singur apel.
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-014.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-014.tsx`
+  — versiunea din git HEAD `a5899af`); frontend anterior pe server:
+  `frontend/dist-next-20261219-145646`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.52s”;
+  - deploy: `frontend/dist -> dist-next-20261219-145945`, bundle
+    `assets/AppointmentsWizardPage-Ds7J3Li3.js`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/programari/nou_1` → zona „Ora” → 4-5 carduri cu primele zile cu locuri libere pentru
+  locația aleasă, chiar dacă săptămâna curentă e plină.
+

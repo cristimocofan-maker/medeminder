@@ -876,9 +876,14 @@ export const AppointmentsWizardPage = (): JSX.Element => {
     return addDays(today, availabilityPeriodIndex * (availabilityViewMode === "week" ? 7 : 30));
   }, [availabilityPeriodIndex, availabilityViewMode, today]);
 
+  /**
+   * MED-UX-WIZ-013: orizont de 60 de zile pentru calcul (in limita ferestrei Google de 62 de zile),
+   * ca zona „Ora” sa poata arata mereu primele 4-5 zile libere, chiar daca saptamana curenta e plina.
+   * Comutatorul „Lună/Săptămână” muta doar punctul de pornire (‹ ›).
+   */
   const availabilityRange = useMemo(
-    () => buildAvailabilityRangeFromStart(availabilityAnchorDate, availabilityViewMode === "week" ? 7 : 30),
-    [availabilityAnchorDate, availabilityViewMode],
+    () => buildAvailabilityRangeFromStart(availabilityAnchorDate, 60),
+    [availabilityAnchorDate],
   );
 
   // MED-SCHED-NWD-001 / MED-SCHED-OFF-001: zilele inchise ale clinicii si zilele libere ale medicului.

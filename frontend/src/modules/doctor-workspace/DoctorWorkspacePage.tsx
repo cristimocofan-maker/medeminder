@@ -20,6 +20,7 @@ import { Avatar, FitText, GradientHeader } from "../../shared/ui/mobile-kit";
 import { PeriodNav, periodWindow, startOfDay } from "../../shared/ui/period-nav";
 import type { PeriodMode } from "../../shared/ui/period-nav";
 import {
+  cancelAppointment,
   checkInAppointment,
   finalizeConsultAppointment,
   listAppointments,
@@ -34,6 +35,7 @@ import type { AppointmentListItem } from "../appointments/appointments.types";
  * Antet cu gradient, taburi pe stadiu (Așteaptă / La cabinet / În consult / Finalizate),
  * KPI compacte și carduri de pacient cu acțiunile fluxului: preia, începe consultația,
  * emite rezultatul, fișa medicului și deschiderea consultației.
+ * MED-DOCTOR-CANCEL-001: în meniul „···” medicul are și „Anulează programarea”.
  */
 
 type DoctorTab = "toti" | "asteapta" | "laCabinet" | "cabinet" | "finalizate";
@@ -199,6 +201,32 @@ export const DoctorWorkspacePage = (): JSX.Element => {
       });
     },
     onError: () => showToast({ variant: "error", title: "Rezultatul nu a putut fi emis" }),
+  });
+
+  /**
+   * MED-DOCTOR-CANCEL-001: medicul isi poate anula o programare (cererea utilizatorului,
+   * 19.12.2026: „Un medic ar trebui sa poate si el sa-si anuleze o programare”). Foloseste
+   * aceeasi ruta ca receptia (`POST /appointments/:id/cancel`): ora devine libera, evenimentul
+   * se sterge din calendar, iar pacientul primeste SMS-ul de anulare.
+   */
+  const cancelAppointmentMutation = useMutation({
+    mutationFn: async (appointmentId: number) => cancelAppointment(appointmentId),
+    onSuccess: (appointment) => {
+      invalidate();
+      showToast({
+        variant: "success",
+        title: "Programare anulată",
+        description: `${appointment.patient_display_name} — ora a devenit liberă, pacientul primește SMS.`,
+      });
+    },
+    onError: (error) => {
+      const mesaj = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+      showToast({
+        variant: "error",
+        title: "Programarea nu a putut fi anulată",
+        ...(typeof mesaj === "string" && mesaj.trim() !== "" ? { description: mesaj } : {}),
+      });
+    },
   });
 
   const appointments = appointmentsQuery.data ?? [];
@@ -467,6 +495,29 @@ export const DoctorWorkspacePage = (): JSX.Element => {
                   Anulează sosirea
                 </button>
               )}
+
+              {/* MED-DOCTOR-CANCEL-001: anularea programarii de catre medic. */}
+              {appointment.appointment_status !== "Anulată" &&
+              appointment.paid_at === null &&
+              appointment.results_finalized_at === null ? (
+                <button
+                  className="inline-flex items-center justify-center gap-1 rounded-full border border-[#F3D6DA] bg-[#FBE9EC] px-2.5 py-1 text-[14px] font-normal text-[#9B3B48] transition active:opacity-80 disabled:opacity-60"
+                  disabled={cancelAppointmentMutation.isPending}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Anulezi programarea lui ${appointment.patient_display_name}? Pacientul primește SMS de anulare, iar ora devine liberă.`,
+                      )
+                    ) {
+                      cancelAppointmentMutation.mutate(appointment.appointment_id);
+                    }
+                  }}
+                  title="Anulează programarea și anunță pacientul prin SMS."
+                  type="button"
+                >
+                  Anulează programarea
+                </button>
+              ) : null}
             </div>
           </details>
         </div>

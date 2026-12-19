@@ -1868,3 +1868,30 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   = 1, „Bifează zilele” = 1 (componenta e acum inclusă în chunk-ul paginii de program, nu mai există
   chunk separat `DoctorDaysOffPicker-*`).
 - **Neacoperit:** nu am deschis paginile într-o sesiune logată; verificat prin chunk-urile publice.
+
+### 84. Zona medicului: medicul își poate anula programarea din card (`MED-DOCTOR-CANCEL-001`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „Un medic ar trebui sa poate si el sa-si
+  anuleze o programare.” Pe `/programari/:id` butonul „Anulează programarea” exista deja pentru orice
+  utilizator logat, dar în `/zona-medicului` meniul „···” al cardului nu avea decât „Anulează sosirea”.
+- **Ce am schimbat (doar frontend):** în `DoctorWorkspacePage.tsx`, în meniul „···” al programării
+  apare **„Anulează programarea”** (buton roșu-deschis) când programarea nu e anulată, nu e încasată
+  (`paid_at === null`) și nu are rezultatul emis (`results_finalized_at === null`) — exact condițiile
+  în care backendul acceptă anularea. Cere confirmare (`window.confirm`), apoi cheamă
+  `cancelAppointment(appointment_id)` (`POST /appointments/:id/cancel` — aceeași rută ca recepția):
+  ora devine liberă, evenimentul se șterge din calendarul medicului, pacientul primește SMS-ul de
+  anulare. Toast: „Programare anulată” / „Programarea nu a putut fi anulată” (+ mesajul serverului).
+- **Backend:** neschimbat — `appointmentsCancel` nu are restricție de rol (doar `authMiddleware` de
+  clinică); verificat că un token cu `user_role_label = "Medic"` poate apela ruta.
+- **Fișiere:** `frontend/src/modules/doctor-workspace/DoctorWorkspacePage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup / deploy:** frontend anterior: `frontend/dist-next-20261219-105319`;
+  `dist` → `dist-next-20261219-105711`.
+- **Verificare (comandă → output):** `tsc --noEmit` fără erori; `npm run build` → `built in 5.67s`;
+  public `https://med.agentok.ro/` → `assets/index-D8ic8P06.js`;
+  `DoctorWorkspacePage-Bg4EfzPK.js` (200): „Anulează programarea” = 2, „Anulează sosirea” = 1;
+  live, fără modificări de date: `POST /appointments/154/cancel` cu token rol „Medic” (programarea 154
+  era deja „Anulată”) → **200**, `appointment_status: Anulată`, `updated_at` neschimbat
+  (`2026-12-19 10:49:28`) — ruta răspunde idempotent, fără SMS nou.
+- **Neacoperit:** nu am anulat o programare activă din UI (ar fi trimis SMS real pacientului); de
+  confirmat cu o programare de test. Anularea unei vizite deja încasate/finalizate rămâne refuzată de
+  backend (`409 APPOINTMENT_ALREADY_FINALIZED`), iar butonul nu apare în acest caz.

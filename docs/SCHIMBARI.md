@@ -1818,3 +1818,35 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   apelul…”.
 - **Neacoperit:** nu am un apel real nou după acest PATCH; de confirmat la următorul apel (întrebarea
   trebuie să apară o singură dată, după confirmare).
+
+### 82. Agent vocal: a 2-a / a 3-a verificare „mai aveți nevoie de ceva?” cu ALTE formulări (`MED-VOICE-UX-111b`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „as incerca totusi si alte formulari, pentru
+  a doua sau a 3a intrebare, dar nu tot «va mai pot ajuta cu altceva»”.
+- **Ce am schimbat (promptul agentului live `agent_6501m6rsr4t4f3xtvjmbas9mzp5j`, verificat că are
+  +40351060014):** 16.383 → **16.894** caractere:
+  - pasul 8 din flux: „NU o adaugi după răspunsurile informative și NU o repeți cu aceleași cuvinte;
+    dacă mai verifici o dată (după o nouă întrebare a pacientului), folosești ALTĂ formulare”;
+  - `# ÎNCHEIEREA APELULUI` — bullet nou: „Dacă pacientul pune și alte întrebări și vrei să verifici
+    încă o dată dacă mai are nevoie de ceva, folosești ALTĂ formulare, scurtă și diferită: «Mai aveți
+    nevoie de ceva?», «Doriți să vă mai ajut cu ceva?», «Vă mai pot fi de folos cu ceva?», «Aveți și
+    alte întrebări?». Nu repeți «Vă mai pot ajuta cu ceva?» / «Vă mai pot ajuta cu altceva?» și nu
+    folosești aceeași formulare de două ori în același apel; cel mult una-două verificări în tot
+    apelul.”
+- **Ce am schimbat (backend):** `voice-booking.service.ts`, `note_ro` din `finalize`: „Intreaba «Va
+  mai pot ajuta cu ceva?» O SINGURA DATA in tot apelul … nu repeta aceeasi formulare — daca mai
+  verifici o data (dupa o noua intrebare a pacientului), foloseste alta formulare, scurta (ex. «Mai
+  aveti nevoie de ceva?», «Doriti sa va mai ajut cu ceva?») … nu adauga nicio intrebare dupa
+  raspunsurile informative (pret, asigurare, program, adresa).”
+- **Backup-uri:** agent: `/root/backups/agent-live-backup-20261219104837.json`; backend anterior:
+  `/root/backups/backend-dist-20261219-104858`.
+- **Fișiere:** `backend/src/modules/voice-booking/services/voice-booking.service.ts`,
+  `docs/agent-vocal-proctohelp-prompt-live-2026-12-19.txt`, `docs/SCHIMBARI.md`.
+- **Verificare (comandă → output):** PATCH agent HTTP 200 → `prompt_identic: true` (16.894),
+  `formulare_alternative_prezente: true`, `fara_regula_veche_stricta: true`,
+  `tool_ids_neschimbate: true`, `llm_neschimbat: true`, `first_message_neschimbat: true`,
+  `language_neschimbata: true`; `tsc` fără erori; `jest` → `4 passed, 55 passed`; după deploy
+  `active / active`; în `dist/.../voice-booking.service.js`: „nu repeta aceeasi formulare — daca mai
+  verifici o data …”.
+- **Neacoperit:** de confirmat la următorul apel (formulările alternative să apară natural, fără
+  reluarea lui „Vă mai pot ajuta cu altceva?”).

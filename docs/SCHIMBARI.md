@@ -2802,3 +2802,30 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   cardurile în DOM; de confirmat pe telefon: `/programari/nou_1` → zona „Ora” → aceleași carduri de
   zile ca la Reprogramări (7 pe rând, „N libere”, orele zilei alese, „Alege primul slot liber”).
 
+
+### 107. Zona „Ora” arată doar următoarele 4 zile cu program și locuri libere în locația aleasă (`MED-UX-WIZ-010`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „arata zilele disponibile cu program pe
+  clinica selectata urmatoarele 4”.
+- **Ce s-a schimbat:**
+  - `frontend/src/modules/patients/components/ScheduleGrid.tsx`: prop nou opțional `columns`
+    (implicit **7** — reprogramarea rămâne neschimbată); grila zilelor folosește
+    `gridTemplateColumns: repeat(columns, minmax(0, 1fr))` în loc de `grid-cols-7`;
+  - `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`: `scheduleGridDays` ia acum
+    **doar zilele cu locuri libere** (`availableSlots.length > 0`) din locația aleasă și le
+    **taie la primele 4**; `ScheduleGrid` e randat cu `columns={4}` → 4 carduri de zi pe rând.
+  - Navigarea pe perioadă (‹ › / Lună–Săptămână) rămâne: duce la următoarele 4 zile din perioada
+    următoare.
+- **Fișiere:** `frontend/src/modules/patients/components/ScheduleGrid.tsx`,
+  `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-010.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-010.tsx`
+  din git HEAD `19fcd2b` și `tmp/ScheduleGrid.pre-010.tsx` din git HEAD); frontend anterior pe
+  server: `frontend/dist-next-20261219-144732`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.65s”;
+  - deploy: `frontend/dist -> dist-next-20261219-145049`; pe producție
+    `grep -c 'repeat' assets/ScheduleGrid-*.js` → 1.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/programari/nou_1` → zona „Ora” → 4 carduri de zi (următoarele cu locuri libere pentru
+  locația aleasă).
+

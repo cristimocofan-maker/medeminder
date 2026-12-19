@@ -14,6 +14,8 @@ interface ScheduleGridDay {
 
 interface ScheduleGridProps {
   days: ScheduleGridDay[];
+  /** MED-UX-WIZ-010: cate carduri de zi pe rând (implicit 7, ca la reprogramare). */
+  columns?: number;
   onPickFirstAvailable: () => void;
   onSelectSlot: (slot: { end: string; start: string }) => void;
   onShiftPeriod: (delta: number) => void;
@@ -34,6 +36,7 @@ const parseDateValue = (dateValue: string): Date | null => {
 
 export const ScheduleGrid = ({
   days,
+  columns = 7,
   onPickFirstAvailable,
   onSelectSlot,
   onShiftPeriod,
@@ -97,7 +100,10 @@ export const ScheduleGrid = ({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-7 gap-1">
+            <div
+              className="grid gap-1"
+              style={{ gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }}
+            >
               {days.map((day) => {
                 const isSelectedDay = displayedDay.dateValue === day.dateValue;
                 const parsedDate = parseDateValue(day.dateValue);

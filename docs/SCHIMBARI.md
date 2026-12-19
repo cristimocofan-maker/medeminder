@@ -1493,3 +1493,37 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit (verificare):** `POST`/`DELETE` cu date valide pe `/non-working-days` și
   `/doctor-days-off` nu au fost rulate pe producție (ar fi scris în tabelele noi); verificate doar
   validările (400 la dată invalidă) + compilarea + testele unitare. De confirmat prima salvare din UI.
+
+### 73. Program medic: pagină compactată, recurența pe același rând cu orarul + fix selectarea orelor (`MED-UX-108`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026 — „https://med.agentok.ro/doctori/5/program
+  COMPACTEAZA INFORMATIILE PE ACEASTA PAGINA, RECURENTA PE ACELASI RAND CU ORARUL, SI VERIFICA DE CE
+  NU POT ALEGE ORELE SI DISPARE SELECTORUL”.
+- **Cauza selectorului care dispărea:** `frontend/src/shared/ui/select.tsx` — listener-ul de scroll
+  (`window.addEventListener("scroll", ..., true)`) închidea lista la ORICE scroll, inclusiv la
+  scroll-ul **din interiorul listei**. Lista de ore are acum 289 de intrări (00:00..23:55, pas 5 min,
+  după `MED-UX-106`) și nu se poate ajunge la oră fără scroll în listă → lista se închidea imediat
+  ce era derulată. Fix: scroll-ul care pornește din interiorul listei (`listRef`) nu mai închide
+  lista; rămân închise doar scroll-ul paginii, resize, Escape și click-ul în afară.
+- **Ce am schimbat (UI `DoctorSchedulePage`):**
+  - antet compact: titlu + selector locație pe același rând, fără badge-ul „Program” și fără text
+    explicativ; avertismentul de specializare e o singură linie;
+  - „Program pe zile”: un singur card, „Durată consultație” pe rândul titlului, cap de tabel
+    „Zi | Orar | Recurență”; fiecare zi = un singur rând: `Luni` · `start – end` · selector recurență
+    (Săptămânal / La 2 / 3 / 4 săptămâni / Lunar) + („a câta zi din lună” sau data primei apariții)
+    inline; textul „Se repetă: …” a fost scos (selectul spune deja recurența);
+  - „Zile libere / concediu” și „Zile nelucrătoare”: titlu + formular pe același rând, liste compacte
+    (chip-uri), fără paragrafe explicative; butoanele scurtate („Adaugă”, „Deschide”, „Anulează”);
+  - bara de salvare compactată („Salvează”, „Fără modificări.” / „N zile modificate.”).
+- **Fișiere:** `frontend/src/modules/doctor-schedules/DoctorSchedulePage.tsx`,
+  `frontend/src/shared/ui/select.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** frontend vechi rămâne pe disc: `frontend/dist-next-20261219-090033`;
+  `dist` a trecut la `dist-next-20261219-091311`.
+- **Verificare (comandă → output):**
+  - `tsc --noEmit` (frontend) → fără erori; `npm run build` → `built in 5.76s`;
+  - după deploy: `https://med.agentok.ro/` → `assets/index-DnCMctUQ.js`;
+    `assets/DoctorSchedulePage-BhhedJ-M.js` → 200; chunk-ul conține „Program pe zile”, „Orar”,
+    „Recurență”, „Săptămânal”, „La 2 săptămâni”, „Lunar”, „Zile libere / concediu”, „Zile nelucrătoare”.
+- **Neacoperit:** comportamentul de scroll în listă nu a fost testat automat în browser (necesită
+  sesiune); verificat prin citirea codului: `inchideLaDerulare` ignoră evenimentele al căror target
+  este în `listRef`.

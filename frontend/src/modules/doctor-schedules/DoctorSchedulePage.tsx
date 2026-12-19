@@ -11,7 +11,7 @@ import { getDoctorSchedules, upsertDoctorSchedule, deleteDoctorSchedule } from "
 import type { DoctorScheduleDay, UpsertDoctorSchedulePayload } from "./doctor-schedules.types";
 import { useToast } from "../../shared/ui/toast-provider";
 import type { ApiErrorResponse } from "../../shared/types/api";
-import { describeScheduleRecurrenceRo, isoWeekdayOfIsoDate, weekdayNameRo } from "./schedule-occurrence";
+import { isoWeekdayOfIsoDate, weekdayNameRo } from "./schedule-occurrence";
 import { addNonWorkingDay, deleteNonWorkingDay, getNonWorkingDays } from "./non-working-days.api";
 import { addDoctorDayOff, deleteDoctorDayOff, getDoctorDaysOff } from "./doctor-days-off.api";
 
@@ -727,268 +727,230 @@ export const DoctorSchedulePage = (): JSX.Element => {
 
   return (
     <section className="space-y-4">
-      <div className="sticky top-3 z-10 rounded-[28px] border border-slate-200 bg-white p-4 ">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex items-start gap-2">
-            <Link
-              aria-label="Înapoi la doctori"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-accent/50 hover:text-primary"
-              title="Înapoi la doctori"
-              to="/doctori"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div className="min-w-0 max-w-3xl">
-              <span className="badge-soft">Program</span>
-              <h2 className="mt-3">{pageTitle}</h2>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-3 xl:items-end">
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
-              Locație
-              <Select
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"
-                onChange={(next) => setLocationId(Number(next))}
-                options={(locationsQuery.data ?? []).map((locatie) => ({
-                  value: String(locatie.location_id),
-                  label: `${locatie.name}${locatie.city === null ? "" : ` · ${locatie.city}`}${locatie.is_active ? "" : " (inactiva)"}`,
-                }))}
-                value={locationId === null ? "" : String(locationId)}
-              />
-            </label>
+      <div className="sticky top-3 z-10 rounded-2xl border border-slate-200 bg-white px-3 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Link
+            aria-label="Înapoi la doctori"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-accent/50 hover:text-primary"
+            title="Înapoi la doctori"
+            to="/doctori"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-lg font-medium text-ink">{pageTitle}</h2>
             {specializationNeoferita === null ? null : (
-              <p className="max-w-md rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[14px] font-normal text-amber-700">
-                Atentie: specializarea {specializationNeoferita} nu este oferita la aceasta locatie. Bifeaz-o din Setari
-                - Locatii daca medicul lucreaza aici.
+              <p className="mt-0.5 text-[13px] font-normal text-amber-700">
+                Specializarea {specializationNeoferita} nu este oferită la această locație (bifeaz-o din Setări →
+                Locații).
               </p>
             )}
           </div>
+          <label className="ml-auto flex items-center gap-2 text-sm font-medium text-slate-600">
+            Locație
+            <Select
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700"
+              onChange={(next) => setLocationId(Number(next))}
+              options={(locationsQuery.data ?? []).map((locatie) => ({
+                value: String(locatie.location_id),
+                label: `${locatie.name}${locatie.city === null ? "" : ` · ${locatie.city}`}${locatie.is_active ? "" : " (inactiva)"}`,
+              }))}
+              value={locationId === null ? "" : String(locationId)}
+            />
+          </label>
         </div>
       </div>
 
-      <div className="rounded-[28px] border border-primary/10 bg-gradient-to-r from-primarySoft via-white to-emerald-50 p-4">
-        <div className="rounded-[24px] border border-slate-200 bg-white p-4">
-          <div className="space-y-4">
-            <div>
-              <h3 className="text-base font-medium text-ink">Program pe zile</h3>
-              <p className="mt-2 text-sm text-slate-600">
-                Configurezi fiecare zi separat, cu interval orar și durată a consultației.
-              </p>
-            </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-medium text-ink">Program pe zile</h3>
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            Durată consultație
+            <Select
+              className="input-base w-auto min-w-[104px] rounded-xl px-3 py-1.5 text-sm"
+              id="global-duration-minutes"
+              onChange={(next) => handleGlobalDurationChange(next)}
+              options={durationOptions.map((durationOption) => ({
+                value: String(durationOption),
+                label: `${durationOption} min`,
+              }))}
+              value={String(globalDurationMinutes)}
+            />
+          </label>
+        </div>
 
-            <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <label className="text-sm font-medium text-ink" htmlFor="global-duration-minutes">
-                Durată consultație
-              </label>
-              <Select
-                className="input-base w-auto min-w-[120px] rounded-2xl px-4 py-2"
-                id="global-duration-minutes"
-                onChange={(next) => handleGlobalDurationChange(next)}
-                options={durationOptions.map((durationOption) => ({
-                  value: String(durationOption),
-                  label: `${durationOption} min`,
-                }))}
-                value={String(globalDurationMinutes)}
-              />
-            </div>
+        <div className="mt-3 hidden grid-cols-[88px_minmax(0,auto)_minmax(0,1fr)] items-center gap-2 border-b border-slate-100 pb-1.5 text-xs font-medium uppercase tracking-[0.04em] text-slate-500 lg:grid">
+          <span>Zi</span>
+          <span>Orar</span>
+          <span>Recurență</span>
+        </div>
 
-            <div className="hidden rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 lg:grid lg:grid-cols-[140px_minmax(0,1fr)] lg:items-center lg:gap-4">
-              <span className="text-sm font-medium text-slate-500">Zi</span>
-              <span className="text-sm font-medium text-slate-500">Interval</span>
-            </div>
+        <div className="divide-y divide-slate-100">
+          {weekdayLabels.map((weekday) => {
+            const dayState = formStateByWeekday[weekday.value] ?? buildDayState(undefined);
+            const mod = recurrenceModeOf(dayState);
+            const zi = weekdayNameRo(weekday.value);
+            const recurentaInvalida = !isRecurrenceValid(weekday.value, dayState);
 
-            <div className="space-y-3">
-              {weekdayLabels.map((weekday) => {
-                const dayState = formStateByWeekday[weekday.value] ?? buildDayState(undefined);
+            return (
+              <div
+                className="grid grid-cols-1 items-center gap-x-2 gap-y-1.5 py-2 lg:grid-cols-[88px_minmax(0,auto)_minmax(0,1fr)]"
+                key={weekday.value}
+              >
+                <p className="text-sm font-medium text-ink">{weekday.label}</p>
 
-                return (
-                  <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3" key={weekday.value}>
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[140px_minmax(0,1fr)] lg:items-center">
-                      <div>
-                        <p className="text-sm font-medium text-ink">{weekday.label}</p>
-                      </div>
+                <div className="flex items-center gap-1.5">
+                  <Select
+                    ariaLabel={`Ora de început ${weekday.label}`}
+                    className="input-base w-[104px] rounded-xl px-2.5 py-1.5 text-sm"
+                    onChange={(next) => handleFieldChange(weekday.value, { start_time: next })}
+                    options={[
+                      { value: "", label: "Liber" },
+                      ...withCurrentTime(timeOptions, dayState.start_time).map((timeOption) => ({
+                        value: timeOption,
+                        label: timeOption,
+                      })),
+                    ]}
+                    value={dayState.start_time}
+                  />
+                  <span className="text-slate-400">–</span>
+                  <Select
+                    ariaLabel={`Ora de sfârșit ${weekday.label}`}
+                    className="input-base w-[104px] rounded-xl px-2.5 py-1.5 text-sm"
+                    onChange={(next) => handleFieldChange(weekday.value, { end_time: next })}
+                    options={[
+                      { value: "", label: "Liber" },
+                      ...withCurrentTime(timeOptions, dayState.end_time).map((timeOption) => ({
+                        value: timeOption,
+                        label: timeOption,
+                      })),
+                    ]}
+                    value={dayState.end_time}
+                  />
+                </div>
 
-                      <div>
-                        <p className="mb-2 text-sm font-medium text-slate-500 lg:hidden">Interval</p>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Select
-                            className="input-base w-auto min-w-[120px] rounded-2xl px-4 py-2"
-                            onChange={(next) => handleFieldChange(weekday.value, { start_time: next })}
-                            options={[
-                              { value: "", label: "Liber" },
-                              ...withCurrentTime(timeOptions, dayState.start_time).map((timeOption) => ({
-                                value: timeOption,
-                                label: timeOption,
-                              })),
-                            ]}
-                            value={dayState.start_time}
-                          />
+                {/* MED-SCHED-REC-001: recurența stă pe același rând cu orarul. */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Select
+                    ariaLabel={`Recurența pentru ${weekday.label}`}
+                    className="input-base w-auto min-w-[150px] rounded-xl px-2.5 py-1.5 text-sm"
+                    onChange={(next) => {
+                      if (next === "lunar") {
+                        handleFieldChange(weekday.value, {
+                          recurrence_weeks: "1",
+                          recurrence_anchor_date: "",
+                          recurrence_month_week: "1",
+                        });
+                        return;
+                      }
 
-                          <Select
-                            className="input-base w-auto min-w-[120px] rounded-2xl px-4 py-2"
-                            onChange={(next) => handleFieldChange(weekday.value, { end_time: next })}
-                            options={[
-                              { value: "", label: "Liber" },
-                              ...withCurrentTime(timeOptions, dayState.end_time).map((timeOption) => ({
-                                value: timeOption,
-                                label: timeOption,
-                              })),
-                            ]}
-                            value={dayState.end_time}
-                          />
-                        </div>
+                      handleFieldChange(weekday.value, {
+                        recurrence_weeks: next,
+                        recurrence_month_week: "",
+                        recurrence_anchor_date: next === "1" ? "" : dayState.recurrence_anchor_date,
+                      });
+                    }}
+                    options={[
+                      { value: "1", label: "Săptămânal" },
+                      { value: "2", label: "La 2 săptămâni" },
+                      { value: "3", label: "La 3 săptămâni" },
+                      { value: "4", label: "La 4 săptămâni" },
+                      { value: "lunar", label: "Lunar" },
+                    ]}
+                    value={mod}
+                  />
 
-                        {/* MED-SCHED-REC-001: recurența zilei (săptămânal / din N în N săptămâni / lunar). */}
-                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-                          <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
-                            Recurență
-                            <Select
-                              className="input-base w-auto min-w-[190px] rounded-2xl px-4 py-2"
-                              onChange={(next) => {
-                                if (next === "lunar") {
-                                  handleFieldChange(weekday.value, {
-                                    recurrence_weeks: "1",
-                                    recurrence_anchor_date: "",
-                                    recurrence_month_week: "1",
-                                  });
-                                  return;
-                                }
+                  {mod === "lunar" ? (
+                    <Select
+                      ariaLabel={`A câta ${zi} din lună`}
+                      className="input-base w-auto min-w-[132px] rounded-xl px-2.5 py-1.5 text-sm"
+                      onChange={(next) => handleFieldChange(weekday.value, { recurrence_month_week: next })}
+                      options={[
+                        { value: "1", label: `prima ${zi} din lună` },
+                        { value: "2", label: `a doua ${zi} din lună` },
+                        { value: "3", label: `a treia ${zi} din lună` },
+                        { value: "4", label: `a patra ${zi} din lună` },
+                        { value: "5", label: `ultima ${zi} din lună` },
+                      ]}
+                      value={dayState.recurrence_month_week === "" ? "1" : dayState.recurrence_month_week}
+                    />
+                  ) : null}
 
-                                handleFieldChange(weekday.value, {
-                                  recurrence_weeks: next,
-                                  recurrence_month_week: "",
-                                  recurrence_anchor_date: next === "1" ? "" : dayState.recurrence_anchor_date,
-                                });
-                              }}
-                              options={[
-                                { value: "1", label: "În fiecare săptămână" },
-                                { value: "2", label: "La fiecare 2 săptămâni" },
-                                { value: "3", label: "La fiecare 3 săptămâni" },
-                                { value: "4", label: "La fiecare 4 săptămâni" },
-                                { value: "lunar", label: "O dată pe lună" },
-                              ]}
-                              value={recurrenceModeOf(dayState)}
-                            />
-                          </label>
+                  {mod !== "1" && mod !== "lunar" ? (
+                    <input
+                      aria-label={`Prima apariție (o zi de ${zi})`}
+                      className="input-base w-auto rounded-xl px-2.5 py-1.5 text-sm"
+                      onChange={(event) =>
+                        handleFieldChange(weekday.value, { recurrence_anchor_date: event.target.value })
+                      }
+                      title={`Prima apariție (o zi de ${zi})`}
+                      type="date"
+                      value={dayState.recurrence_anchor_date}
+                    />
+                  ) : null}
+                </div>
 
-                          {recurrenceModeOf(dayState) === "lunar" ? (
-                            <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
-                              A câta zi
-                              <Select
-                                className="input-base w-auto min-w-[190px] rounded-2xl px-4 py-2"
-                                onChange={(next) => handleFieldChange(weekday.value, { recurrence_month_week: next })}
-                                options={[
-                                  { value: "1", label: `prima ${weekdayNameRo(weekday.value)} din lună` },
-                                  { value: "2", label: `a doua ${weekdayNameRo(weekday.value)} din lună` },
-                                  { value: "3", label: `a treia ${weekdayNameRo(weekday.value)} din lună` },
-                                  { value: "4", label: `a patra ${weekdayNameRo(weekday.value)} din lună` },
-                                  { value: "5", label: `ultima ${weekdayNameRo(weekday.value)} din lună` },
-                                ]}
-                                value={dayState.recurrence_month_week === "" ? "1" : dayState.recurrence_month_week}
-                              />
-                            </label>
-                          ) : null}
-
-                          {recurrenceModeOf(dayState) !== "1" && recurrenceModeOf(dayState) !== "lunar" ? (
-                            <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
-                              Prima apariție ({weekdayNameRo(weekday.value)})
-                              <input
-                                className="input-base w-auto rounded-2xl px-3 py-2"
-                                onChange={(event) =>
-                                  handleFieldChange(weekday.value, { recurrence_anchor_date: event.target.value })
-                                }
-                                type="date"
-                                value={dayState.recurrence_anchor_date}
-                              />
-                            </label>
-                          ) : null}
-                        </div>
-
-                        {!isRecurrenceValid(weekday.value, dayState) ? (
-                          <p className="mt-2 text-sm text-danger">
-                            {Number(dayState.recurrence_weeks) > 1 && dayState.recurrence_anchor_date.trim() === ""
-                              ? `Alege data primei apariții (o zi de ${weekdayNameRo(weekday.value)}).`
-                              : `Data primei apariții trebuie să fie o zi de ${weekdayNameRo(weekday.value)}.`}
-                          </p>
-                        ) : null}
-
-                        {!isDayStateBlank(dayState) && isRecurrenceValid(weekday.value, dayState) ? (
-                          <p className="mt-2 text-sm text-slate-500">
-                            Se repetă:{" "}
-                            {describeScheduleRecurrenceRo({
-                              weekday: weekday.value,
-                              is_active: true,
-                              ...buildRecurrencePayload(dayState),
-                            })}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                {recurentaInvalida ? (
+                  <p className="text-[13px] text-danger lg:col-start-3">
+                    {Number(dayState.recurrence_weeks) > 1 && dayState.recurrence_anchor_date.trim() === ""
+                      ? `Alege prima apariție (o zi de ${zi}).`
+                      : `Prima apariție trebuie să fie o zi de ${zi}.`}
+                  </p>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
       </div>
 
       {/* MED-SCHED-OFF-001: zilele libere / de concediu ale medicului (nu se fac programări). */}
-      <div className="rounded-[28px] border border-slate-200 bg-white p-4" id="zile-libere">
-        <div className="flex items-start gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-vteal-100 text-vteal-800">
-            <CalendarOff className="h-5 w-5" />
-          </span>
-          <div>
-            <h3 className="text-base font-medium text-ink">Zile libere / concediu</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              Zilele alese aici nu mai apar la programări, în agendă sau la agentul vocal (toate locațiile).
-            </p>
-          </div>
-        </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-3" id="zile-libere">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+          <h3 className="flex items-center gap-1.5 text-base font-medium text-ink">
+            <CalendarOff className="h-4 w-4 text-vteal-700" />
+            Zile libere / concediu
+          </h3>
+          <span className="text-[13px] text-slate-500">nu se fac programări (nici la agent)</span>
 
-        <div className="mt-4 flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
-            Data
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
             <input
-              className="input-base w-auto rounded-2xl px-3 py-2"
+              aria-label="Data zilei libere"
+              className="input-base w-auto rounded-xl px-2.5 py-1.5 text-sm"
               onChange={(event) => setDayOffDate(event.target.value)}
               type="date"
               value={dayOffDate}
             />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
-            Motiv
             <input
-              className="input-base w-auto min-w-[160px] rounded-2xl px-3 py-2"
+              aria-label="Motivul zilei libere"
+              className="input-base w-[130px] rounded-xl px-2.5 py-1.5 text-sm"
               onChange={(event) => setDayOffName(event.target.value)}
               placeholder="Concediu"
               type="text"
               value={dayOffName}
             />
-          </label>
-          <button
-            className="button-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm"
-            disabled={dayOffDate === "" || addDayOffMutation.isPending}
-            onClick={() => addDayOffMutation.mutate()}
-            type="button"
-          >
-            <Plus className="h-4 w-4" />
-            {addDayOffMutation.isPending ? "Se adaugă..." : "Adaugă zi liberă"}
-          </button>
+            <button
+              className="button-primary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-sm"
+              disabled={dayOffDate === "" || addDayOffMutation.isPending}
+              onClick={() => addDayOffMutation.mutate()}
+              type="button"
+            >
+              <Plus className="h-4 w-4" />
+              {addDayOffMutation.isPending ? "Se adaugă..." : "Adaugă"}
+            </button>
+          </div>
         </div>
 
         {daysOffQuery.isLoading ? (
-          <p className="mt-4 flex items-center gap-2 text-sm text-slate-500">
-            <LoaderCircle className="h-4 w-4 animate-spin" /> Se încarcă zilele libere...
+          <p className="mt-2 flex items-center gap-2 text-[13px] text-slate-500">
+            <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> Se încarcă...
           </p>
         ) : (daysOffQuery.data?.days.length ?? 0) === 0 ? (
-          <p className="mt-4 text-sm text-slate-500">Nu există zile libere în următoarele 180 de zile.</p>
+          <p className="mt-2 text-[13px] text-slate-500">Nicio zi liberă în următoarele 180 de zile.</p>
         ) : (
-          <ul className="mt-4 flex flex-wrap gap-2">
+          <ul className="mt-2 flex flex-wrap gap-1.5">
             {(daysOffQuery.data?.days ?? []).map((zi) => (
               <li
-                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-700"
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[13px] text-slate-700"
                 key={zi.day_date}
               >
                 <span className="font-medium">{formatRoDateIso(zi.day_date)}</span>
@@ -1012,37 +974,30 @@ export const DoctorSchedulePage = (): JSX.Element => {
       </div>
 
       {/* MED-SCHED-NWD-001: zilele nelucrătoare (sărbători legale + închideri de clinică). */}
-      <div className="rounded-[28px] border border-slate-200 bg-white p-4">
-        <h3 className="text-base font-medium text-ink">Zile nelucrătoare</h3>
-        <p className="mt-1 text-sm text-slate-600">
-          Sărbătorile legale sunt zile nelucrătoare din oficiu (toate locațiile). Poți adăuga zile închise și poți
-          deschide o sărbătoare legală dacă clinica lucrează în ziua aceea.
-        </p>
+      <div className="rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+          <h3 className="text-base font-medium text-ink">Zile nelucrătoare</h3>
+          <span className="text-[13px] text-slate-500">sărbători legale din oficiu · poți închide sau deschide o zi</span>
 
-        <div className="mt-4 flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
-            Data
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
             <input
-              className="input-base w-auto rounded-2xl px-3 py-2"
+              aria-label="Data zilei închise"
+              className="input-base w-auto rounded-xl px-2.5 py-1.5 text-sm"
               onChange={(event) => setNonWorkingDate(event.target.value)}
               type="date"
               value={nonWorkingDate}
             />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
-            Motiv
             <input
-              className="input-base w-auto min-w-[160px] rounded-2xl px-3 py-2"
+              aria-label="Motivul zilei închise"
+              className="input-base w-[150px] rounded-xl px-2.5 py-1.5 text-sm"
               onChange={(event) => setNonWorkingName(event.target.value)}
-              placeholder="ex. Inventar, concediu echipă"
+              placeholder="Inventar, concediu echipă"
               type="text"
               value={nonWorkingName}
             />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
-            Locație
             <Select
-              className="input-base w-auto min-w-[190px] rounded-2xl px-4 py-2"
+              ariaLabel="Locația zilei închise"
+              className="input-base w-auto min-w-[150px] rounded-xl px-2.5 py-1.5 text-sm"
               onChange={(next) => setNonWorkingLocationId(next)}
               options={[
                 { value: "", label: "Toată clinica" },
@@ -1053,32 +1008,32 @@ export const DoctorSchedulePage = (): JSX.Element => {
               ]}
               value={nonWorkingLocationId}
             />
-          </label>
-          <button
-            className="button-secondary inline-flex min-h-11 items-center gap-2 px-4 text-sm"
-            disabled={nonWorkingDate === "" || nonWorkingName.trim() === "" || addNonWorkingMutation.isPending}
-            onClick={() =>
-              addNonWorkingMutation.mutate({
-                day_date: nonWorkingDate,
-                name: nonWorkingName.trim(),
-                location_id: nonWorkingLocationId === "" ? null : Number(nonWorkingLocationId),
-                is_working_day: false,
-              })
-            }
-            type="button"
-          >
-            <Plus className="h-4 w-4" />
-            Adaugă zi închisă
-          </button>
+            <button
+              className="button-secondary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-sm"
+              disabled={nonWorkingDate === "" || nonWorkingName.trim() === "" || addNonWorkingMutation.isPending}
+              onClick={() =>
+                addNonWorkingMutation.mutate({
+                  day_date: nonWorkingDate,
+                  name: nonWorkingName.trim(),
+                  location_id: nonWorkingLocationId === "" ? null : Number(nonWorkingLocationId),
+                  is_working_day: false,
+                })
+              }
+              type="button"
+            >
+              <Plus className="h-4 w-4" />
+              Adaugă
+            </button>
+          </div>
         </div>
 
-        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        <div className="mt-2 grid gap-2 lg:grid-cols-2">
           <div>
-            <p className="text-sm font-medium text-slate-500">Sărbători legale</p>
+            <p className="text-xs font-medium uppercase tracking-[0.04em] text-slate-500">Sărbători legale</p>
             {(nonWorkingQuery.data?.legal_holidays ?? []).length === 0 ? (
-              <p className="mt-2 text-sm text-slate-500">Nu sunt sărbători legale în următoarele 180 de zile.</p>
+              <p className="mt-1 text-[13px] text-slate-500">Nicio sărbătoare legală în următoarele 180 de zile.</p>
             ) : (
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-1.5 space-y-1">
                 {(nonWorkingQuery.data?.legal_holidays ?? []).map((sarbatoare) => {
                   const deschidere = (nonWorkingQuery.data?.entries ?? []).find(
                     (entry) =>
@@ -1087,7 +1042,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
 
                   return (
                     <li
-                      className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+                      className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px]"
                       key={sarbatoare.day_date}
                     >
                       <span className="font-medium text-ink">{formatRoDateIso(sarbatoare.day_date)}</span>
@@ -1097,11 +1052,11 @@ export const DoctorSchedulePage = (): JSX.Element => {
                       <span className="text-slate-700">{sarbatoare.name}</span>
                       {sarbatoare.is_open_in_clinic ? (
                         <>
-                          <span className="rounded-full bg-[#E4F6EE] px-2 py-0.5 text-xs font-medium text-[#12654C]">
+                          <span className="rounded-full bg-[#E4F6EE] px-2 py-0.5 text-[11px] font-medium text-[#12654C]">
                             Deschis
                           </span>
                           <button
-                            className="ml-auto text-sm text-slate-500 underline hover:text-danger"
+                            className="ml-auto text-[13px] text-slate-500 underline hover:text-danger"
                             disabled={deleteNonWorkingMutation.isPending || deschidere === undefined}
                             onClick={() => {
                               if (deschidere !== undefined) {
@@ -1110,12 +1065,12 @@ export const DoctorSchedulePage = (): JSX.Element => {
                             }}
                             type="button"
                           >
-                            Anulează deschiderea
+                            Anulează
                           </button>
                         </>
                       ) : (
                         <button
-                          className="ml-auto text-sm text-vteal-700 underline hover:text-vteal-800"
+                          className="ml-auto text-[13px] text-vteal-700 underline hover:text-vteal-800"
                           disabled={addNonWorkingMutation.isPending}
                           onClick={() =>
                             addNonWorkingMutation.mutate({
@@ -1127,7 +1082,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
                           }
                           type="button"
                         >
-                          Deschide clinica în această zi
+                          Deschide
                         </button>
                       )}
                     </li>
@@ -1138,14 +1093,14 @@ export const DoctorSchedulePage = (): JSX.Element => {
           </div>
 
           <div>
-            <p className="text-sm font-medium text-slate-500">Zile adăugate de clinică</p>
+            <p className="text-xs font-medium uppercase tracking-[0.04em] text-slate-500">Zile adăugate de clinică</p>
             {(nonWorkingQuery.data?.entries ?? []).length === 0 ? (
-              <p className="mt-2 text-sm text-slate-500">Nu există zile adăugate manual.</p>
+              <p className="mt-1 text-[13px] text-slate-500">Nicio zi adăugată manual.</p>
             ) : (
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-1.5 space-y-1">
                 {(nonWorkingQuery.data?.entries ?? []).map((entry) => (
                   <li
-                    className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+                    className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px]"
                     key={entry.non_working_day_id}
                   >
                     <span className="font-medium text-ink">{formatRoDateIso(entry.day_date)}</span>
@@ -1158,7 +1113,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
                           `locația #${entry.location_id}`)}
                     </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                         entry.is_working_day
                           ? "bg-[#E4F6EE] text-[#12654C]"
                           : "bg-[#FDF1DE] text-[#8A5A12]"
@@ -1168,7 +1123,7 @@ export const DoctorSchedulePage = (): JSX.Element => {
                     </span>
                     <button
                       aria-label={`Șterge ${formatRoDateIso(entry.day_date)}`}
-                      className="ml-auto grid h-7 w-7 place-items-center rounded-full text-slate-400 transition hover:bg-white hover:text-danger"
+                      className="ml-auto grid h-6 w-6 place-items-center rounded-full text-slate-400 transition hover:bg-white hover:text-danger"
                       disabled={deleteNonWorkingMutation.isPending}
                       onClick={() => deleteNonWorkingMutation.mutate(entry.non_working_day_id)}
                       title="Șterge"
@@ -1185,23 +1140,23 @@ export const DoctorSchedulePage = (): JSX.Element => {
       </div>
 
       {/* MED-UX-078: salveaza jos, la indemana degetului mare; pe mobil sta deasupra barei de navigare. */}
-      <div className="sticky bottom-20 z-20 rounded-[20px] border border-slate-200 bg-white p-2.5 lg:bottom-3">
+      <div className="sticky bottom-20 z-20 rounded-2xl border border-slate-200 bg-white p-2 lg:bottom-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <p className="text-[14px] font-normal text-slate-500">
+          <p className="text-[13px] font-normal text-slate-500">
             {hasDirtyWeekdays
               ? hasInvalidDirtyWeekday
-                ? "Completează toate zilele modificate înainte de salvare."
-                : `${dirtyWeekdays.length} zile modificate local.`
-              : "Nu există modificări locale."}
+                ? "Completează zilele modificate înainte de salvare."
+                : `${dirtyWeekdays.length} zile modificate.`
+              : "Fără modificări."}
           </p>
           <button
-            className="button-primary min-h-12 w-full gap-2 px-4 text-sm sm:ml-auto sm:w-auto"
+            className="button-primary min-h-10 w-full gap-2 px-4 text-sm sm:ml-auto sm:w-auto"
             disabled={!hasDirtyWeekdays || hasInvalidDirtyWeekday || mutation.isPending || locationId === null}
             onClick={() => mutation.mutate()}
             type="button"
           >
             <Save className="h-4 w-4" />
-            {mutation.isPending ? "Salvăm..." : "Salvează modificările"}
+            {mutation.isPending ? "Salvăm..." : "Salvează"}
           </button>
         </div>
       </div>

@@ -83,7 +83,17 @@ export const useSelectPopup = (): {
     };
 
     // Lista este pozitionata fata de fereastra, deci o mutare a paginii o lasa in aer.
-    const inchideLaDerulare = (): void => setOpen(false);
+    // MED-UX-108: derularea IN INTERIORUL listei nu trebuie sa inchida lista (lista are pana la
+    // 289 de ore — 00:00..23:55 din 5 in 5 minute — si fara scroll nu se poate alege ora).
+    const inchideLaDerulare = (event: Event): void => {
+      const target = event.target;
+
+      if (target instanceof Node && listRef.current?.contains(target) === true) {
+        return;
+      }
+
+      setOpen(false);
+    };
 
     document.addEventListener("mousedown", inchideLaClick);
     document.addEventListener("keydown", inchideLaTastatura);

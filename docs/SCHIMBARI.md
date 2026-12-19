@@ -2943,3 +2943,32 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/programari/nou_1` → zona „Ora” → 4-5 carduri cu primele zile cu locuri libere pentru
   locația aleasă, chiar dacă săptămâna curentă e plină.
 
+
+### 112. Wizard, pasul „Pacient”: buton „Adaugă pacient” vizibil în dreapta sus + pre-completare nume/telefon/oraș din cerere (`MED-UX-WIZ-014` / `-015`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026: „butonul de adauga pacient trebuie sa fie
+  vizibil in partea dreapta deasupra listei de pacient”, „tinand cont ca venim de pe cerere, aproape
+  sigur este un pacient nou”, „deci ar trebui e sa avem completat numele si nr de telefon”.
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - în capul listei „Pacient existent”, în dreapta lângă contor, un **buton vizibil „+ Adaugă
+    pacient”** (`data-testid="wizard-adauga-pacient"`): trece pe „Pacient nou” și derulează la
+    formularul lui;
+  - când wizardul vine din `/cereri` (`phone`/`name` în URL — trimise de `scheduleRequest`),
+    formularul „Pacient nou” este **primul pe mobil** (`order-1`) când `patientMode === "new"`;
+  - **numele și telefonul** din cerere sunt completate în formularul de pacient nou (și în căutare);
+    dacă telefonul corespunde exact unui pacient din clinică, acesta e preselectat în schimb
+    (mod „existent”);
+  - **orașul** se completează din locația cererii (`location_id` → `clinic_locations.city`), ca
+    operatorul să scrie doar CNP-ul.
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-015.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-015.tsx`
+  — versiunea din git HEAD `750a874`); frontend anterior pe server:
+  `frontend/dist-next-20261219-145945`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.81s”;
+  - deploy: `frontend/dist -> dist-next-20261219-150420`, bundle
+    `assets/AppointmentsWizardPage-BgfHK2Y0.js`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/cereri` → „Programează” → pasul „Pacient” → formularul „Pacient nou” primul, cu nume,
+  telefon și oraș completate; butonul „+ Adaugă pacient” în dreapta sus a listei.
+

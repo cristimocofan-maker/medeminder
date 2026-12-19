@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LoaderCircle,
+  Plus,
   Save,
   Search,
   ShieldCheck,
@@ -478,6 +479,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   const [holdNowTick, setHoldNowTick] = useState(() => Date.now());
   const lastHoldExtendRef = useRef(0);
   const holdIdRef = useRef<number | null>(null);
+  // MED-UX-WIZ-014: butonul „Adaugă pacient” duce la formularul de pacient nou (scroll la el).
+  const newPatientPanelRef = useRef<HTMLDivElement | null>(null);
   const stepContentRef = useRef<HTMLDivElement | null>(null);
   const [patientMode, setPatientMode] = useState<PatientMode>("existing");
   const [patientSearchValue, setPatientSearchValue] = useState("");
@@ -497,6 +500,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   // MED-UX-WIZ-001: din /cereri vin și numele și telefonul pacientului, ca sa nu fie tastate.
   const prefillPhone = searchParams.get("phone")?.trim() ?? "";
   const prefillName = searchParams.get("name")?.trim() ?? "";
+  // MED-UX-WIZ-015: venind din /cereri, aproape sigur este un pacient nou — formularul lui merge primul.
+  const sosesteDinCerere = prefillPhone !== "" || prefillName !== "";
   const today = getStartOfDay(new Date());
 
   const specializationsQuery = useQuery({
@@ -763,6 +768,22 @@ export const AppointmentsWizardPage = (): JSX.Element => {
 
     setScheduleLocationId(prefillLocationId);
   }, [prefillLocationId]);
+
+  // MED-UX-WIZ-015: orașul din locația cererii se pune și în formularul de pacient nou,
+  // ca operatorul sa completeze doar CNP-ul.
+  useEffect(() => {
+    if (prefillLocationId === null || wizardLocations.length === 0) {
+      return;
+    }
+
+    const oras = (wizardLocations.find((locatie) => locatie.location_id === prefillLocationId)?.city ?? "").trim();
+
+    if (oras === "") {
+      return;
+    }
+
+    setNewPatientDraft((draft) => (draft.city === "" ? { ...draft, city: oras } : draft));
+  }, [prefillLocationId, wizardLocations]);
 
   /**
    * MED-UX-WIZ-005: nu mai exista cardul „Toate locațiile” — se lucreaza pe o singura locatie.
@@ -1794,15 +1815,32 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                 <BackButton label="Înapoi la oră" onClick={() => setCurrentStep("schedule")} />
                 <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
                   <div
-                    className={`order-1 min-w-0 rounded-2xl p-3 lg:order-2 ${patientMode === "existing" ? "bg-[#F2F7F6]" : ""}`}
+                    className={`${sosesteDinCerere && patientMode === "new" ? "order-1 lg:order-2" : "order-1 lg:order-2"} min-w-0 rounded-2xl p-3 lg:order-2 ${patientMode === "existing" ? "bg-[#F2F7F6]" : ""}`}
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <p className="text-[14px] font-normal uppercase tracking-[0.18em] text-slate-600">
                         Pacient existent
                       </p>
-                      <span className="rounded-full bg-[#EDF0E8] px-2 py-0.5 text-[14px] font-normal text-[#5C6A6E]">
-                        {filteredPatients.length} {filteredPatients.length === 1 ? "pacient" : "pacienți"}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-full bg-[#EDF0E8] px-2 py-0.5 text-[14px] font-normal text-[#5C6A6E]">
+                          {filteredPatients.length} {filteredPatients.length === 1 ? "pacient" : "pacienți"}
+                        </span>
+                        {/* MED-UX-WIZ-014: buton vizibil în dreapta, deasupra listei. */}
+                        <button
+                          className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[13px] font-medium text-white transition hover:bg-primary/90"
+                          data-testid="wizard-adauga-pacient"
+                          onClick={() => {
+                            setPatientMode("new");
+                            window.setTimeout(() => {
+                              newPatientPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                            }, 50);
+                          }}
+                          type="button"
+                        >
+                          <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                          Adaugă pacient
+                        </button>
+                      </div>
                     </div>
                     {patients.length === 0 ? (
                       <div className="rounded-3xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-sm text-slate-500">
@@ -1900,8 +1938,9 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                   </div>
 
                   <div
-                    className={`order-2 min-w-0 rounded-2xl p-3 lg:order-1 ${patientMode === "new" ? "bg-[#F2F7F6]" : ""}`}
+                    className={`${sosesteDinCerere && patientMode === "new" ? "order-1" : "order-2"} min-w-0 rounded-2xl p-3 lg:order-1 ${patientMode === "new" ? "bg-[#F2F7F6]" : ""}`}
                     onFocus={() => setPatientMode("new")}
+                    ref={newPatientPanelRef}
                   >
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <p className="text-[14px] font-normal uppercase tracking-[0.18em] text-slate-600">Pacient nou</p>

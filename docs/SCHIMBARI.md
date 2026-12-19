@@ -2829,3 +2829,26 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: `/programari/nou_1` → zona „Ora” → 4 carduri de zi (următoarele cu locuri libere pentru
   locația aleasă).
 
+
+### 108. Zona „Ora”: 5 carduri de zi (în loc de 4) + buton „Alege primul slot liber” vizibil (`MED-UX-WIZ-010` ext.)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „sau 5 daca incap in cardui si un buton
+  alege primul liber”.
+- **Ce s-a schimbat:**
+  - `AppointmentsWizardPage.tsx`: `scheduleGridDays` taie la **5** zile cu locuri libere, iar
+    `<ScheduleGrid>` e randat cu `columns={5}` (5 carduri pe rând pe mobil);
+  - `ScheduleGrid.tsx`: butonul **„Alege primul slot liber”** este acum buton principal (fundal
+    primary, text alb, `min-h-10`, pe toată lățimea pe mobil, aliniat dreapta de la `sm`), în loc de
+    buton mic cu contur. Schimbarea se aplică și la reprogramare (aceeași componentă).
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`,
+  `frontend/src/modules/patients/components/ScheduleGrid.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-011.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-011.tsx` și
+  `tmp/ScheduleGrid.pre-011.tsx` din git HEAD `7ab42dd`); frontend anterior pe server:
+  `frontend/dist-next-20261219-145049`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` → „built in 5.60s”;
+  - deploy: `frontend/dist -> dist-next-20261219-145204`; pe producție
+    `grep -c 'Alege primul slot liber' assets/ScheduleGrid-*.js` → 1.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/programari/nou_1` → zona „Ora” → 5 carduri de zi + butonul „Alege primul slot liber”.
+

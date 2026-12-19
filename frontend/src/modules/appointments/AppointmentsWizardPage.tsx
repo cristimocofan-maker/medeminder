@@ -1021,14 +1021,14 @@ export const AppointmentsWizardPage = (): JSX.Element => {
   /**
    * MED-UX-WIZ-009/010: zilele pentru `ScheduleGrid` (exact componenta din reprogramare):
    * carduri pe zile cu numarul de locuri libere + orele zilei alese.
-   * MED-UX-WIZ-010: se arata doar urmatoarele 4 zile cu program si locuri libere in locatia
-   * aleasa (in loc de saptamana intreaga).
+   * MED-UX-WIZ-010: se arata doar urmatoarele zile cu program si locuri libere in locatia
+   * aleasa — 5 carduri (incap pe ecran), nu saptamana intreaga.
    */
   const scheduleGridDays = useMemo(
     () =>
       visibleAvailabilityDays
         .filter((day) => day.availableSlots.length > 0)
-        .slice(0, 4)
+        .slice(0, 5)
         .map((day) => {
           const monthLabel = day.display.startsWith(day.dayNumber)
             ? day.display.slice(day.dayNumber.length).trim()
@@ -1729,9 +1729,9 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                             </div>
                           </div>
                         ) : null}
-                        {/* MED-UX-WIZ-009/010: date picker-ul de la reprogramare, cu urmatoarele 4 zile. */}
+                        {/* MED-UX-WIZ-009/010: date picker-ul de la reprogramare, cu urmatoarele 5 zile. */}
                         <ScheduleGrid
-                          columns={4}
+                          columns={5}
                           days={scheduleGridDays}
                           onPickFirstAvailable={() => {
                             for (const day of visibleAvailabilityDays) {

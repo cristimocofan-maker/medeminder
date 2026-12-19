@@ -2144,3 +2144,40 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
 - **Neacoperit:** verificarea s-a făcut cu date mock în browser (nu pe datele reale ale clinicii);
   salvarea personalizărilor de servicii nu a fost apăsată (nu era nevoie — doar layout schimbat).
 
+
+
+### 90. Acasă: casetele KPI și cardurile urmează perioada selectată (`MED-UX-118`)
+
+- **Ce / de ce:** cererea utilizatorului din 19.12.2026: „cardurile de pe home pe selectia (saptamana )
+  posibil si pe altele nu afiseaza corect informatiile”.
+- **Cauza (bug real):** `AcasaPage` chema `GET /reports/overview` cu
+  `from=YYYY-MM-DDT00:00:00` și `to=YYYY-MM-DDT23:59:59`, dar serverul acceptă doar `YYYY-MM-DD`
+  (`normalizeDate` din `reports.controller.ts`, `/^\d{4}-\d{2}-\d{2}$/`) → `400 VALIDATION_ERROR` la
+  fiecare selecție (Zi / Săptămână / Lună) → toate cele 4 casete KPI (Programări, Pacienți, Încasări,
+  Rată prezență) și numărul din antet rămâneau pe 0 („0 programări”).
+- **Fix:** se trimit `from` / `to` ca date simple (`toIsoDay(...)`), la fel ca pagina Rapoarte
+  (`RapoarteAnalizaPage`); serverul adaugă singur orele (`00:00:00` … `23:59:59.999`).
+- **Al doilea fix (aceeași zonă):** secțiunile de sub KPI foloseau mereu ziua de AZI (`todayQuery`),
+  indiferent de perioada / ziua aleasă din săgeți: „Programări de azi”, „Medicii cei mai ocupați”,
+  „De făcut acum”, „Alerte & activități”. Acum folosesc `perioadaProgramariQuery` pe intervalul ales
+  (Zi = ziua de referință, Săptămână = luni–duminică, Lună = luna calendaristică):
+  - titlul listei: „Programări de azi” când ziua aleasă e azi, altfel „Programări în ziua aleasă” /
+    „în săptămâna aleasă” / „în luna aleasă”; empty: „Nicio programare în perioada aleasă.”;
+  - mesajul fără sarcini: „Totul e la zi. 👌”;
+  - `page_size` 200 → 300 la încărcarea intervalului (ca pe `/programari`).
+- **Fișiere:** `frontend/src/app/AcasaPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/src-backup-med-ux-118-20261219-140557.tar.gz` (copie fidelă a fișierului înainte de
+  editare; `AcasaPage.tsx` nu era în git HEAD); frontend anterior `dist-next-20261219-120635`; `dist` →
+  `dist-next-20261219-120804`.
+- **Verificare (comandă → output):** `tsc --noEmit` → exit 0; `npm run build` → `built in 5.86s`;
+  public `index-1UgaK8So.js`, `DoctorSchedulePage-DOf5yS-L.js`. În browser (sesiune mockuită, iframe
+  390×844, ruta `/`): cereri `GET /api/reports/overview?from=2026-12-19&to=2026-12-19` (Zi) → casetele
+  arată 27 / 22 / 5.400 lei / 37% (10/27 onorate) din răspunsul perioadei; click „Săptămână” →
+  `from=2026-12-14&to=2026-12-20`; click „Lună” → `from=2026-12-01&to=2026-12-31` → 81 / 55 /
+  12.000 lei / 37% (30/81). Programări: Zi → `start_date_time_from=2026-12-18T22:00:00.000Z` /
+  `to=2026-12-19T22:00:00.000Z`; Săptămână → `2026-12-13T22:00:00.000Z` / `2026-12-20T22:00:00.000Z`,
+  lista „Programări în săptămâna aleasă” cu 3 rânduri (Ana Marin, Vlad Dinu, Ion Popescu) și „Medicii
+  cei mai ocupați: Maria Ionescu 2 programări, Cătălin Dudu 1”.
+- **Neacoperit:** verificarea e făcută cu răspunsuri mock în browser (nu cu token real de manager);
+  `/reports/overview` e același endpoint pe care pagina `/rapoarte` îl cheamă deja cu date simple.
+

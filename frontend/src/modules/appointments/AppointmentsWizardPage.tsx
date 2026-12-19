@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Select } from "../../shared/ui/select";
 import { AxiosError } from "axios";
 import {
   AlertCircle,
@@ -1423,7 +1422,8 @@ export const AppointmentsWizardPage = (): JSX.Element => {
       {/* Bara de pași rămâne lipită sus: progresul e mereu vizibil. */}
       <div className="sticky top-2 z-30 rounded-2xl border border-[#E3E5DE] bg-[#FFFFFF] px-2.5 py-2">
         <div className="flex items-center gap-2">
-          <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5 md:grid-cols-3">
+          {/* MED-UX-WIZ-004: taburile sunt pe un singur rând (3 coloane) și pe mobil. */}
+          <div className="grid min-w-0 flex-1 grid-cols-3 gap-1 sm:gap-1.5">
             {stepMeta.map((step, index) => {
               const isActive = currentStep === step.id;
               const isCompleted =
@@ -1435,26 +1435,26 @@ export const AppointmentsWizardPage = (): JSX.Element => {
 
               return (
                 <button
-                  className={`rounded-xl border text-left transition ${isActive ? "border-primary bg-primary text-white" : isCompleted ? "border-emerald-200 bg-emerald-50 text-emerald-900" : isBlocked ? "border-[#E9ECE5] bg-[#F7F8F4] text-[#8B9A9C]" : "border-[#E9ECE5] bg-white text-ink hover:border-primary/30 hover:bg-[#F7F8F4]"}`}
+                  className={`rounded-xl border px-1.5 py-1.5 text-left transition sm:px-2.5 sm:py-2 ${isActive ? "border-primary bg-primary text-white" : isCompleted ? "border-emerald-200 bg-emerald-50 text-emerald-900" : isBlocked ? "border-[#E9ECE5] bg-[#F7F8F4] text-[#8B9A9C]" : "border-[#E9ECE5] bg-white text-ink hover:border-primary/30 hover:bg-[#F7F8F4]"}`}
                   disabled={isBlocked}
                   key={step.id}
                   onClick={() => setCurrentStep(step.id)}
                   type="button"
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-1.5 sm:gap-2.5">
                     <div
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[14px] font-normal ${isActive ? "bg-white/25 text-white" : isCompleted ? "bg-emerald-500 text-white" : "bg-[#EDF0E8] text-[#5C6A6E]"}`}
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-normal sm:h-8 sm:w-8 sm:text-[14px] ${isActive ? "bg-white/25 text-white" : isCompleted ? "bg-emerald-500 text-white" : "bg-[#EDF0E8] text-[#5C6A6E]"}`}
                     >
-                      {isCompleted ? <Check className="h-4 w-4" /> : index + 1}
+                      {isCompleted ? <Check className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : index + 1}
                     </div>
                     <p
-                      className={`min-w-0 truncate text-[14px] font-normal leading-5 ${isActive ? "text-white" : isCompleted ? "text-emerald-900" : ""}`}
+                      className={`min-w-0 truncate text-[13px] font-normal leading-4 sm:text-[14px] sm:leading-5 ${isActive ? "text-white" : isCompleted ? "text-emerald-900" : ""}`}
                     >
                       {step.title}
                     </p>
                   </div>
                   <p
-                    className={`mt-0.5 truncate pl-[42px] text-[12px] font-normal leading-4 ${isActive ? "text-white/80" : isCompleted ? "text-emerald-800/80" : "text-[#8B9A9C]"}`}
+                    className={`mt-0.5 truncate text-[11px] font-normal leading-4 sm:pl-[42px] sm:text-[12px] ${isActive ? "text-white/80" : isCompleted ? "text-emerald-800/80" : "text-[#8B9A9C]"}`}
                   >
                     {step.description}
                   </p>
@@ -1464,7 +1464,7 @@ export const AppointmentsWizardPage = (): JSX.Element => {
           </div>
 
           <Link
-            className="shrink-0 rounded-xl border border-[#E9ECE5] bg-white px-3 py-2 text-[14px] font-normal text-[#5C6A6E] transition hover:bg-[#F7F8F4]"
+            className="shrink-0 rounded-xl border border-[#E9ECE5] bg-white px-2 py-1.5 text-[13px] font-normal text-[#5C6A6E] transition hover:bg-[#F7F8F4] sm:px-3 sm:py-2 sm:text-[14px]"
             to="/programari"
           >
             Renunță
@@ -1683,23 +1683,47 @@ export const AppointmentsWizardPage = (): JSX.Element => {
                           </span>
                         </p>
                         {doctorLocations.length > 1 ? (
-                          <div className="flex flex-col gap-2 rounded-2xl border border-[#E3E5DE] bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="rounded-2xl border border-[#E3E5DE] bg-white px-3 py-2.5">
                             <p className="text-[14px] font-normal text-slate-700">
                               Medicul lucrează în {doctorLocations.length} locații. Alege locația ca să vezi
                               disponibilitatea ei.
                             </p>
-                            <Select
-                              className="h-9 shrink-0 rounded-xl border border-[#D6DEDE] bg-white px-2 text-[14px] font-normal text-slate-700 outline-none"
-                              onChange={(next) => setScheduleLocationId(next === "all" ? "all" : Number(next))}
-                              options={[
-                                { value: "all", label: "Toate locațiile" },
-                                ...doctorLocations.map((locatie) => ({
-                                  value: String(locatie.location_id),
-                                  label: locatie.name,
-                                })),
-                              ]}
-                              value={scheduleLocationId === "all" ? "all" : String(scheduleLocationId)}
-                            />
+                            {/* MED-UX-WIZ-003: locatiile sunt carduri clickabile (nu lista derulantă),
+                                derulabile orizontal ca sa rămână compacte. */}
+                            <div className="mt-2 flex snap-x gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin] sm:flex-wrap">
+                              <button
+                                className={`shrink-0 snap-start rounded-xl border px-3 py-1.5 text-left text-[14px] font-medium transition ${scheduleLocationId === "all" ? "border-primary bg-primary text-white" : "border-[#D6DEDE] bg-white text-slate-700"}`}
+                                data-testid="wizard-locatie-toate"
+                                onClick={() => setScheduleLocationId("all")}
+                                type="button"
+                              >
+                                Toate locațiile
+                              </button>
+                              {doctorLocations.map((locatie) => {
+                                const activa = scheduleLocationId === locatie.location_id;
+                                const oras = (locatie.city ?? "").trim();
+
+                                return (
+                                  <button
+                                    aria-pressed={activa}
+                                    className={`min-w-[118px] shrink-0 snap-start rounded-xl border px-3 py-1.5 text-left transition ${activa ? "border-primary bg-primary text-white" : "border-[#D6DEDE] bg-white text-slate-700"}`}
+                                    data-testid="wizard-locatie-card"
+                                    key={locatie.location_id}
+                                    onClick={() => setScheduleLocationId(locatie.location_id)}
+                                    type="button"
+                                  >
+                                    <span className="block truncate text-[14px] font-medium">{locatie.name}</span>
+                                    {oras !== "" && oras !== locatie.name ? (
+                                      <span
+                                        className={`block truncate text-[12px] font-normal ${activa ? "text-white/80" : "text-slate-500"}`}
+                                      >
+                                        {oras}
+                                      </span>
+                                    ) : null}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
                         ) : null}
                         <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">

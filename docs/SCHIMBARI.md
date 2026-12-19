@@ -2655,3 +2655,33 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   cardurile mici → click duce la `/programari?loc=…`; `/cereri` → „Programează” la o cerere cu
   medic și oră → wizardul deschide direct „Ora”, filtrat pe locația cererii.
 
+
+### 102. Wizard programare: locațiile ca carduri clickabile (nu listă derulantă) + taburi pe un singur rând (`MED-UX-WIZ-003` / `-004`)
+
+- **Ce / de ce:** cererile utilizatorului din 19.12.2026 (cu capturi din wizard): „nu vad locatiile
+  ca si carduri” (în zona „Ora” era un `<Select>` cu „Toate locațiile” sub textul „Medicul lucrează
+  în 7 locații…”) și „taburile astea le vreau orizontale” (bara de pași se stăpătea pe 3 rânduri
+  pe mobil: `grid-cols-1 md:grid-cols-3`).
+- **Ce s-a schimbat (`frontend/src/modules/appointments/AppointmentsWizardPage.tsx`):**
+  - **locațiile din zona „Ora”** sunt acum **carduri** (`data-testid="wizard-locatie-card"`, plus
+    cardul „Toate locațiile” cu `wizard-locatie-toate`): nume + orașul dedesubt (dacă diferă),
+    cardul activ e albastru-primary, restul albe cu contur; rândul se derulează orizontal pe mobil
+    (`overflow-x-auto snap-x`) și se așază pe mai multe rânduri de la `sm` în sus;
+    `<Select>` din wizard a fost scos (importul nefolosit, eliminat);
+  - **taburile de pași sunt orizontale la orice lățime** (`grid-cols-3` în loc de
+    `grid-cols-1 md:grid-cols-3`), cu dimensiuni reduse pe mobil (cerc 24px, titlu 13px, descriere
+    11px, padding 6px) și mărite de la `sm`; butonul „Renunță” rămâne în dreapta, mai mic pe mobil.
+- **Fișiere:** `frontend/src/modules/appointments/AppointmentsWizardPage.tsx`, `docs/SCHIMBARI.md`.
+- **Backup:** `tmp/backup-med-ux-wiz-004.tar.gz` (conține `tmp/AppointmentsWizardPage.pre-004.tsx`
+  — versiunea din git HEAD `4a334be`); frontend anterior pe server:
+  `frontend/dist-next-20261219-143053`.
+- **Verificare (comandă → output):**
+  - `frontend: tsc --noEmit -p tsconfig.json` → fără erori; `npm run build` → „built in 5.55s”;
+  - deploy: `frontend/dist -> dist-next-20261219-143400`; pe producție
+    `grep -rl 'wizard-locatie-card' frontend/dist/assets/AppointmentsWizardPage-*.js` →
+    `assets/AppointmentsWizardPage-BkUKN1PP.js`.
+- **Neacoperit:** browserul integrat răspunde `connectOverCDP: Timeout 30000ms exceeded`, deci
+  cardurile și taburile nu au fost văzute în DOM; de confirmat pe telefon: `/programari/nou_1` →
+  bara celor 3 pași pe un singur rând; în zona „Ora”, locațiile apar ca un rând derulabil de
+  carduri, iar cardul ales devine albastru.
+

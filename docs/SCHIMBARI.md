@@ -3477,3 +3477,24 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   medic pentru contul de manager se salvează și apare după reîncărcare; contul respectiv vede în
   meniu comutatorul „Manager / Medic” după reautentificare.
 
+
+### 130. Cereri: filtre pe taburi orizontale, implicit „Noi”; scos „Refuzat”/„Expirat” (`MED-UX-062` / `-063`)
+
+- **Cererile utilizatorului (19.12.2026):** „la secțiunea Cereri, nu e ok «Refuzat» și nici
+  «Expirat»” (ales: „nu trebuie să existe în filtrul de status — scoate-le”) + „aș vrea să fie
+  organizate pe taburi orizontale, default deschis «Noi»”.
+- **Ce s-a schimbat (`frontend/src/modules/voice-requests/VoiceRequestsPanel.tsx`):**
+  - dropdown-ul „Status” a fost înlocuit cu **taburi orizontale** (scroll orizontal fără bară):
+    **Noi** (implicit), Preluate, Confirmate, Anulate, Toate; sub ele rămîn contorul „N cereri” și
+    butonul „Resetează”. `data-testid="voice-requests-tab-<status>"`;
+  - opțiunile „Refuzat” și „Expirat” au fost **eliminate** din filtre (nu fac parte din coada de lucru
+    a recepției); statusul implicit rămîne `nou`.
+- **Backup:** `tmp/backup-med-ux-062.tar.gz` / `tmp/backup-med-ux-063.tar.gz`
+  (`tmp/VoiceRequestsPanel.pre-062.tsx` din git HEAD `99c2af4`).
+- **Verificare (comandă → output):** `tsc --noEmit -p tsconfig.json` → `TSC OK`; `npm run build` →
+  „built in 5.61s”; deploy `frontend/dist -> dist-next-20261219-160550` și
+  `dist-next-20261219-160647` (`index-D9q_Ttkm.js`).
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: `/cereri` → taburi orizontale „Noi / Preluate / Confirmate / Anulate / Toate”, „Noi” activ
+  implicit; nu mai există „Refuzat”/„Expirat”.
+

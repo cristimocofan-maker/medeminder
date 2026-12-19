@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Select } from "../../shared/ui/select";
 import { AlertCircle, Ban, CalendarPlus, Check, ChevronRight, Inbox, Phone, UserCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -12,14 +11,14 @@ import { FloatTextarea } from "../../shared/ui/float-field";
 
 const pageSize = 20;
 
-const statusOptions = [
-  { value: "", label: "Cereri de rezolvat" },
-  { value: "nou", label: "Nou" },
-  { value: "preluat", label: "Preluat" },
-  { value: "confirmat", label: "Confirmat" },
-  { value: "refuzat", label: "Refuzat" },
-  { value: "anulat", label: "Anulat" },
-  { value: "expirat", label: "Expirat" },
+// MED-UX-063: filtrele sînt taburi orizontale; implicit se deschide „Noi”. „Refuzat” și „Expirat”
+// nu fac parte din coada de lucru a recepției și nu se caută din Cereri.
+const statusTabs = [
+  { value: "nou", label: "Noi" },
+  { value: "preluat", label: "Preluate" },
+  { value: "confirmat", label: "Confirmate" },
+  { value: "anulat", label: "Anulate" },
+  { value: "", label: "Toate" },
 ];
 
 const statusLabels: Record<string, string> = {
@@ -913,37 +912,43 @@ export const VoiceRequestsPanel = ({
 
       <div className="panel overflow-hidden" data-testid="voice-requests-panel">
         <div className="flex flex-col gap-4 border-b border-slate-100 px-4 pb-4 pt-10 md:px-6 md:pt-11 lg:px-8">
-          {/* MED-UX-054: statusul este un filtru, nu un cîmp de formular — stă pe un singur rînd,
- lat cît valoarea lui, împreună cu totalul și butonul de resetare. */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <label className="text-sm font-medium text-slate-500" htmlFor="voice-requests-status">
-                Status
-              </label>
-              <Select
-                ariaLabel="Status"
-                className="input-base h-11 w-auto min-w-[9rem] max-w-[13rem] px-3 py-2 text-sm"
-                id="voice-requests-status"
-                onChange={(next) => {
-                  setStatus(next);
-                  setPage(1);
-                }}
-                options={statusOptions}
-                value={status}
-              />
+          {/* MED-UX-063: taburi orizontale în loc de dropdown; implicit „Noi”. */}
+          <div className="flex flex-col gap-2">
+            <div
+              className="flex w-full gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              role="tablist"
+            >
+              {statusTabs.map((tab) => (
+                <button
+                  aria-pressed={status === tab.value}
+                  className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[14px] font-normal transition ${status === tab.value ? "border-primary bg-primary text-white" : "border-[#E3E5DE] bg-white text-[#5C6A6E] hover:bg-[#F7F8F4]"}`}
+                  data-testid={`voice-requests-tab-${tab.value === "" ? "toate" : tab.value}`}
+                  key={tab.value}
+                  onClick={() => {
+                    setStatus(tab.value);
+                    setPage(1);
+                  }}
+                  role="tab"
+                  type="button"
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
-            <span className="min-w-0 truncate text-sm text-slate-500" data-testid="voice-requests-total">
-              {totalCount} cereri
-            </span>
-            <button
-              className="button-secondary ml-auto shrink-0 px-4 py-2 text-sm"
-              disabled={!hasFilters}
-              onClick={resetFilters}
-              type="button"
-            >
-              Resetează
-            </button>
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-sm text-slate-500" data-testid="voice-requests-total">
+                {totalCount} cereri
+              </span>
+              <button
+                className="button-secondary shrink-0 px-4 py-2 text-sm"
+                disabled={!hasFilters}
+                onClick={resetFilters}
+                type="button"
+              >
+                Resetează
+              </button>
+            </div>
           </div>
 
           {/* MED-UX-082: intervalul vine din antetul paginii; pastila „Toate zilele” il scoate,

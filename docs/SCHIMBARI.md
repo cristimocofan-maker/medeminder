@@ -3934,3 +3934,63 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   telefon: pe Acasă, cu „Săptămînă” / „Lună”, fiecare programare apare pe un singur rînd, cu data în
   coloana ei și ora `HH:mm–HH:mm` în coloana ei.
 
+
+### 143. Agent vocal — pauze mai mici și „mă auziți?” rezolvat: endpointing mai scurt, filler la 2,5 s, 3 reguli noi în prompt (`MED-VOICE-TURN-001`)
+
+- **Cererea utilizatorului (20.12.2026), după analiza ultimelor 2 apeluri:**
+  „păstrează versiunea asta așa cum e acum să putem reveni dacă nu e ceva în regulă, și apoi fă
+  îmbunătățirile din propuneri”.
+- **Analiza care a stat la bază (20.12.2026, apelurile `conv_4101ma9msqdwfdfs3bbbs97znckq` — 13:53,
+  153 s și `conv_1701ma986493efwa3zm35tqn2v0c` — 10:13, 219 s, agent `agent_6501m6rsr4t4f3xtvjmbas9mzp5j`,
+  numărul +40351060014):**
+  - pauza pînă la primul sunet: apel A medie 1,79 s (max 3,47 s), apel B medie **2,79 s** (max **6,27 s**);
+  - componenta dominantă e **„tacerea” de endpointing**: medie 0,94 s / max 2,60 s (A), medie 1,51 s /
+    p90 3,23 s (B); LLM 0,59–1,30 s, TTS 0,14–0,17 s, gateway-ul nostru 18–181 ms;
+  - clientul: „Alo! Nu mă auziți?” (26 s, apel A, răspuns după 3,47 s), „Bună ziua! Mă auziți?” (6 s,
+    apel B); 8 + 3 replici ale agentului întrerupte; în apel A `end_call` chemat de 2 ori cît clientul
+    vorbea (`Tool execution was abandoned due to user input` ×2);
+  - în apel B, `creeaza_solicitare` → **HTTP 400 `PATIENT_PHONE_INVALID`** cu `caller_phone = 0351430076`
+    (numărul clinicii) → cererea nu s-a salvat (niciun rînd nou în `voice_requests` pe 20.12).
+  - valorile de atunci: `turn.turn_eagerness = "patient"`, `turn.turn_timeout = 7.0`,
+    `soft_timeout_config.timeout_seconds = 6.0`, `message = "Verific în sistem."`,
+    `additional_soft_timeout_messages = []`, `max_soft_timeouts_per_generation = 1`.
+- **Versiunea de dinainte, păstrată pentru revenire:**
+  - backup complet (JSON) pe server: `/tmp/agent-live-backup-20261220.json` (identic cu
+    `/root/agent-live-full.json`, 72 059 bytes) — **copie locală:** `tmp/agent-live-backup-20261220.json`;
+  - promptul de dinainte: `docs/agent-vocal-proctohelp-prompt-live-2026-12-20-pre.txt` (18 143 bytes);
+  - promptul de după: `docs/agent-vocal-proctohelp-prompt-live-2026-12-20.txt` (18 871 bytes);
+  - script de revenire: `/root/revert-agent.py` (`python3 /root/revert-agent.py` = doar arată ce s-ar
+    schimba; `python3 /root/revert-agent.py apply` = trimite PATCH-ul cu prompt + turn din backup).
+- **Verificare obligatorie înainte de PATCH:** `GET /v1/convai/phone-numbers` →
+  `+40351060014 → agent_6501m6rsr4t4f3xtvjmbas9mzp5j` (agentul care răspunde la apeluri).
+- **Ce s-a schimbat (`PATCH /v1/convai/agents/agent_6501m6rsr4t4f3xtvjmbas9mzp5j`):**
+  - `turn.turn_eagerness`: `"patient"` → `"normal"` (endpointing mai scurt; `interruption_ignore_terms`
+    rămîne cum era — „da”, „mhm”, „ok” etc.);
+  - `turn.turn_timeout`: `7.0` → `4.0` s;
+  - `turn.soft_timeout_config.timeout_seconds`: `6.0` → **`2.5`** s (filler-ul „Verific în sistem.” apare
+    acum după 2,5 s, nu după 6 s);
+  - `soft_timeout_config.additional_soft_timeout_messages`: `[]` → `["O clipă, verific."]`;
+  - `soft_timeout_config.max_soft_timeouts_per_generation`: `1` → `2` (`pause_after_filler` rămîne `false`);
+  - **prompt — 3 reguli adăugate** (restul textului e identic, verificat prin diff):
+    1. la „STIL”: „Dacă pacientul întreabă „Alo?” sau „Mă auziți?”, răspunzi imediat, în trei cuvinte:
+       „Da, vă aud.”, apoi continui cu ce urma.”;
+    2. la „NUMĂRUL DE TELEFON AL PACIENTULUI”: la eroare HTTP 400 de la `creeaza_solicitare` /
+       `creeaza_hold` spune „Am nevoie de numărul dumneavoastră personal, vă rog”, cere numărul cifră cu
+       cifră și recheamă unealta; **niciodată** în `caller_phone` numărul clinicii (0351430076);
+    3. la „ÎNCHEIEREA APELULUI”: `end_call` se cheamă o singură dată, după formula de închidere; dacă
+       clientul vorbește peste formulă, agentul răspunde la ce a spus și, dacă nu mai are o întrebare,
+       rostește din nou `spoken_goodbye` și cheamă `end_call`.
+- **Diff explicit după PATCH (față de backup):** prompt 16 894 → 17 571 caractere (+677, exact cele 3
+  linii); `first_message` neschimbat („Clinica Proctohelp! Numele meu este Oana, cu ce vă pot ajuta?”);
+  `asr.keywords` 71 → 71, identice; unelte 9 → 9, aceleași nume; `turn_eagerness` `"patient"` →
+  `"normal"`; `turn_timeout` `7.0` → `4.0`; `soft_timeout.timeout_seconds` `6.0` → `2.5`;
+  `additional_soft_timeout_messages` `[]` → `["O clipă, verific."]`;
+  `max_soft_timeouts_per_generation` `1` → `2`; numărul +40351060014 → același agent.
+- **Fișiere:** `docs/agent-vocal-proctohelp-prompt-live-2026-12-20-pre.txt`,
+  `docs/agent-vocal-proctohelp-prompt-live-2026-12-20.txt`, `docs/SCHIMBARI.md`; scripturile locale
+  `tmp/patch-agent.py`, `tmp/revert-agent.py`, `tmp/verif-agent.py` (urcate în `/root/`).
+- **Neacoperit:** nu am făcut încă un apel de test după modificare — de urmărit pe următoarele 2–3
+  apeluri: pauza medie (țintă < 1,8 s), dacă „Alo?/Mă auziți?” primesc răspuns imediat, dacă
+  filler-ul la 2,5 s nu pare grăbit, și dacă `creeaza_solicitare` nu mai trimite numărul clinicii.
+  Dacă ceva nu e în regulă: `python3 /root/revert-agent.py apply` (backup mai sus).
+

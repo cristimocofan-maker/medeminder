@@ -110,6 +110,31 @@ export const AuthProvider = ({ children }: PropsWithChildren): JSX.Element => {
     setIsServerVerified(true);
   }, [refreshFromServer]);
 
+  /**
+   * MED-SAAS-013: orice interacțiune a utilizatorului (atingere, tastă, scroll) prelungește
+   * sesiunea — delogarea automată apare doar după 30 de zile fără activitate.
+   */
+  useEffect(() => {
+    const atinge = (): void => {
+      authSessionStorage.touch();
+    };
+    const evenimente = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
+
+    for (const eveniment of evenimente) {
+      window.addEventListener(eveniment, atinge, { passive: true });
+    }
+
+    document.addEventListener("visibilitychange", atinge);
+
+    return () => {
+      for (const eveniment of evenimente) {
+        window.removeEventListener(eveniment, atinge);
+      }
+
+      document.removeEventListener("visibilitychange", atinge);
+    };
+  }, []);
+
   const login = async (payload: AuthLoginRequest): Promise<void> => {
     const response = await apiClient.post<ApiSuccessResponse<AuthSession>>("/auth/login", payload);
     const nextSession = response.data.data;

@@ -3994,3 +3994,43 @@ Formatul fiecărei intrări: **data · ce · de ce · sursa valorii · fișiere 
   filler-ul la 2,5 s nu pare grăbit, și dacă `creeaza_solicitare` nu mai trimite numărul clinicii.
   Dacă ceva nu e în regulă: `python3 /root/revert-agent.py apply` (backup mai sus).
 
+
+### 144. Sesiunea nu se mai pierde la închiderea browserului: `localStorage` + 30 de zile inactivitate (`MED-SAAS-013`)
+
+- **Cererea utilizatorului (21.12.2026):** „aplicația încă deconectează utilizatorul, ar trebui să îl
+  țină conectat pînă la deconectare manuală, sau 30 zile inactivitate”.
+- **Cauza găsită:** sesiunea era salvată în **`sessionStorage`** (`frontend/src/shared/utils/storage.ts`),
+  care se golește cînd se închide fila / browserul (pe telefon: cînd sistemul închide pagina) — deși
+  tokenul JWT e valabil 365 de zile (MED-SAAS-012). În plus, cheia `VITE_SESSION_STORAGE_KEY` nu e
+  definită în niciun `.env` al frontendului, deci sesiunea stătea de fapt sub cheia `undefined`.
+- **Ce s-a schimbat — `frontend/src/shared/utils/storage.ts` (`authSessionStorage`):**
+  - sesiunea se scrie în **`localStorage`** (cheie `medreminder.session`, cu fallback la
+    `VITE_SESSION_STORAGE_KEY` dacă e definită) și rămîne după închiderea filei/browserului;
+  - cheie nouă `medreminder.session.last_activity` — momentul ultimei activități;
+  - `read()`: dacă au trecut **30 de zile** de la ultima activitate → șterge sesiunea și întoarce
+    `null` (se cere autentificarea); altfel verifică și `exp` din token și, dacă e ok, atinge
+    activitatea;
+  - `touch()`: prelungește activitatea, cu limitare la o scriere pe minut;
+  - migrare: o sesiune veche din `sessionStorage` (inclusiv cheia `undefined`) e mutată automat în
+    `localStorage`, ca să nu se ceară o nouă autentificare la prima încărcare după actualizare;
+  - `clear()` șterge și urma de activitate și cheile vechi.
+- **`frontend/src/auth/auth-context.tsx`:** ascultă `pointerdown`, `keydown`, `touchstart`, `wheel`
+  pe `window` și `visibilitychange` pe `document` → `authSessionStorage.touch()`; orice interacțiune
+  a utilizatorului prelungește sesiunea.
+- **`frontend/src/api/client.ts`:** pe 401 se șterg doar cheile de sesiune
+  (`medreminder.session`, `medreminder.session.last_activity`, `kidsrap.access_token`,
+  `medreminder.superadmin.return_session`) în loc de `localStorage.clear()`; un 401 de la
+  `/auth/login` (parolă greșită) nu mai golește nimic și nu mai redirecționează.
+- **Backend:** neschimbat (tokenul rămîne 365 de zile din MED-SAAS-012; fără
+  `AUTH_SESSION_EXPIRES_IN_SECONDS` în `.env`, verificat: cheile din
+  `/var/www/medreminder-app/backend/.env` nu includ variabila, iar bundle-ul compilat are
+  `parseNumber(process.env.AUTH_SESSION_EXPIRES_IN_SECONDS, 60 * 60 * 24 * 365)`).
+- **Fișiere:** `frontend/src/shared/utils/storage.ts`, `frontend/src/auth/auth-context.tsx`,
+  `frontend/src/api/client.ts`, `docs/SCHIMBARI.md`.
+- **Backup:** starea precedentă e în git `35872bf`.
+- **Verificare (comandă → output):** `tsc --noEmit` → `FE TSC exit=0`; `npm run build` →
+  „built in 18.87s”; deploy `frontend -> TS=20261221-071607`.
+- **Neacoperit:** browserul integrat dă `connectOverCDP: Timeout 30000ms exceeded`; de confirmat pe
+  telefon: login → închide complet browserul → redeschide aplicația → rămîne conectat; după 30 de
+  zile fără nicio atingere cere parola; „Ieșire din cont” funcționează și șterge sesiunea.
+
